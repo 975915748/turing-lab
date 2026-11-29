@@ -38,6 +38,7 @@ async function screenshot(page, name) {
     await page.goto(site);
     await page.locator('.auth').waitFor();
     await page.waitForFunction(() => window.turingDimensionUI?.version === '1.1.0');
+    await page.waitForFunction(() => document.body.dataset.view === 'login');
     assert.equal(await page.locator('.dimension-constellation').count(), 1);
     assert.equal(await page.locator('.dimension-constellation .constellation-node').count(), 5);
     assert.equal(await page.locator('body').getAttribute('data-view'), 'login');
@@ -54,6 +55,7 @@ async function screenshot(page, name) {
     await reducedPage.goto(site);
     await reducedPage.locator('.auth').waitFor();
     await reducedPage.waitForFunction(() => window.turingDimensionUI?.version === '1.1.0');
+    await reducedPage.waitForFunction(() => document.body.dataset.view === 'login');
     assert.equal(
       await reducedPage.locator('.dimension-scene').evaluate(el => getComputedStyle(el).display),
       'none'
