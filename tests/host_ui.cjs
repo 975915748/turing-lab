@@ -114,6 +114,9 @@ async function screenshot(page, name) {
       assert.deepEqual(after, before, label + ' hover must preserve its foreground and background');
     }
 
+    // Move off the navigation button so the first assertion compares its
+    // normal selected state with the actual hover state.
+    await page.mouse.move(0, 0);
     await assertHoverPreservesColors(selectedNav, 'Selected room navigation');
     await assertHoverPreservesColors(dangerButton, 'Danger action');
     await page.locator('#themeBtn').click();
