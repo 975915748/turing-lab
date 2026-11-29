@@ -265,7 +265,11 @@ body[data-theme="dark"] .auth::after {
   overflow: hidden;
   border: 1px solid var(--line);
   border-radius: var(--radius);
-  background: var(--panel);
+  background-color: var(--panel);
+  background-image: url("/static/dimension-grain.svg?v=1.0.0");
+  background-repeat: repeat;
+  background-size: 192px 192px;
+  background-blend-mode: soft-light;
   box-shadow: var(--shadow);
   backdrop-filter: blur(12px) saturate(1.04);
   transform: none;
