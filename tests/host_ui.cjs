@@ -73,6 +73,10 @@ async function screenshot(page, name) {
     assert.equal(await page.getByText('注册后平台会分配唯一 UID。', { exact: true }).count(), 1);
     await submit(page, 'register', { username: '普通房主', password: 'host-password' });
     await page.locator('form[data-form="room"]').waitFor();
+    await page.waitForFunction(() => document.body.dataset.view === 'lobby');
+    assert.equal(await page.locator('.dimension-constellation .node-lobby').evaluate(
+      node => getComputedStyle(node).opacity
+    ), '1');
     assert.equal(await page.getByText('请输入房主分享的房间邀请码（不是网站密码）。', { exact: true }).count(), 0);
     await submit(page, 'room', { title: '房间重复使用验收' });
     for (const view of ['match', 'human-judges', 'ai-judges', 'admin']) {
@@ -421,6 +425,9 @@ async function screenshot(page, name) {
     assert.equal((await playerContext.request.get(site + '/api/me')).status(), 401);
     await page.setViewportSize({ width: 390, height: 844 });
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    assert.equal(await page.locator('.dimension-spiral-track').evaluate(
+      node => getComputedStyle(node).animationName
+    ), 'none');
     await screenshot(page, 'admin-accounts-mobile.png');
     await row.locator('[data-action="delete-account"]').click();
     await row.waitFor({ state: 'detached' });
