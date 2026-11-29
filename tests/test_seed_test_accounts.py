@@ -1,5 +1,11 @@
 from __future__ import annotations
 
+import os
+import sqlite3
+import subprocess
+import sys
+from pathlib import Path
+
 import pytest
 
 from app import db_open, seed_admin, user_uid
@@ -172,4 +178,131 @@ def test_database_path_guard_requires_local_test_target(tmp_path, monkeypatch):
             tmp_path / "ordinary.sqlite3",
             confirm_local=True,
             environ={},
+        )
+
+
+def test_cli_rejects_railway_before_importing_app_or_initializing_db(tmp_path):
+    unrelated_db = tmp_path / "unrelated.sqlite3"
+    with sqlite3.connect(unrelated_db) as db:
+        db.execute("CREATE TABLE sentinel(value TEXT NOT NULL)")
+        db.execute("INSERT INTO sentinel(value) VALUES('must remain untouched')")
+
+    target_db = tmp_path / "turing-test.sqlite3"
+    env = os.environ.copy()
+    env["DB_PATH"] = str(unrelated_db)
+    env["RAILWAY_ENVIRONMENT"] = "production"
+    env.pop("TURING_LAB_SKIP_DEFAULT_APP", None)
+
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(Path(seeder.__file__).resolve()),
+            "--db",
+            str(target_db),
+            "--confirm-local",
+        ],
+        capture_output=True,
+        text=True,
+        env=env,
+        check=False,
+    )
+
+    assert result.returncode != 0
+    assert "Railway" in result.stderr
+    assert not target_db.exists()
+    with sqlite3.connect(unrelated_db) as db:
+        tables = {
+            row[0]
+            for row in db.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'"
+            )
+        }
+        assert tables == {"sentinel"}
+        assert db.execute("SELECT value FROM sentinel").fetchone()[0] == "must remain untouched"
+
+
+@pytest.mark.parametrize("room_status", ["finished", "closed"])
+def test_cleanup_allows_historical_judge_seats_in_non_open_rooms(tmp_path, room_status):
+    path = tmp_path / "turing-test.sqlite3"
+    admin_uid = make_test_database(path)
+    records = seeder.seed_test_accounts(
+        path,
+        admin_uid=admin_uid,
+        count=1,
+        prefix="qa_player",
+        password=PLAYER_PASSWORD,
+    )
+    judge_id = int(records[1]["uid"][2:])
+    admin_id = int(admin_uid[2:])
+
+    with db_open(path) as db:
+        room = db.execute(
+            """INSERT INTO rooms(title,code,status,created_at,owner_id)
+               VALUES(?,?,?,?,?)""",
+            ("历史裁判席", f"history-{room_status}", room_status, "2026-11-29T00:00:00+00:00", admin_id),
+        )
+        room_id = room.lastrowid
+        db.execute(
+            """INSERT INTO room_judges(room_id,user_id,label,created_at)
+               VALUES(?,?,?,?)""",
+            (room_id, judge_id, "历史裁判", "2026-11-29T00:00:00+00:00"),
+        )
+
+    deleted = seeder.cleanup_seeded_accounts(
+        path,
+        admin_uid=admin_uid,
+        admin_password=ADMIN_PASSWORD,
+        prefix="qa_player",
+    )
+
+    assert deleted == 2
+    with db_open(path) as db:
+        user = db.execute(
+            "SELECT deleted_at FROM users WHERE id=?",
+            (judge_id,),
+        ).fetchone()
+        historical_seat = db.execute(
+            "SELECT left_at FROM room_judges WHERE room_id=? AND user_id=?",
+            (room_id, judge_id),
+        ).fetchone()
+        assert user["deleted_at"] is not None
+        assert historical_seat is not None
+        assert historical_seat["left_at"] is None
+        assert db.execute(
+            "SELECT COUNT(*) FROM qa_seeded_accounts"
+        ).fetchone()[0] == 0
+
+
+def test_cleanup_still_blocks_judge_seats_in_open_rooms(tmp_path):
+    path = tmp_path / "turing-test.sqlite3"
+    admin_uid = make_test_database(path)
+    records = seeder.seed_test_accounts(
+        path,
+        admin_uid=admin_uid,
+        count=1,
+        prefix="qa_player",
+        password=PLAYER_PASSWORD,
+    )
+    judge_id = int(records[1]["uid"][2:])
+    admin_id = int(admin_uid[2:])
+
+    with db_open(path) as db:
+        room = db.execute(
+            """INSERT INTO rooms(title,code,status,created_at,owner_id)
+               VALUES(?,?,?,?,?)""",
+            ("开放裁判席", "active-judge-room", "open", "2026-11-29T00:00:00+00:00", admin_id),
+        )
+        room_id = room.lastrowid
+        db.execute(
+            """INSERT INTO room_judges(room_id,user_id,label,created_at)
+               VALUES(?,?,?,?)""",
+            (room_id, judge_id, "当前裁判", "2026-11-29T00:00:00+00:00"),
+        )
+
+    with pytest.raises(ValueError, match="开放房间"):
+        seeder.cleanup_seeded_accounts(
+            path,
+            admin_uid=admin_uid,
+            admin_password=ADMIN_PASSWORD,
+            prefix="qa_player",
         )
