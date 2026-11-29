@@ -320,24 +320,31 @@ function friendDmButton(page, uid) {
     const delayedDmForm = pageA.locator('form[data-form="dm-send"]');
     await visible(delayedDmForm);
     const delayedText = 'A 账号切换后的迟到私信';
-    let releaseDelayedResponse;
+    let releaseDelayedResponse, signalDelayedFetchStarted;
     const delayedGate = new Promise(resolve => { releaseDelayedResponse = resolve; });
     pendingGateReleases.push(releaseDelayedResponse);
     const delayedPath = '/api/messages/' + encodeURIComponent(uidB);
     const delayedRequestPromise = pageA.waitForRequest(request =>
       request.url().endsWith(delayedPath) && request.method() === 'POST', { timeout: 10000 });
+    const delayedFetchStartedPromise = new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('Timed out waiting for delayed DM upstream request')), 10000);
+      signalDelayedFetchStarted = () => { clearTimeout(timer); resolve(); };
+    });
     await pageA.route('**/api/messages/' + uidB, async route => {
       if (route.request().method() !== 'POST') { await route.continue(); return; }
-      // Hold the original browser request before it reaches the server.
-      // Continuing it after the account switch preserves its original session
-      // headers and makes the response arrive in the new account's page.
+      // Start the upstream request while account A is still authenticated.
+      // Hold only delivery of its response until after the browser switches to C.
+      const responsePromise = route.fetch();
+      signalDelayedFetchStarted();
+      const response = await responsePromise;
       await delayedGate;
-      await route.continue();
+      await route.fulfill({ response });
     });
     await delayedDmForm.locator('textarea[name="text"]').fill(delayedText);
     await delayedDmForm.locator('button[type="submit"]').click();
     try {
       await delayedRequestPromise;
+      await delayedFetchStartedPromise;
     } catch (error) {
       const debug = await pageA.evaluate(() => ({
         uid: state.me?.user?.uid,
@@ -358,8 +365,8 @@ function friendDmButton(page, uid) {
       }));
       throw new Error('Delayed DM POST was not issued: ' + JSON.stringify(debug) + '; ' + error.message);
     }
-    // The route is still holding this request, so it cannot respond before
-    // this listener is registered and the account switch has completed.
+    // The upstream response may already be ready, but route.fulfill is held
+    // until after the account switch; register before releasing that gate.
     const delayedResponsePromise = pageA.waitForResponse(response =>
       response.url().endsWith(delayedPath) && response.request().method() === 'POST', { timeout: 30000 });
     await pageA.locator('#logoutBtn').click();
