@@ -110,6 +110,7 @@ async function screenshot(page, name) {
     await assertHoverPreservesColors(dangerButton, 'Danger action (dark theme)');
     await page.locator('#themeBtn').click();
     await page.waitForFunction(() => document.body.dataset.theme === 'light');
+    await dangerButton.evaluate(el => { el.hidden = true; });
 
     // Room public chat is live across pages, persists on refresh, and renders plain text safely.
     await page.locator('[data-action="room-view"][data-view="match"]').click();
