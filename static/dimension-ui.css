@@ -447,7 +447,7 @@ label.field {
   box-shadow: none;
 }
 
-.tabs button:hover:not(:disabled) {
+.tabs button:hover:not(:disabled):not(.active) {
   color: var(--cobalt);
   background: color-mix(in srgb, var(--cobalt) 6%, transparent);
   box-shadow: none;
