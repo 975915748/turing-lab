@@ -83,7 +83,10 @@ async function screenshot(page, name) {
     await submit(page, 'room', { title: '房间重复使用验收' });
     for (const view of ['match', 'human-judges', 'ai-judges', 'admin']) {
       await page.locator(`[data-action="room-view"][data-view="${view}"]`).click();
-      await page.waitForFunction(expected => document.body.dataset.roomView === expected, view);
+      await page.waitForFunction(
+        expected => document.body.dataset.view === 'room' && document.body.dataset.roomView === expected,
+        view
+      );
       const activeNodeOpacity = await page.locator(
         `.dimension-constellation .node-${view}`
       ).evaluate(node => getComputedStyle(node).opacity);
