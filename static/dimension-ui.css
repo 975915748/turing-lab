@@ -89,7 +89,7 @@ body {
 
 ::selection {
   background: var(--cobalt);
-  color: #fff;
+  color: var(--buttontext);
 }
 
 .shell {
@@ -328,7 +328,6 @@ button {
   background: color-mix(in srgb, var(--paper-bright) 76%, transparent);
   box-shadow: none;
   transition:
-    transform .25s var(--dimension-ease),
     background .25s,
     color .25s,
     border-color .25s,
@@ -338,25 +337,25 @@ button {
 
 button:hover:not(:disabled) {
   filter: none;
-  transform: translateY(-2px);
+  transform: none;
   border-color: var(--cobalt);
   background: var(--paper-bright);
   box-shadow: 0 8px 24px color-mix(in srgb, var(--ink) 8%, transparent);
 }
 
 button:active:not(:disabled) {
-  transform: translateY(0) scale(.985);
+  transform: none;
 }
 
 button.primary {
-  color: #fff;
+  color: var(--buttontext);
   border-color: var(--cobalt);
   background: var(--cobalt);
   box-shadow: 0 9px 24px color-mix(in srgb, var(--cobalt) 19%, transparent);
 }
 
 button.primary:hover:not(:disabled) {
-  color: #fff;
+  color: var(--buttontext);
   background: color-mix(in srgb, var(--cobalt) 86%, black);
 }
 
@@ -455,7 +454,7 @@ label.field {
 }
 
 .tabs button.active {
-  color: #fff;
+  color: var(--buttontext);
   border-color: var(--cobalt);
   background: var(--cobalt);
   box-shadow: none;
@@ -552,7 +551,7 @@ label.field {
 
 .round-tags button.active,
 .room-view-link.active {
-  color: #fff;
+  color: var(--buttontext);
   border-color: var(--cobalt);
   background: var(--cobalt);
 }
