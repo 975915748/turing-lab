@@ -106,10 +106,12 @@ async function screenshot(page, name) {
     await assertHoverPreservesColors(dangerButton, 'Danger action');
     await page.locator('#themeBtn').click();
     await page.waitForFunction(() => document.body.dataset.theme === 'dark');
+    await page.waitForTimeout(400); // Let the theme's color transitions settle before taking the baseline.
     await assertHoverPreservesColors(selectedNav, 'Selected room navigation (dark theme)');
     await assertHoverPreservesColors(dangerButton, 'Danger action (dark theme)');
     await page.locator('#themeBtn').click();
     await page.waitForFunction(() => document.body.dataset.theme === 'light');
+    await page.waitForTimeout(400);
     await dangerButton.evaluate(el => { el.hidden = true; });
 
     // Room public chat is live across pages, persists on refresh, and renders plain text safely.
