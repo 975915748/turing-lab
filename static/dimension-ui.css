@@ -177,6 +177,26 @@ main#app {
   mask-image: linear-gradient(90deg, transparent, #000 25%, #000 85%, transparent);
 }
 
+.auth::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  top: -14%;
+  right: 12%;
+  width: min(34vw, 430px);
+  height: 128%;
+  pointer-events: none;
+  background: url("/static/castle-lines.png") center / contain no-repeat;
+  opacity: .16;
+  mix-blend-mode: multiply;
+}
+
+body[data-theme="dark"] .auth::after {
+  filter: invert(1);
+  opacity: .18;
+  mix-blend-mode: screen;
+}
+
 .auth .intro {
   position: relative;
   padding: clamp(8px, 2vw, 26px) 0 clamp(8px, 2vw, 26px) clamp(8px, 1.5vw, 22px);
