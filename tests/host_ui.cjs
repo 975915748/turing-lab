@@ -75,8 +75,20 @@ async function screenshot(page, name) {
     await selectedNav.waitFor({ state: 'visible' });
     await dangerButton.waitFor({ state: 'visible' });
 
+    async function waitForColorTransitions(locator) {
+      await locator.evaluate(async el => {
+        // Flush the theme/hover style change before collecting the transitions.
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        const transitions = el.getAnimations({ subtree: true }).filter(animation =>
+          animation.constructor?.name === 'CSSTransition' &&
+          ['color', 'background', 'background-color', 'border-color'].includes(animation.transitionProperty));
+        await Promise.all(transitions.map(animation => animation.finished.catch(() => {})));
+      });
+    }
+
     async function assertHoverPreservesColors(locator, label) {
       const control = locator.first();
+      await waitForColorTransitions(control);
       const before = await control.evaluate(el => {
         const style = getComputedStyle(el);
         const text = el.querySelector('strong, span');
@@ -88,7 +100,7 @@ async function screenshot(page, name) {
         };
       });
       await control.hover();
-      await page.waitForTimeout(300);
+      await waitForColorTransitions(control);
       const after = await control.evaluate(el => {
         const style = getComputedStyle(el);
         const text = el.querySelector('strong, span');
@@ -106,12 +118,10 @@ async function screenshot(page, name) {
     await assertHoverPreservesColors(dangerButton, 'Danger action');
     await page.locator('#themeBtn').click();
     await page.waitForFunction(() => document.body.dataset.theme === 'dark');
-    await page.waitForTimeout(400); // Let the theme's color transitions settle before taking the baseline.
     await assertHoverPreservesColors(selectedNav, 'Selected room navigation (dark theme)');
     await assertHoverPreservesColors(dangerButton, 'Danger action (dark theme)');
     await page.locator('#themeBtn').click();
     await page.waitForFunction(() => document.body.dataset.theme === 'light');
-    await page.waitForTimeout(400);
     await dangerButton.evaluate(el => { el.hidden = true; });
 
     // Room public chat is live across pages, persists on refresh, and renders plain text safely.

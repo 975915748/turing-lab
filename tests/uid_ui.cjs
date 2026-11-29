@@ -402,10 +402,71 @@ async function logout(page) {
       assert.equal(await repair.getByText('缺少 API Key', { exact: true }).count(), 1);
       assert.equal(await repair.locator('[name="api_key"]').getAttribute('required'), '');
       await repair.locator('[name="api_key"]').fill('sk-browser-repaired');
-      const repairSaved = page.waitForResponse(response =>
-        response.url().endsWith('/api/me/models/' + ids[3]) && response.request().method() === 'PUT');
-      await repair.locator('form[data-form="personal-model-edit"] [type="submit"]').click();
-      const repairResponse = await repairSaved;
+      const repairForm = repair.locator('form[data-form="personal-model-edit"]');
+      const repairFormState = await repairForm.evaluate(form => ({
+        valid: form.checkValidity(),
+        invalidFields: Array.from(form.elements)
+          .filter(field => !field.checkValidity())
+          .map(field => ({
+            name: field.name,
+            type: field.type,
+            required: field.required,
+            hasValue: Boolean(field.value),
+            validity: {
+              valueMissing: field.validity.valueMissing,
+              typeMismatch: field.validity.typeMismatch,
+              rangeUnderflow: field.validity.rangeUnderflow,
+              rangeOverflow: field.validity.rangeOverflow,
+              stepMismatch: field.validity.stepMismatch
+            }
+          }))
+      }));
+      assert.equal(repairFormState.valid, true,
+        '修复配置提交前必须通过浏览器原生表单校验：' + JSON.stringify(repairFormState));
+
+      const repairPath = '/api/me/models/' + ids[3];
+      const repairRequestPromise = page.waitForRequest(request =>
+        request.url().endsWith(repairPath) && request.method() === 'PUT', { timeout: 20000 });
+      const repairResponsePromise = page.waitForResponse(response =>
+        response.url().endsWith(repairPath) && response.request().method() === 'PUT',
+        { timeout: 30000 }).then(response => ({ response }), error => ({ error }));
+      const repairSavePendingPromise = page.waitForFunction(id =>
+        Boolean(state.personalModelSavePending[String(id)]), ids[3], { timeout: 10000 });
+
+      await repairForm.locator('[type="submit"]').click();
+      let repairRequest;
+      try {
+        await repairSavePendingPromise;
+        repairRequest = await repairRequestPromise;
+      } catch (error) {
+        const diagnostic = await page.evaluate(id => ({
+          savePending: Boolean(state.personalModelSavePending[String(id)]),
+          profileStatus: state.personalModels.find(profile => Number(profile.id) === Number(id))?.credential_status,
+          form: (() => {
+            const form = document.querySelector('details[data-model-config][data-id="' + id + '"] form[data-form="personal-model-edit"]');
+            if (!form) return null;
+            return {
+              valid: form.checkValidity(),
+              fields: Array.from(form.elements).map(field => ({
+                name: field.name,
+                required: field.required,
+                hasValue: Boolean(field.value),
+                valid: field.checkValidity()
+              }))
+            };
+          })()
+        }), ids[3]);
+        throw new Error('模型配置修复表单未发出预期 PUT 请求：' + error.message +
+          '\n诊断：' + JSON.stringify(diagnostic) +
+          '\n页面错误：' + errors.join(' | '));
+      }
+      const repairResponseResult = await repairResponsePromise;
+      if (repairResponseResult.error) {
+        throw new Error('模型配置修复 PUT 请求已发出，但 30 秒内没有收到响应：' +
+          repairResponseResult.error.message + '\n请求：' + repairRequest.method() + ' ' + repairRequest.url() +
+          '\n页面错误：' + errors.join(' | '));
+      }
+      const repairResponse = repairResponseResult.response;
       assert.equal(repairResponse.status(), 200, await repairResponse.text());
       await page.locator('#toast').filter({ hasText: '个人模型配置已更新' }).waitFor();
       const repaired = page.locator('details[data-model-config][data-id="' + ids[3] + '"]');
