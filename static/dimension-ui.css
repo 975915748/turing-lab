@@ -87,6 +87,25 @@ body {
   transition: color .35s, background-color .35s;
 }
 
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image: url("/static/dimension-grain.svg?v=1.0.0");
+  background-repeat: repeat;
+  background-size: 192px 192px;
+  opacity: .13;
+  mix-blend-mode: multiply;
+}
+
+body[data-theme="dark"]::before {
+  opacity: .08;
+  mix-blend-mode: screen;
+  filter: invert(1);
+}
+
 ::selection {
   background: var(--cobalt);
   color: var(--buttontext);
@@ -104,7 +123,7 @@ header.topbar {
   padding: 0 clamp(14px, 2.5vw, 36px);
   background: color-mix(in srgb, var(--paper-bright) 84%, transparent);
   border-bottom: 1px solid var(--line);
-  backdrop-filter: blur(22px) saturate(1.15);
+  backdrop-filter: blur(14px) saturate(1.1);
 }
 
 .brand {
@@ -248,15 +267,19 @@ body[data-theme="dark"] .auth::after {
   border-radius: var(--radius);
   background: var(--panel);
   box-shadow: var(--shadow);
-  backdrop-filter: blur(20px) saturate(1.06);
-  transform: perspective(1100px) rotateX(var(--card-rx)) rotateY(var(--card-ry));
-  transform-style: preserve-3d;
+  backdrop-filter: blur(12px) saturate(1.04);
+  transform: none;
   transform-origin: center;
   transition:
     transform .32s var(--dimension-ease),
     border-color .35s,
     box-shadow .35s,
     background .4s;
+}
+
+.card.dimension-card-tilting {
+  transform: perspective(1100px) rotateX(var(--card-rx)) rotateY(var(--card-ry));
+  transform-style: preserve-3d;
   will-change: transform;
 }
 
@@ -720,6 +743,63 @@ body[data-view="login"] .dimension-scene {
   stroke-dasharray: 7 11;
 }
 
+.dimension-constellation {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  opacity: .26;
+  pointer-events: none;
+}
+
+.dimension-spiral-guide,
+.dimension-spiral-track {
+  fill: none;
+  vector-effect: non-scaling-stroke;
+}
+
+.dimension-spiral-guide {
+  stroke: var(--ink);
+  stroke-width: 1;
+  stroke-opacity: .22;
+  stroke-dasharray: 2 10;
+}
+
+.dimension-spiral-track {
+  stroke: var(--cobalt);
+  stroke-width: 1.15;
+  stroke-linecap: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  opacity: .72;
+  animation: dimension-path-draw 1.8s var(--dimension-ease) .15s forwards;
+}
+
+.dimension-constellation .constellation-node {
+  fill: var(--paper-bright);
+  stroke: var(--cobalt);
+  stroke-width: 2;
+  opacity: .46;
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: transform .28s var(--dimension-ease), opacity .28s, fill .28s;
+}
+
+body[data-view="lobby"] .constellation-node.node-lobby,
+body[data-view="room"][data-room-view="match"] .constellation-node.node-match,
+body[data-view="room"][data-room-view="human-judges"] .constellation-node.node-human-judges,
+body[data-view="room"][data-room-view="ai-judges"] .constellation-node.node-ai-judges,
+body[data-view="room"][data-room-view="admin"] .constellation-node.node-admin {
+  fill: var(--cobalt);
+  opacity: 1;
+  transform: scale(1.55);
+}
+
+@keyframes dimension-path-draw {
+  to { stroke-dashoffset: 0; }
+}
+
 .dimension-blueprint .orbit-spin {
   transform-origin: 830px 300px;
   animation: dimension-orbit-spin 44s linear infinite;
@@ -727,7 +807,7 @@ body[data-view="login"] .dimension-scene {
 
 .dimension-blueprint .orbit-spin-reverse {
   transform-origin: 830px 300px;
-  animation: dimension-orbit-spin 58s linear infinite reverse;
+  animation: none;
 }
 
 .dimension-disc {
@@ -849,12 +929,12 @@ body[data-view="login"] .dimension-scene {
   fill: var(--cobalt);
   transform: translate3d(var(--mx-reverse), var(--my-reverse), 0);
   transition: transform 1.25s var(--dimension-ease);
-  animation: dimension-flight-float 7s ease-in-out infinite alternate;
+
 }
 
 .dimension-flight.flight-a { left: 54%; top: 21%; }
-.dimension-flight.flight-b { left: 61%; top: 32%; width: 42px; animation-delay: -3s; }
-.dimension-flight.flight-c { left: 28%; bottom: 15%; width: 34px; animation-delay: -5s; }
+.dimension-flight.flight-b { left: 61%; top: 32%; width: 42px;  }
+.dimension-flight.flight-c { left: 28%; bottom: 15%; width: 34px;  }
 
 body[data-view="room"] .dimension-disc {
   top: 61vh;
@@ -873,18 +953,17 @@ body[data-view="center"] .dimension-disc {
 }
 
 @keyframes dimension-disc-breathe {
-  from { margin-top: -5px; }
-  to { margin-top: 9px; }
-}
-
-@keyframes dimension-flight-float {
-  from { margin-top: -7px; }
-  to { margin-top: 11px; }
+  from { translate: 0 -5px; }
+  to { translate: 0 9px; }
 }
 
 @keyframes dimension-view-enter {
   from { opacity: 0; transform: translate3d(0, 18px, -30px); filter: blur(5px); }
   to { opacity: 1; transform: none; filter: none; }
+}
+
+body[data-page-hidden="true"] .dimension-scene * {
+  animation-play-state: paused !important;
 }
 
 @media (max-width: 1000px) {
@@ -907,9 +986,13 @@ body[data-view="center"] .dimension-disc {
   .auth { display: block; min-height: auto; }
   .auth .intro { margin-bottom: 26px; }
   .auth .card { margin-top: 0; }
-  .card { transform: none; will-change: auto; }
-  .dimension-disc { top: 58vh; right: -20vw; width: 240px; opacity: .2; }
+  .card { transform: none; will-change: auto; backdrop-filter: none; }
+  .dimension-disc { top: 58vh; right: -20vw; width: 240px; opacity: .2; animation: none; }
   .dimension-blueprint { opacity: .2; }
+  .dimension-blueprint .orbit-spin,
+  .dimension-blueprint .orbit-spin-reverse { animation: none; }
+  .dimension-constellation { opacity: .12; }
+  .dimension-spiral-track { animation: none; stroke-dashoffset: 0; }
   .dimension-caption,
   .dimension-index,
   .dimension-flight { display: none; }
