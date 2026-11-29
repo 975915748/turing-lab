@@ -353,6 +353,35 @@ deadline 到达后，服务器拒绝新的真人回答、手动 AI 回答和自�
 
 ## 8. 本地测试与 CI
 
+### 本地人工验收账号初始化
+
+先停止本地网站进程，再在项目根目录执行：
+
+```powershell
+python tools/seed_test_accounts.py --db .\data\turing-test.sqlite3 --confirm-local
+```
+
+- 首次运行时，如果数据库没有管理员，脚本会交互式创建一个测试管理员；已有管理员时默认使用第一个有效管理员，也可以通过 `--admin-uid` 指定。
+- 默认创建 1 个普通测试房主（用户名 `qa_player_host`）和 20 个普通玩家（`qa_player_01` 至 `qa_player_20`）；20 个玩家全部与普通测试房主建立好友关系。房主和玩家使用同一个密码，运行时输入两次确认；管理员账号密码单独设置。
+- 管理员、普通房主和玩家的 UID、用户名及显示名写入数据库同目录的 `turing-test-accounts.csv`；密码不会写入 CSV。使用普通房主 UID 创建房间，再用玩家 UID 登录测试邀请；房主和玩家共用本次设置的密码。
+- 脚本具有幂等性。重复运行时会复用本脚本创建的账号和已有好友关系，不重置密码。若要更换密码，请在网站中分别修改账号密码，或先清理该批次再重新生成。
+- 数据库必须是独立的本地测试库。脚本拒绝应用默认的 `data/game.sqlite3`、Railway 运行环境、已有普通账号或房间的未标记数据库，以及文件名不含 `test` 或 `qa` 的数据库。
+
+使用该数据库启动本地网站：
+
+```powershell
+$env:DB_PATH = "$PWD\data\turing-test.sqlite3"
+python railway_start.py
+```
+
+测试结束后，先删除普通测试房主创建的测试房间，再停止本地网站进程并执行清理：
+
+```powershell
+python tools/seed_test_accounts.py --db .\data\turing-test.sqlite3 --confirm-local --cleanup
+```
+
+清理需要输入管理员密码，只会处理脚本标记的对应批次账号，并通过现有管理员删除接口软删除；不会物理删除历史比赛记录。若普通测试房主仍拥有房间，或某个测试账号仍担任开放房间中的有效真人裁判，脚本会拒绝清理；请先删除测试房间，并让仍在开放房间任职的测试裁判退出裁判席。已完赛或已关闭房间中的历史裁判席会保留，不阻止账号软删除。使用自定义 `--prefix` 创建时，清理时必须传入相同前缀。
+
 项目 CI 使用 Python 3.13 和 Node.js 22。安装 Python 依赖：
 
 ```powershell
@@ -375,7 +404,7 @@ python -m pytest -q
 - `tests/test_host_ui.py`：房主操作和房间删除。
 - `tests/test_room_departures_ui.py`：退赛、退房、关闭确认、返回大厅和再次开赛。
 
-后端与业务回归还覆盖房间公共聊天和个人中心（`tests/test_chat_personal_center.py`）、好友与私信接口（`tests/test_social_points.py`）、积分计算（`tests/test_points.py`）、账号与锁名（`tests/test_uid_accounts.py`、`tests/test_name_lock.py`）、裁判和比赛流程（`tests/test_flow.py`、`tests/test_human_judge_self_service.py`、`tests/test_mixed_judges.py`、`tests/test_multi_judge.py`、`tests/test_match_readiness.py`、`tests/test_round_workflows.py`）、模型 API 与任务（`tests/test_model_api.py`、`tests/test_model_operations.py`）、人设（`tests/test_seat_personas.py`）、房间管理（`tests/test_room_delete.py`、`tests/test_room_departures.py`、`tests/test_room_hosts.py`），以及文案和 Docker 打包检查（`tests/test_copy_cleanup.py`、`tests/test_docker_package.py`）。
+后端与业务回归还覆盖房间公共聊天和个人中心（`tests/test_chat_personal_center.py`）、好友与私信接口（`tests/test_social_points.py`）、积分计算（`tests/test_points.py`）、账号与锁名（`tests/test_uid_accounts.py`、`tests/test_name_lock.py`）、裁判和比赛流程（`tests/test_flow.py`、`tests/test_human_judge_self_service.py`、`tests/test_mixed_judges.py`、`tests/test_multi_judge.py`、`tests/test_match_readiness.py`、`tests/test_round_workflows.py`）、模型 API 与任务（`tests/test_model_api.py`、`tests/test_model_operations.py`）、人设（`tests/test_seat_personas.py`）、房间管理（`tests/test_room_delete.py`、`tests/test_room_departures.py`、`tests/test_room_hosts.py`），以及文案和 Docker 打包检查（`tests/test_copy_cleanup.py`、`tests/test_docker_package.py`）；本地人工验收账号创建、好友关系幂等性、隔离保护和清理（`tests/test_seed_test_accounts.py`）。
 
 不准备运行浏览器验收时，可排除四个浏览器测试入口，只运行其余 pytest 测试：
 

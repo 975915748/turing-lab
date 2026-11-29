@@ -5490,6 +5490,11 @@ def create_app(db_path=None):
     return app
 
 
-app=create_app()
+# Tooling may import shared helpers without initializing DB_PATH. The normal
+# ASGI entrypoint keeps the default app construction unchanged.
+if os.getenv('TURING_LAB_SKIP_DEFAULT_APP') == '1':
+    app = None
+else:
+    app=create_app()
 
 
