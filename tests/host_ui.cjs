@@ -76,9 +76,7 @@ async function screenshot(page, name) {
     await submit(page, 'register', { username: '普通房主', password: 'host-password' });
     await page.locator('form[data-form="room"]').waitFor();
     await page.waitForFunction(() => document.body.dataset.view === 'lobby');
-    assert.equal(await page.locator('.dimension-constellation .node-lobby').evaluate(
-      node => getComputedStyle(node).opacity
-    ), '1');
+    await page.waitForFunction(() => getComputedStyle(document.querySelector('.dimension-constellation .node-lobby')).opacity === '1');
     assert.equal(await page.getByText('请输入房主分享的房间邀请码（不是网站密码）。', { exact: true }).count(), 0);
     await submit(page, 'room', { title: '房间重复使用验收' });
     for (const view of ['match', 'human-judges', 'ai-judges', 'admin']) {
@@ -87,10 +85,7 @@ async function screenshot(page, name) {
         expected => document.body.dataset.view === 'room' && document.body.dataset.roomView === expected,
         view
       );
-      const activeNodeOpacity = await page.locator(
-        `.dimension-constellation .node-${view}`
-      ).evaluate(node => getComputedStyle(node).opacity);
-      assert.equal(activeNodeOpacity, '1', `Expected active geometry node for ${view}`);
+      await page.waitForFunction(view => getComputedStyle(document.querySelector('.dimension-constellation .node-' + view)).opacity === '1', view);
     }
     await page.getByRole('heading', { name: '参赛者管理', exact: true }).waitFor();
     await submit(page, 'add-ai', { name: '手工AI' });
