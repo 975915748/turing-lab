@@ -790,11 +790,7 @@ body[data-view="login"] .dimension-scene {
   transition: transform .28s var(--dimension-ease), opacity .28s, fill .28s;
 }
 
-body[data-view="lobby"] .constellation-node.node-lobby,
-body[data-view="room"][data-room-view="match"] .constellation-node.node-match,
-body[data-view="room"][data-room-view="human-judges"] .constellation-node.node-human-judges,
-body[data-view="room"][data-room-view="ai-judges"] .constellation-node.node-ai-judges,
-body[data-view="room"][data-room-view="admin"] .constellation-node.node-admin {
+.dimension-constellation .constellation-node.is-active {
   fill: var(--cobalt);
   opacity: 1;
   transform: scale(1.55);
