@@ -326,8 +326,6 @@ function friendDmButton(page, uid) {
     const delayedPath = '/api/messages/' + encodeURIComponent(uidB);
     const delayedRequestPromise = pageA.waitForRequest(request =>
       request.url().endsWith(delayedPath) && request.method() === 'POST', { timeout: 10000 });
-    const delayedResponsePromise = pageA.waitForResponse(response =>
-      response.url().endsWith(delayedPath) && response.request().method() === 'POST', { timeout: 30000 });
     await pageA.route('**/api/messages/' + uidB, async route => {
       if (route.request().method() !== 'POST') { await route.continue(); return; }
       // Hold the request before it reaches the server. This makes the response
@@ -361,6 +359,10 @@ function friendDmButton(page, uid) {
       }));
       throw new Error('Delayed DM POST was not issued: ' + JSON.stringify(debug) + '; ' + error.message);
     }
+    // The route is still holding this request, so it cannot respond before
+    // this listener is registered and the account switch has completed.
+    const delayedResponsePromise = pageA.waitForResponse(response =>
+      response.url().endsWith(delayedPath) && response.request().method() === 'POST', { timeout: 30000 });
     await pageA.locator('#logoutBtn').click();
     await pageA.locator('form[data-form="login"]').waitFor();
     await pageA.locator('form[data-form="login"] [name="uid"]').fill(uidC);
