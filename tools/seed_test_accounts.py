@@ -455,7 +455,10 @@ def cleanup_seeded_accounts(
 
     app = create_app(path)
     deleted = 0
-    with TestClient(app) as client:
+    # Do not enter TestClient's lifespan: startup would start the workflow worker
+    # and could resume queued model requests during account cleanup.
+    client = TestClient(app)
+    try:
         login = client.post(
             "/api/login",
             json={"uid": admin_uid.strip().upper(), "password": admin_password},
@@ -491,6 +494,8 @@ def cleanup_seeded_accounts(
                 db.execute(f"DELETE FROM {MARKER_TABLE} WHERE user_id=?", (account_id,))
             deleted += 1
 
+    finally:
+        client.close()
     return deleted
 
 
