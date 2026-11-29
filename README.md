@@ -384,8 +384,6 @@ python tools/seed_test_accounts.py --db .\data\turing-test.sqlite3 --confirm-loc
 
 项目 CI 使用 Python 3.13 和 Node.js 22。安装 Python 依赖：
 
-项目 CI 使用 Python 3.13 和 Node.js 22。安装 Python 依赖：
-
 ```powershell
 python -m pip install -r requirements-dev.txt
 ```
@@ -406,7 +404,7 @@ python -m pytest -q
 - `tests/test_host_ui.py`：房主操作和房间删除。
 - `tests/test_room_departures_ui.py`：退赛、退房、关闭确认、返回大厅和再次开赛。
 
-后端与业务回归还覆盖房间公共聊天和个人中心（`tests/test_chat_personal_center.py`）、好友与私信接口（`tests/test_social_points.py`）、积分计算（`tests/test_points.py`）、账号与锁名（`tests/test_uid_accounts.py`、`tests/test_name_lock.py`）、裁判和比赛流程（`tests/test_flow.py`、`tests/test_human_judge_self_service.py`、`tests/test_mixed_judges.py`、`tests/test_multi_judge.py`、`tests/test_match_readiness.py`、`tests/test_round_workflows.py`）、模型 API 与任务（`tests/test_model_api.py`、`tests/test_model_operations.py`）、人设（`tests/test_seat_personas.py`）、房间管理（`tests/test_room_delete.py`、`tests/test_room_departures.py`、`tests/test_room_hosts.py`），以及文案和 Docker 打包检查（`tests/test_copy_cleanup.py`、`tests/test_docker_package.py`）。
+后端与业务回归还覆盖房间公共聊天和个人中心（`tests/test_chat_personal_center.py`）、好友与私信接口（`tests/test_social_points.py`）、积分计算（`tests/test_points.py`）、账号与锁名（`tests/test_uid_accounts.py`、`tests/test_name_lock.py`）、裁判和比赛流程（`tests/test_flow.py`、`tests/test_human_judge_self_service.py`、`tests/test_mixed_judges.py`、`tests/test_multi_judge.py`、`tests/test_match_readiness.py`、`tests/test_round_workflows.py`）、模型 API 与任务（`tests/test_model_api.py`、`tests/test_model_operations.py`）、人设（`tests/test_seat_personas.py`）、房间管理（`tests/test_room_delete.py`、`tests/test_room_departures.py`、`tests/test_room_hosts.py`），以及文案和 Docker 打包检查（`tests/test_copy_cleanup.py`、`tests/test_docker_package.py`）；本地人工验收账号创建、好友关系幂等性、隔离保护和清理（`tests/test_seed_test_accounts.py`）。
 
 不准备运行浏览器验收时，可排除四个浏览器测试入口，只运行其余 pytest 测试：
 
