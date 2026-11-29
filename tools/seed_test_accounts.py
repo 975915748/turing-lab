@@ -21,7 +21,36 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from app import DATABASE, db_open, hash_password, init_db, seed_admin, user_uid, utcnow, verify_password  # noqa: E402
+# Keep this value local: importing app.py normally constructs its module-level
+# FastAPI app and initializes DB_PATH before this script can validate --db.
+DATABASE = ROOT / "data" / "game.sqlite3"
+_APP_MODULE = None
+
+
+def _load_app_helpers():
+    """Import app helpers without constructing the module-level default app."""
+    global _APP_MODULE
+    global db_open, hash_password, init_db, seed_admin, user_uid, utcnow, verify_password
+
+    if _APP_MODULE is not None:
+        return _APP_MODULE
+
+    flag = "TURING_LAB_SKIP_DEFAULT_APP"
+    previous = os.environ.get(flag)
+    os.environ[flag] = "1"
+    try:
+        import app as app_module
+    finally:
+        if previous is None:
+            os.environ.pop(flag, None)
+        else:
+            os.environ[flag] = previous
+
+    _APP_MODULE = app_module
+    for name in ("db_open", "hash_password", "init_db", "seed_admin", "user_uid", "utcnow", "verify_password"):
+        globals()[name] = getattr(app_module, name)
+    return _APP_MODULE
+
 
 MAX_ACCOUNTS = 20
 DEFAULT_PREFIX = "qa_player"
@@ -36,6 +65,7 @@ RAILWAY_ENV_KEYS = (
 
 @contextmanager
 def _database(path: Path):
+    _load_app_helpers()
     db = db_open(path)
     try:
         db.execute("BEGIN IMMEDIATE")
@@ -72,6 +102,7 @@ def validate_database_path(
 
 
 def _ensure_app_database(path: Path) -> None:
+    _load_app_helpers()
     if path.exists() and path.stat().st_size > 0:
         try:
             raw = sqlite3.connect(str(path))
@@ -158,6 +189,7 @@ def _ensure_marker_table(db) -> None:
 
 
 def _find_admin(db, admin_uid: str | None = None):
+    _load_app_helpers()
     if admin_uid:
         normalized = admin_uid.strip().upper()
         if not re.fullmatch(r"TL[0-9]{8,19}", normalized):
@@ -179,6 +211,7 @@ def _find_admin(db, admin_uid: str | None = None):
 
 
 def _ensure_admin(path: Path, admin_uid: str | None, default_username: str, default_display: str):
+    _load_app_helpers()
     with _database(path) as db:
         admin = _find_admin(db, admin_uid)
         if admin:
@@ -351,6 +384,7 @@ def seed_test_accounts(
 ) -> list[dict[str, Any]]:
     """Create one ordinary room owner plus a batch of players who are all friends with it."""
     path = Path(db_path).expanduser().resolve()
+    _load_app_helpers()
     if not 1 <= count <= MAX_ACCOUNTS:
         raise ValueError(f"测试玩家数量必须为 1～{MAX_ACCOUNTS}。")
     if not re.fullmatch(r"[A-Za-z0-9_]{1,35}", prefix):
@@ -426,6 +460,7 @@ def seed_test_accounts(
 
 
 def _write_csv(output_path: Path, admin: dict[str, Any], records: list[dict[str, Any]]) -> None:
+    _load_app_helpers()
     output_path = output_path.expanduser().resolve()
     output_path.parent.mkdir(parents=True, exist_ok=True)
     temp_path = output_path.with_name(output_path.name + ".tmp")
@@ -464,6 +499,7 @@ def cleanup_seeded_accounts(
 ) -> int:
     """Soft-delete only accounts marked as created by this script's batch."""
     path = Path(db_path).expanduser().resolve()
+    app_module = _load_app_helpers()
     _ensure_app_database(path)
     with _database(path) as db:
         tables = {
@@ -493,25 +529,27 @@ def cleanup_seeded_accounts(
                     f"批次账号 {user_uid(target['id'])} 是房间 {owned_room['id']} 的房主；请先转移或删除该房间，再清理账号。"
                 )
             judge_room = db.execute(
-                "SELECT room_id FROM room_judges WHERE user_id=? AND left_at IS NULL LIMIT 1",
+                """SELECT j.room_id FROM room_judges j
+                   JOIN rooms r ON r.id=j.room_id
+                   WHERE j.user_id=? AND j.left_at IS NULL AND r.status='open'
+                   LIMIT 1""",
                 (target["id"],),
             ).fetchone()
             if judge_room:
                 raise ValueError(
-                    f"批次账号 {user_uid(target['id'])} 仍是房间 {judge_room['room_id']} 的真人裁判；请先让其退出裁判席，再清理账号。"
+                    f"批次账号 {user_uid(target['id'])} 仍是开放房间 {judge_room['room_id']} 的真人裁判；请先让其退出裁判席，再清理账号。"
                 )
     if not targets:
         return 0
 
     try:
         from fastapi.testclient import TestClient
-        from app import create_app
     except ImportError as exc:
         raise RuntimeError(
             "清理功能需要开发依赖，请先执行 python -m pip install -r requirements-dev.txt。"
         ) from exc
 
-    app = create_app(path)
+    app = app_module.create_app(path)
     deleted = 0
     # Do not enter TestClient's lifespan: startup would start the workflow worker
     # and could resume queued model requests during account cleanup.
@@ -606,6 +644,11 @@ def main(argv: list[str] | None = None) -> int:
                 raise ValueError("账号清单输出文件必须使用 .csv 扩展名。")
             if output in {path, Path(DATABASE).resolve()}:
                 raise ValueError("CSV 输出路径不能覆盖 SQLite 数据库或应用默认数据库。")
+
+        # Only after --db, --confirm-local, and Railway checks pass may app
+        # helpers be imported. The import mode suppresses app.py's default
+        # create_app() so DB_PATH cannot initialize an unrelated database.
+        _load_app_helpers()
         _ensure_app_database(path)
 
         if args.cleanup:
