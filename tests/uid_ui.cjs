@@ -430,13 +430,12 @@ async function logout(page) {
       const repairResponsePromise = page.waitForResponse(response =>
         response.url().endsWith(repairPath) && response.request().method() === 'PUT',
         { timeout: 30000 }).then(response => ({ response }), error => ({ error }));
-      const repairSavePendingPromise = page.waitForFunction(id =>
-        Boolean(state.personalModelSavePending[String(id)]), ids[3], { timeout: 10000 });
-
       await repairForm.locator('[type="submit"]').click();
       let repairRequest;
       try {
-        await repairSavePendingPromise;
+        // The save flag may be set and cleared between browser polling frames
+        // when the local API responds quickly. The PUT request itself is the
+        // durable signal that the submit handler ran.
         repairRequest = await repairRequestPromise;
       } catch (error) {
         const diagnostic = await page.evaluate(id => ({

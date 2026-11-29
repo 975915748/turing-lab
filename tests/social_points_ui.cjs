@@ -320,24 +320,47 @@ function friendDmButton(page, uid) {
     const delayedDmForm = pageA.locator('form[data-form="dm-send"]');
     await visible(delayedDmForm);
     const delayedText = 'A 账号切换后的迟到私信';
-    let releaseDelayedResponse, signalDelayedResponseReady;
+    let releaseDelayedResponse;
     const delayedGate = new Promise(resolve => { releaseDelayedResponse = resolve; });
     pendingGateReleases.push(releaseDelayedResponse);
-    const delayedReady = new Promise((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error('Timed out waiting for delayed DM response')), 10000);
-      signalDelayedResponseReady = status => { clearTimeout(timer); resolve(status); };
-    });
+    const delayedPath = '/api/messages/' + encodeURIComponent(uidB);
+    const delayedRequestPromise = pageA.waitForRequest(request =>
+      request.url().endsWith(delayedPath) && request.method() === 'POST', { timeout: 10000 });
+    const delayedResponsePromise = pageA.waitForResponse(response =>
+      response.url().endsWith(delayedPath) && response.request().method() === 'POST', { timeout: 30000 });
     await pageA.route('**/api/messages/' + uidB, async route => {
       if (route.request().method() !== 'POST') { await route.continue(); return; }
-      const response = await route.fetch();
-      signalDelayedResponseReady(response.status());
+      // Hold the request before it reaches the server. This makes the response
+      // arrive only after the browser has switched to another account, without
+      // making the interception wait depend on server response latency.
       await delayedGate;
+      const response = await route.fetch();
       await route.fulfill({ response });
     });
     await delayedDmForm.locator('textarea[name="text"]').fill(delayedText);
     await delayedDmForm.locator('button[type="submit"]').click();
-    const delayedResponseStatus = await delayedReady;
-    assert.equal(delayedResponseStatus, 200);
+    try {
+      await delayedRequestPromise;
+    } catch (error) {
+      const debug = await pageA.evaluate(() => ({
+        uid: state.me?.user?.uid,
+        dmUid: state.dmUid,
+        dmPending: state.dmPending,
+        form: (() => {
+          const form = document.querySelector('form[data-form="dm-send"]');
+          if (!form) return null;
+          const textarea = form.querySelector('textarea[name="text"]');
+          const submit = form.querySelector('button[type="submit"]');
+          return {
+            valid: form.checkValidity(),
+            uid: form.dataset.uid,
+            textLength: textarea?.value.length ?? null,
+            submitDisabled: submit?.disabled ?? null
+          };
+        })()
+      }));
+      throw new Error('Delayed DM POST was not issued: ' + JSON.stringify(debug) + '; ' + error.message);
+    }
     await pageA.locator('#logoutBtn').click();
     await pageA.locator('form[data-form="login"]').waitFor();
     await pageA.locator('form[data-form="login"] [name="uid"]').fill(uidC);
@@ -349,7 +372,11 @@ function friendDmButton(page, uid) {
     await pageA.waitForFunction(uid => state.dmUid === uid, uidB);
     assert.equal(await pageA.locator('.dm-message').filter({ hasText: delayedText }).count(), 0);
     releaseDelayedResponse();
-    await pageA.waitForTimeout(250);
+    const delayedResponse = await delayedResponsePromise;
+    assert.equal(delayedResponse.status(), 200);
+    // Flush the response's fetch continuation before asserting the new account's UI.
+    await pageA.evaluate(() => new Promise(resolve =>
+      requestAnimationFrame(() => requestAnimationFrame(resolve))));
     assert.equal(await pageA.evaluate(text => state.dmMessages.some(message => message.text === text), delayedText), false);
     assert.equal(await pageA.locator('.dm-message').filter({ hasText: delayedText }).count(), 0);
     assert.equal(await pageA.evaluate(() => state.me?.user?.uid), uidC);
