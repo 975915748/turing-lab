@@ -75,20 +75,39 @@ async function screenshot(page, name) {
     await selectedNav.waitFor({ state: 'visible' });
     await dangerButton.waitFor({ state: 'visible' });
 
-    async function waitForColorTransitions(locator) {
-      await locator.evaluate(async el => {
-        // Flush the theme/hover style change before collecting the transitions.
-        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-        const transitions = el.getAnimations({ subtree: true }).filter(animation =>
-          animation.constructor?.name === 'CSSTransition' &&
-          ['color', 'background', 'background-color', 'border-color'].includes(animation.transitionProperty));
-        await Promise.all(transitions.map(animation => animation.finished.catch(() => {})));
-      });
+    const selectedNavSelector = '.room-view-menu button.room-view-link.active[data-view="admin"]';
+    const dangerButtonSelector = '#danger-hover-probe';
+
+    async function waitForExpectedColors(selector, theme, background, border) {
+      await page.waitForFunction(({ selector, theme, background, border }) => {
+        if (document.body.dataset.theme !== theme) return false;
+        const control = document.querySelector(selector);
+        if (!control) return false;
+
+        function resolveColor(property, value) {
+          const probe = document.createElement('span');
+          probe.style.setProperty(property, value);
+          document.body.append(probe);
+          const color = getComputedStyle(probe).getPropertyValue(property);
+          probe.remove();
+          return color;
+        }
+
+        const expectedText = resolveColor('color', 'var(--buttontext)');
+        const expectedBackground = resolveColor('background-color', background);
+        const expectedBorder = resolveColor('border-color', border);
+        const style = getComputedStyle(control);
+        const text = control.querySelector('strong, span');
+        return style.color === expectedText &&
+          style.backgroundColor === expectedBackground &&
+          style.borderColor === expectedBorder &&
+          (!text || getComputedStyle(text).color === expectedText);
+      }, { selector, theme, background, border }, { timeout: 10000 });
     }
 
-    async function assertHoverPreservesColors(locator, label) {
+    async function assertHoverPreservesColors(locator, label, selector, theme, background, border) {
       const control = locator.first();
-      await waitForColorTransitions(control);
+      await waitForExpectedColors(selector, theme, background, border);
       const before = await control.evaluate(el => {
         const style = getComputedStyle(el);
         const text = el.querySelector('strong, span');
@@ -100,7 +119,7 @@ async function screenshot(page, name) {
         };
       });
       await control.hover();
-      await waitForColorTransitions(control);
+      await waitForExpectedColors(selector, theme, background, border);
       const after = await control.evaluate(el => {
         const style = getComputedStyle(el);
         const text = el.querySelector('strong, span');
@@ -117,14 +136,29 @@ async function screenshot(page, name) {
     // Move off the navigation button so the first assertion compares its
     // normal selected state with the actual hover state.
     await page.mouse.move(0, 0);
-    await assertHoverPreservesColors(selectedNav, 'Selected room navigation');
-    await assertHoverPreservesColors(dangerButton, 'Danger action');
+    await assertHoverPreservesColors(
+      selectedNav, 'Selected room navigation', selectedNavSelector,
+      'light', 'var(--cobalt)', 'var(--cobalt)'
+    );
+    await assertHoverPreservesColors(
+      dangerButton, 'Danger action', dangerButtonSelector,
+      'light', 'var(--danger)', 'color-mix(in srgb, var(--danger) 55%, transparent)'
+    );
     await page.locator('#themeBtn').click();
     await page.waitForFunction(() => document.body.dataset.theme === 'dark');
-    await assertHoverPreservesColors(selectedNav, 'Selected room navigation (dark theme)');
-    await assertHoverPreservesColors(dangerButton, 'Danger action (dark theme)');
+    await assertHoverPreservesColors(
+      selectedNav, 'Selected room navigation (dark theme)', selectedNavSelector,
+      'dark', 'var(--cobalt)', 'var(--cobalt)'
+    );
+    await assertHoverPreservesColors(
+      dangerButton, 'Danger action (dark theme)', dangerButtonSelector,
+      'dark', 'var(--danger)', 'color-mix(in srgb, var(--danger) 55%, transparent)'
+    );
     await page.locator('#themeBtn').click();
     await page.waitForFunction(() => document.body.dataset.theme === 'light');
+    await waitForExpectedColors(
+      selectedNavSelector, 'light', 'var(--cobalt)', 'var(--cobalt)'
+    );
     await dangerButton.evaluate(el => { el.hidden = true; });
 
     // Room public chat is live across pages, persists on refresh, and renders plain text safely.
