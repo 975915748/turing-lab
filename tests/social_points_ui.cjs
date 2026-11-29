@@ -328,12 +328,11 @@ function friendDmButton(page, uid) {
       request.url().endsWith(delayedPath) && request.method() === 'POST', { timeout: 10000 });
     await pageA.route('**/api/messages/' + uidB, async route => {
       if (route.request().method() !== 'POST') { await route.continue(); return; }
-      // Hold the request before it reaches the server. This makes the response
-      // arrive only after the browser has switched to another account, without
-      // making the interception wait depend on server response latency.
+      // Hold the original browser request before it reaches the server.
+      // Continuing it after the account switch preserves its original session
+      // headers and makes the response arrive in the new account's page.
       await delayedGate;
-      const response = await route.fetch();
-      await route.fulfill({ response });
+      await route.continue();
     });
     await delayedDmForm.locator('textarea[name="text"]').fill(delayedText);
     await delayedDmForm.locator('button[type="submit"]').click();
