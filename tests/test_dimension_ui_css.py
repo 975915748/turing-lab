@@ -46,7 +46,15 @@ def test_selected_room_navigation_hover_keeps_selected_colors():
 
 def _theme_tokens(css: str, theme: str) -> dict[str, str]:
     theme_rule = _rule_body(css, f'body[data-theme="{theme}"]')
-    return dict(re.findall(r"--([\w-]+):\s*(#[0-9a-fA-F]{6});", theme_rule))
+    tokens = dict(
+        re.findall(r"--([\w-]+):\s*(#[0-9a-fA-F]{3}(?:[0-9a-fA-F]{3})?);", theme_rule)
+    )
+    return {
+        name: "#" + "".join(channel * 2 for channel in value[1:])
+        if len(value) == 4
+        else value
+        for name, value in tokens.items()
+    }
 
 
 def _luminance(hex_color: str) -> float:
