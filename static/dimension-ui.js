@@ -59,15 +59,17 @@
 
   function detectView() {
     if (app.querySelector('.auth')) return { view: 'login', roomView: '' };
-    if (app.querySelector('.personal-layout, #dmPanel, .personal-model-card, .uid-row')) {
-      return { view: 'center', roomView: '' };
-    }
+    // Room-specific markers take precedence over generic UID/model controls that may
+    // also appear in room subviews.
     if (app.querySelector('.room-layout, .room-view-menu, .round-timer, .question')) {
       const activeRoomNav = app.querySelector(
         '.room-view-menu [data-action="room-view"].active[data-view], ' +
         '.room-view-menu [data-action="room-view"][aria-current="page"][data-view]'
       );
       return { view: 'room', roomView: activeRoomNav?.dataset.view || 'match' };
+    }
+    if (app.querySelector('.personal-layout, #dmPanel, .personal-model-card, .uid-row')) {
+      return { view: 'center', roomView: '' };
     }
     return { view: 'lobby', roomView: '' };
   }
