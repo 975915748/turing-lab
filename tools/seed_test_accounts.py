@@ -82,17 +82,30 @@ def _ensure_app_database(path: Path) -> None:
                 }
                 if tables and not {"users", "rooms"}.issubset(tables):
                     raise ValueError("目标 SQLite 文件不是图灵实验室数据库；为避免误写，已停止。")
-                if {"users", "rooms"}.issubset(tables) and MARKER_TABLE not in tables:
+                if {"users", "rooms"}.issubset(tables):
                     user_columns = {row[1] for row in raw.execute("PRAGMA table_info(users)")}
-                    deleted_filter = " AND deleted_at IS NULL" if "deleted_at" in user_columns else ""
-                    normal_users = raw.execute(
-                        f"SELECT COUNT(*) FROM users WHERE is_admin=0{deleted_filter}"
-                    ).fetchone()[0]
-                    rooms = raw.execute("SELECT COUNT(*) FROM rooms").fetchone()[0]
-                    if normal_users or rooms:
-                        raise ValueError(
-                            "目标数据库已有普通账号或房间，不是空白测试库。请新建独立测试数据库，避免混入真实数据。"
-                        )
+                    deleted_filter = " AND u.deleted_at IS NULL" if "deleted_at" in user_columns else ""
+                    if MARKER_TABLE in tables:
+                        unmanaged = raw.execute(
+                            f"""SELECT COUNT(*) FROM users u
+                                WHERE u.is_admin=0{deleted_filter}
+                                  AND NOT EXISTS (
+                                      SELECT 1 FROM {MARKER_TABLE} q WHERE q.user_id=u.id
+                                  )"""
+                        ).fetchone()[0]
+                        if unmanaged:
+                            raise ValueError(
+                                f"数据库中存在 {unmanaged} 个非本脚本创建的普通账号。请使用独立测试数据库。"
+                            )
+                    else:
+                        normal_users = raw.execute(
+                            f"SELECT COUNT(*) FROM users u WHERE u.is_admin=0{deleted_filter}"
+                        ).fetchone()[0]
+                        rooms = raw.execute("SELECT COUNT(*) FROM rooms").fetchone()[0]
+                        if normal_users or rooms:
+                            raise ValueError(
+                                "目标数据库已有普通账号或房间，不是空白测试库。请新建独立测试数据库，避免混入真实数据。"
+                            )
             finally:
                 raw.close()
         except sqlite3.DatabaseError as exc:
@@ -587,8 +600,12 @@ def main(argv: list[str] | None = None) -> int:
     try:
         path = validate_database_path(args.db, confirm_local=args.confirm_local)
         output = Path(args.output) if args.output else path.with_name(f"{path.stem}-accounts.csv")
-        if not args.cleanup and output.expanduser().resolve() == path:
-            raise ValueError("CSV 输出路径不能与 SQLite 数据库路径相同。")
+        if not args.cleanup:
+            output = output.expanduser().resolve()
+            if output.suffix.lower() != ".csv":
+                raise ValueError("账号清单输出文件必须使用 .csv 扩展名。")
+            if output in {path, Path(DATABASE).resolve()}:
+                raise ValueError("CSV 输出路径不能覆盖 SQLite 数据库或应用默认数据库。")
         _ensure_app_database(path)
 
         if args.cleanup:
