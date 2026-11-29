@@ -986,7 +986,8 @@ body[data-page-hidden="true"] .dimension-scene * {
   .auth { display: block; min-height: auto; }
   .auth .intro { margin-bottom: 26px; }
   .auth .card { margin-top: 0; }
-  .card { transform: none; will-change: auto; backdrop-filter: none; }
+  .card,
+  .card.dimension-card-tilting { transform: none; will-change: auto; backdrop-filter: none; }
   .dimension-disc { top: 58vh; right: -20vw; width: 240px; opacity: .2; animation: none; }
   .dimension-blueprint { opacity: .2; }
   .dimension-blueprint .orbit-spin,
@@ -1006,7 +1007,8 @@ body[data-page-hidden="true"] .dimension-scene * {
 }
 
 @media (hover: none) {
-  .card { transform: none; }
+  .card,
+  .card.dimension-card-tilting { transform: none; will-change: auto; }
 }
 
 @media (prefers-reduced-motion: reduce) {
