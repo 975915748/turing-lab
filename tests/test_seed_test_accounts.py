@@ -31,19 +31,21 @@ def test_seeder_creates_accounts_and_friendships_idempotently(tmp_path):
         display_prefix="验收玩家",
         password=PLAYER_PASSWORD,
     )
-    assert len(first) == 3
+    assert len(first) == 4  # one ordinary room owner plus three players
+    assert first[0]["role"] == "测试房主"
+    assert first[0]["username"] == "qa_player_host"
     assert all(item["created"] for item in first)
-    assert all(item["friendship"] == "已建立" for item in first)
+    assert all(item["friendship"] == "已建立" for item in first[1:])
 
     with db_open(path) as db:
         assert db.execute(
             "SELECT COUNT(*) FROM users WHERE is_admin=0 AND deleted_at IS NULL"
-        ).fetchone()[0] == 3
+        ).fetchone()[0] == 4
         assert db.execute("SELECT COUNT(*) FROM friendships").fetchone()[0] == 3
         assert db.execute("SELECT COUNT(*) FROM friend_requests WHERE status='accepted'").fetchone()[0] == 3
         assert db.execute("SELECT COUNT(*) FROM dm_conversations").fetchone()[0] == 3
         assert db.execute("SELECT COUNT(*) FROM friend_notes").fetchone()[0] == 6
-        assert db.execute("SELECT COUNT(*) FROM qa_seeded_accounts").fetchone()[0] == 3
+        assert db.execute("SELECT COUNT(*) FROM qa_seeded_accounts").fetchone()[0] == 4
 
     second = seeder.seed_test_accounts(
         path,
@@ -55,12 +57,13 @@ def test_seeder_creates_accounts_and_friendships_idempotently(tmp_path):
     )
     assert [item["uid"] for item in first] == [item["uid"] for item in second]
     assert all(not item["created"] for item in second)
-    assert all(item["friendship"] == "已存在" for item in second)
+    assert second[0]["friendship"] == "房主"
+    assert all(item["friendship"] == "已存在" for item in second[1:])
 
     with db_open(path) as db:
         assert db.execute(
             "SELECT COUNT(*) FROM users WHERE is_admin=0 AND deleted_at IS NULL"
-        ).fetchone()[0] == 3
+        ).fetchone()[0] == 4
         assert db.execute("SELECT COUNT(*) FROM friendships").fetchone()[0] == 3
 
 
@@ -87,7 +90,7 @@ def test_seeder_does_not_reset_existing_test_password(tmp_path):
     with db_open(path) as db:
         assert db.execute(
             "SELECT COUNT(*) FROM users WHERE is_admin=0 AND deleted_at IS NULL"
-        ).fetchone()[0] == 1
+        ).fetchone()[0] == 2
 
 
 def test_seeder_refuses_database_with_unmanaged_accounts(tmp_path):
@@ -128,7 +131,7 @@ def test_cleanup_soft_deletes_only_script_created_accounts(tmp_path):
         admin_password=ADMIN_PASSWORD,
         prefix="qa_player",
     )
-    assert deleted == 2
+    assert deleted == 3  # the room owner and two players
 
     with db_open(path) as db:
         assert db.execute(
