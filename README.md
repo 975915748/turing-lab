@@ -353,6 +353,37 @@ deadline 到达后，服务器拒绝新的真人回答、手动 AI 回答和自�
 
 ## 8. 本地测试与 CI
 
+### 本地人工验收账号初始化
+
+在项目根目录执行：
+
+```powershell
+python tools/seed_test_accounts.py --db .\data\turing-test.sqlite3 --confirm-local
+```
+
+- 首次运行时，如果数据库没有管理员，脚本会交互式创建一个测试管理员；已有管理员时默认使用第一个有效管理员，也可以通过 `--admin-uid` 指定。
+- 默认创建 20 个普通账号，用户名为 `qa_player_01` 至 `qa_player_20`，并与测试管理员建立好友关系。所有普通账号使用同一个密码，运行时输入两次确认。
+- 账号 UID、用户名和显示名写入数据库同目录的 `turing-test-accounts.csv`；密码不会写入 CSV。
+- 脚本具有幂等性。重复运行时会复用本脚本创建的账号和已有好友关系，不重置密码。若要更换密码，请在网站中分别修改账号密码，或先清理该批次再重新生成。
+- 数据库必须是独立的本地测试库。脚本拒绝应用默认的 `data/game.sqlite3`、Railway 运行环境、已有普通账号或房间的未标记数据库，以及文件名不含 `test` 或 `qa` 的数据库。
+
+使用该数据库启动本地网站：
+
+```powershell
+$env:DB_PATH = "$PWD\data\turing-test.sqlite3"
+python railway_start.py
+```
+
+测试结束后，先停止本地网站进程，再执行清理：
+
+```powershell
+python tools/seed_test_accounts.py --db .\data\turing-test.sqlite3 --confirm-local --cleanup
+```
+
+清理需要输入管理员密码，只会处理脚本标记的对应批次账号，并通过现有管理员删除接口软删除；不会物理删除历史比赛记录。若某个测试账号仍是房间房主或有效真人裁判，脚本会拒绝清理该批次，避免留下无效房间或裁判席。使用自定义 `--prefix` 创建时，清理时必须传入相同前缀。
+
+项目 CI 使用 Python 3.13 和 Node.js 22。安装 Python 依赖：
+
 项目 CI 使用 Python 3.13 和 Node.js 22。安装 Python 依赖：
 
 ```powershell
