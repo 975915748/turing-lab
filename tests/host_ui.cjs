@@ -63,9 +63,17 @@ async function screenshot(page, name) {
     // Hovering filled controls must not replace their selected/danger colors in either theme.
     await page.locator('[data-action="room-view"][data-view="admin"]').click();
     const selectedNav = page.locator('.room-view-menu button.room-view-link.active[data-view="admin"]');
-    const removePlayer = page.locator('button.danger[data-action="remove-human"]').first();
+    await page.evaluate(() => {
+      const button = document.createElement('button');
+      button.id = 'danger-hover-probe';
+      button.type = 'button';
+      button.className = 'danger';
+      button.textContent = '危险操作悬停测试';
+      document.body.append(button);
+    });
+    const dangerButton = page.locator('#danger-hover-probe');
     await selectedNav.waitFor({ state: 'visible' });
-    await removePlayer.waitFor({ state: 'visible' });
+    await dangerButton.waitFor({ state: 'visible' });
 
     async function assertHoverPreservesColors(locator, label) {
       const control = locator.first();
@@ -95,11 +103,11 @@ async function screenshot(page, name) {
     }
 
     await assertHoverPreservesColors(selectedNav, 'Selected room navigation');
-    await assertHoverPreservesColors(removePlayer, 'Danger action');
+    await assertHoverPreservesColors(dangerButton, 'Danger action');
     await page.locator('#themeBtn').click();
     await page.waitForFunction(() => document.body.dataset.theme === 'dark');
     await assertHoverPreservesColors(selectedNav, 'Selected room navigation (dark theme)');
-    await assertHoverPreservesColors(removePlayer, 'Danger action (dark theme)');
+    await assertHoverPreservesColors(dangerButton, 'Danger action (dark theme)');
     await page.locator('#themeBtn').click();
     await page.waitForFunction(() => document.body.dataset.theme === 'light');
 
