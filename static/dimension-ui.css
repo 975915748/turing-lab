@@ -119,7 +119,7 @@ header.topbar {
   width: 36px;
   height: 36px;
   border-radius: 50%;
-  color: #fff;
+  color: var(--buttontext);
   background: var(--cobalt);
   box-shadow: 0 0 0 6px color-mix(in srgb, var(--cobalt) 9%, transparent);
   font: 400 19px Georgia, "Times New Roman", serif;
@@ -360,7 +360,7 @@ button.primary:hover:not(:disabled) {
 }
 
 button.danger {
-  color: #fff;
+  color: var(--buttontext);
   border-color: color-mix(in srgb, var(--danger) 55%, transparent);
   background: var(--danger);
 }
