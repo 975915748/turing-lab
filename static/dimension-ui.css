@@ -365,6 +365,24 @@ button.danger {
   background: var(--danger);
 }
 
+/* Keep filled controls readable when the generic button hover state is applied. */
+button.danger:hover:not(:disabled) {
+  color: var(--buttontext);
+  border-color: color-mix(in srgb, var(--danger) 55%, transparent);
+  background: var(--danger);
+}
+
+.room-view-menu button.room-view-link.active:hover:not(:disabled) {
+  color: var(--buttontext);
+  border-color: var(--cobalt);
+  background: var(--cobalt);
+  box-shadow: none;
+}
+
+.room-view-menu button.room-view-link.active:hover:not(:disabled) span {
+  color: var(--buttontext);
+}
+
 button.ghost {
   background: transparent;
 }
