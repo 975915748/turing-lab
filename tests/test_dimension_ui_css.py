@@ -137,8 +137,9 @@ def test_room_subview_drives_the_matching_geometry_node():
 
     assert "document.body.dataset.roomView = next.roomView;" in js
     assert "activeRoomNav?.dataset.view || 'match'" in js
+    assert "classList.toggle(" in js
+    assert ".dimension-constellation .constellation-node.is-active" in css
     for view in ("match", "human-judges", "ai-judges", "admin"):
-        assert f'data-room-view="{view}"' in css
         assert f'node-{view}' in js
 
 
