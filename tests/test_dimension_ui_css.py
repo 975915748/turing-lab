@@ -116,6 +116,10 @@ def test_grain_overlay_is_non_interactive_and_has_a_dark_theme_variant():
     assert "mix-blend-mode: screen;" in dark
     assert "filter: invert(1);" in dark
 
+    card = _rule_body(css, ".card")
+    assert "dimension-grain.svg" in card
+    assert "background-blend-mode: soft-light;" in card
+
 
 def test_card_tilt_only_promotes_the_card_under_the_pointer():
     css = DIMENSION_CSS.read_text(encoding="utf-8")
