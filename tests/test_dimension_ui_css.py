@@ -90,3 +90,71 @@ def test_filled_control_hover_colors_meet_wcag_aa_in_both_themes():
                 f"{theme} theme has insufficient contrast for {background}: "
                 f"{ratio:.2f}:1"
             )
+
+
+
+def test_static_grain_texture_is_cached_and_does_not_use_runtime_filters():
+    grain = ROOT / "static" / "dimension-grain.svg"
+    content = grain.read_text(encoding="utf-8")
+
+    assert len(content.encode("utf-8")) < 20_000
+    assert "<svg" in content
+    assert "<circle" in content
+    assert "<filter" not in content
+    assert "feTurbulence" not in content
+
+
+def test_grain_overlay_is_non_interactive_and_has_a_dark_theme_variant():
+    css = DIMENSION_CSS.read_text(encoding="utf-8")
+    light = _rule_body(css, "body::before")
+    dark = _rule_body(css, 'body[data-theme="dark"]::before')
+
+    assert "dimension-grain.svg" in light
+    assert "background-repeat: repeat;" in light
+    assert "pointer-events: none;" in light
+    assert "mix-blend-mode: multiply;" in light
+    assert "mix-blend-mode: screen;" in dark
+    assert "filter: invert(1);" in dark
+
+
+def test_card_tilt_only_promotes_the_card_under_the_pointer():
+    css = DIMENSION_CSS.read_text(encoding="utf-8")
+    base_card = _rule_body(css, ".card")
+    tilted_card = _rule_body(css, ".card.dimension-card-tilting")
+
+    assert "will-change" not in base_card
+    assert "transform: none;" in base_card
+    assert "will-change: transform;" in tilted_card
+
+
+def test_room_subview_drives_the_matching_geometry_node():
+    css = DIMENSION_CSS.read_text(encoding="utf-8")
+    js = (ROOT / "static" / "dimension-ui.js").read_text(encoding="utf-8")
+
+    assert "document.body.dataset.roomView = next.roomView;" in js
+    assert "activeRoomNav?.dataset.view || 'match'" in js
+    for view in ("match", "human-judges", "ai-judges", "admin"):
+        assert f'data-room-view="{view}"' in css
+        assert f'node-{view}' in js
+
+
+def test_visual_animations_pause_when_hidden_and_reduce_motion_is_supported():
+    css = DIMENSION_CSS.read_text(encoding="utf-8")
+    js = (ROOT / "static" / "dimension-ui.js").read_text(encoding="utf-8")
+
+    assert 'body[data-page-hidden="true"] .dimension-scene *' in css
+    assert "animation-play-state: paused !important;" in css
+    assert "document.addEventListener('visibilitychange'" in js
+    assert "cancelAnimationFrame(frame)" in js
+    assert "@media (prefers-reduced-motion: reduce)" in css
+
+
+def test_disc_breathing_uses_translation_instead_of_layout_properties():
+    css = DIMENSION_CSS.read_text(encoding="utf-8")
+    start = css.index("@keyframes dimension-disc-breathe")
+    end = css.index("\n}", start)
+    rule = css[start:end]
+
+    assert "translate:" in rule
+    assert "margin-top:" not in rule
+    assert "@keyframes dimension-flight-float" not in css
