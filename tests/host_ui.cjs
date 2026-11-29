@@ -36,6 +36,38 @@ async function screenshot(page, name) {
   page.on('dialog', dialog => dialog.accept());
   try {
     await page.goto(site);
+    await page.locator('.auth').waitFor();
+    await page.waitForFunction(() => window.turingDimensionUI?.version === '1.1.0');
+    assert.equal(await page.locator('.dimension-constellation').count(), 1);
+    assert.equal(await page.locator('.dimension-constellation .constellation-node').count(), 5);
+    assert.equal(await page.locator('body').getAttribute('data-view'), 'login');
+    const grainBackground = await page.evaluate(() =>
+      getComputedStyle(document.body, '::before').backgroundImage
+    );
+    assert.match(grainBackground, /dimension-grain\.svg/);
+
+    const reducedContext = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      reducedMotion: 'reduce'
+    });
+    const reducedPage = await reducedContext.newPage();
+    await reducedPage.goto(site);
+    await reducedPage.locator('.auth').waitFor();
+    await reducedPage.waitForFunction(() => window.turingDimensionUI?.version === '1.1.0');
+    assert.equal(
+      await reducedPage.locator('.dimension-scene').evaluate(el => getComputedStyle(el).display),
+      'none'
+    );
+    await reducedContext.close();
+
+    await page.locator('#themeBtn').click();
+    await page.waitForFunction(() => document.body.dataset.theme === 'dark');
+    assert.equal(await page.evaluate(() =>
+      getComputedStyle(document.body, '::before').mixBlendMode
+    ), 'screen');
+    await page.locator('#themeBtn').click();
+    await page.waitForFunction(() => document.body.dataset.theme === 'light');
+
     await page.locator('[data-action="tab-register"]').click();
     assert.equal(await page.locator('#authUsername').getAttribute('placeholder'), '请输入用户名。');
     assert.equal(await page.getByText('注册后平台会分配唯一 UID。', { exact: true }).count(), 1);
@@ -43,7 +75,14 @@ async function screenshot(page, name) {
     await page.locator('form[data-form="room"]').waitFor();
     assert.equal(await page.getByText('请输入房主分享的房间邀请码（不是网站密码）。', { exact: true }).count(), 0);
     await submit(page, 'room', { title: '房间重复使用验收' });
-    await page.locator('[data-action="room-view"][data-view="admin"]').click();
+    for (const view of ['match', 'human-judges', 'ai-judges', 'admin']) {
+      await page.locator(`[data-action="room-view"][data-view="${view}"]`).click();
+      await page.waitForFunction(expected => document.body.dataset.roomView === expected, view);
+      const activeNodeOpacity = await page.locator(
+        `.dimension-constellation .node-${view}`
+      ).evaluate(node => getComputedStyle(node).opacity);
+      assert.equal(activeNodeOpacity, '1', `Expected active geometry node for ${view}`);
+    }
     await page.getByRole('heading', { name: '参赛者管理', exact: true }).waitFor();
     await submit(page, 'add-ai', { name: '手工AI' });
     const info = await (await hostContext.request.get(site + '/api/me')).json();
