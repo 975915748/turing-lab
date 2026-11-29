@@ -42,3 +42,43 @@ def test_selected_room_navigation_hover_keeps_selected_colors():
         ".room-view-menu button.room-view-link.active:hover:not(:disabled) span",
     )
     assert "color: var(--buttontext);" in child_rule
+
+
+def _theme_tokens(css: str, theme: str) -> dict[str, str]:
+    theme_rule = _rule_body(css, f'body[data-theme="{theme}"]')
+    return dict(re.findall(r"--([\w-]+):\s*(#[0-9a-fA-F]{6});", theme_rule))
+
+
+def _luminance(hex_color: str) -> float:
+    channels = [
+        int(hex_color[index:index + 2], 16) / 255
+        for index in (1, 3, 5)
+    ]
+    linear = [
+        channel / 12.92
+        if channel <= 0.04045
+        else ((channel + 0.055) / 1.055) ** 2.4
+        for channel in channels
+    ]
+    return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+
+
+def _contrast_ratio(foreground: str, background: str) -> float:
+    lighter, darker = sorted(
+        (_luminance(foreground), _luminance(background)),
+        reverse=True,
+    )
+    return (lighter + 0.05) / (darker + 0.05)
+
+
+def test_filled_control_hover_colors_meet_wcag_aa_in_both_themes():
+    css = DIMENSION_CSS.read_text(encoding="utf-8")
+
+    for theme in ("light", "dark"):
+        tokens = _theme_tokens(css, theme)
+        for background in ("danger", "cobalt"):
+            ratio = _contrast_ratio(tokens["buttontext"], tokens[background])
+            assert ratio >= 4.5, (
+                f"{theme} theme has insufficient contrast for {background}: "
+                f"{ratio:.2f}:1"
+            )
