@@ -60,6 +60,49 @@ async function screenshot(page, name) {
     playerPage.on('pageerror', error => errors.push(String(error)));
     await page.locator('[data-action="sync"]').click();
 
+    // Hovering filled controls must not replace their selected/danger colors in either theme.
+    await page.locator('[data-action="room-view"][data-view="admin"]').click();
+    const selectedNav = page.locator('.room-view-menu button.room-view-link.active[data-view="admin"]');
+    const removePlayer = page.locator('button.danger[data-action="remove-human"]').first();
+    await selectedNav.waitFor({ state: 'visible' });
+    await removePlayer.waitFor({ state: 'visible' });
+
+    async function assertHoverPreservesColors(locator, label) {
+      const control = locator.first();
+      const before = await control.evaluate(el => {
+        const style = getComputedStyle(el);
+        const text = el.querySelector('strong, span');
+        return {
+          color: style.color,
+          backgroundColor: style.backgroundColor,
+          borderColor: style.borderColor,
+          childColor: text ? getComputedStyle(text).color : null
+        };
+      });
+      await control.hover();
+      await page.waitForTimeout(300);
+      const after = await control.evaluate(el => {
+        const style = getComputedStyle(el);
+        const text = el.querySelector('strong, span');
+        return {
+          color: style.color,
+          backgroundColor: style.backgroundColor,
+          borderColor: style.borderColor,
+          childColor: text ? getComputedStyle(text).color : null
+        };
+      });
+      assert.deepEqual(after, before, label + ' hover must preserve its foreground and background');
+    }
+
+    await assertHoverPreservesColors(selectedNav, 'Selected room navigation');
+    await assertHoverPreservesColors(removePlayer, 'Danger action');
+    await page.locator('#themeBtn').click();
+    await page.waitForFunction(() => document.body.dataset.theme === 'dark');
+    await assertHoverPreservesColors(selectedNav, 'Selected room navigation (dark theme)');
+    await assertHoverPreservesColors(removePlayer, 'Danger action (dark theme)');
+    await page.locator('#themeBtn').click();
+    await page.waitForFunction(() => document.body.dataset.theme === 'light');
+
     // Room public chat is live across pages, persists on refresh, and renders plain text safely.
     await page.locator('[data-action="room-view"][data-view="match"]').click();
     await playerPage.goto(site + `#room=${rid}`);
