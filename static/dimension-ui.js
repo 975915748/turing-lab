@@ -84,6 +84,18 @@
     if (next.roomView) document.body.dataset.roomView = next.roomView;
     else delete document.body.dataset.roomView;
 
+    const activeNodeClass = next.view === 'lobby'
+      ? 'node-lobby'
+      : next.view === 'room'
+        ? `node-${next.roomView}`
+        : '';
+    scene.querySelectorAll('.constellation-node').forEach(node => {
+      node.classList.toggle(
+        'is-active',
+        !!activeNodeClass && node.classList.contains(activeNodeClass)
+      );
+    });
+
     if (animate && changed && !reducedMotion.matches) {
       const targets = [...app.children];
       targets.forEach((target, index) => {
