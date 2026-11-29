@@ -181,6 +181,49 @@ def test_database_path_guard_requires_local_test_target(tmp_path, monkeypatch):
         )
 
 
+def test_cli_uses_explicit_test_db_instead_of_environment_db_path(tmp_path):
+    target_db = tmp_path / "turing-test.sqlite3"
+    make_test_database(target_db)
+
+    unrelated_db = tmp_path / "unrelated.sqlite3"
+    with sqlite3.connect(unrelated_db) as db:
+        db.execute("CREATE TABLE sentinel(value TEXT NOT NULL)")
+        db.execute("INSERT INTO sentinel(value) VALUES('must remain untouched')")
+
+    env = os.environ.copy()
+    env["DB_PATH"] = str(unrelated_db)
+    for key in seeder.RAILWAY_ENV_KEYS:
+        env.pop(key, None)
+    env.pop("TURING_LAB_SKIP_DEFAULT_APP", None)
+
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(Path(seeder.__file__).resolve()),
+            "--db",
+            str(target_db),
+            "--confirm-local",
+            "--cleanup",
+        ],
+        capture_output=True,
+        text=True,
+        env=env,
+        check=False,
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert "没有可清理的脚本创建账号" in result.stdout
+    with sqlite3.connect(unrelated_db) as db:
+        tables = {
+            row[0]
+            for row in db.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'"
+            )
+        }
+        assert tables == {"sentinel"}
+        assert db.execute("SELECT value FROM sentinel").fetchone()[0] == "must remain untouched"
+
+
 def test_cli_rejects_railway_before_importing_app_or_initializing_db(tmp_path):
     unrelated_db = tmp_path / "unrelated.sqlite3"
     with sqlite3.connect(unrelated_db) as db:
