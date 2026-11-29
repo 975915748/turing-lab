@@ -355,7 +355,7 @@ deadline 到达后，服务器拒绝新的真人回答、手动 AI 回答和自�
 
 ### 本地人工验收账号初始化
 
-在项目根目录执行：
+先停止本地网站进程，再在项目根目录执行：
 
 ```powershell
 python tools/seed_test_accounts.py --db .\data\turing-test.sqlite3 --confirm-local
@@ -374,7 +374,7 @@ $env:DB_PATH = "$PWD\data\turing-test.sqlite3"
 python railway_start.py
 ```
 
-测试结束后，先停止本地网站进程，再执行清理：
+测试结束后，先删除普通测试房主创建的测试房间，再停止本地网站进程并执行清理：
 
 ```powershell
 python tools/seed_test_accounts.py --db .\data\turing-test.sqlite3 --confirm-local --cleanup
