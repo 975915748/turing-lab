@@ -180,6 +180,12 @@
       frame = 0;
       resetCard(tiltedCard);
       tiltedCard = null;
+      pointerX = 0;
+      pointerY = 0;
+      scene.style.removeProperty('--mx');
+      scene.style.removeProperty('--my');
+      scene.style.removeProperty('--mx-reverse');
+      scene.style.removeProperty('--my-reverse');
     } else {
       delete document.body.dataset.pageHidden;
     }
@@ -199,8 +205,16 @@
 
   finePointer.addEventListener('change', () => {
     if (finePointer.matches) return;
+    if (frame) cancelAnimationFrame(frame);
+    frame = 0;
     resetCard(tiltedCard);
     tiltedCard = null;
+    pointerX = 0;
+    pointerY = 0;
+    scene.style.removeProperty('--mx');
+    scene.style.removeProperty('--my');
+    scene.style.removeProperty('--mx-reverse');
+    scene.style.removeProperty('--my-reverse');
   });
 
   window.turingDimensionUI = Object.freeze({
