@@ -562,8 +562,8 @@ def _prompt_test_password() -> str:
     confirmation = getpass.getpass("再次输入测试账号密码: ")
     if password != confirmation:
         raise ValueError("两次输入的测试账号密码不一致。")
-    if len(password) < 8:
-        raise ValueError("测试账号密码至少需要 8 位。")
+    if not 8 <= len(password) <= 200:
+        raise ValueError("测试账号密码须为 8～200 位。")
     return password
 
 
