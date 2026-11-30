@@ -60,6 +60,36 @@ async function screenshot(page, name) {
     assert(Math.hypot(electronMoved.x - electronStart.x, electronMoved.y - electronStart.y) > 3,
       'The first electron must move along its orbit without user input');
 
+    // Observe all three electrons for 30 seconds: each sample must move smoothly,
+    // and each orbit must return near its starting phase after one full period.
+    const atomSamples = [];
+    for (let sample = 0; sample < 61; sample += 1) {
+      await page.waitForTimeout(500);
+      atomSamples.push(await page.locator('.dimension-atom .atom-electron').evaluateAll(nodes =>
+        nodes.map(node => {
+          const rect = node.getBoundingClientRect();
+          return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+        })
+      ));
+    }
+    for (let electron = 0; electron < 3; electron += 1) {
+      const steps = atomSamples.slice(1).map((sample, index) =>
+        Math.hypot(
+          sample[electron].x - atomSamples[index][electron].x,
+          sample[electron].y - atomSamples[index][electron].y
+        )
+      );
+      assert(steps.every(distance => distance > .2 && distance < 90),
+        'Electron ' + electron + ' must move continuously without a visible jump');
+    }
+    for (const [electron, periodSamples] of [[0, 16], [1, 22], [2, 28]]) {
+      const start = atomSamples[0][electron];
+      const cycle = atomSamples[periodSamples][electron];
+      assert(Math.hypot(cycle.x - start.x, cycle.y - start.y) < 20,
+        'Electron ' + electron + ' must complete a smooth full orbit');
+    }
+    await page.screenshot({ path: path.join(artifacts, 'atom-motion-30s.png'), fullPage: true });
+
     await page.evaluate(() => {
       const svg = document.querySelector('.dimension-atom');
       Object.defineProperty(document, 'hidden', { configurable: true, value: true });
