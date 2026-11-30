@@ -191,7 +191,7 @@ async function screenshot(page, name) {
       if (!atom) return false;
       const width = Number.parseFloat(getComputedStyle(atom).width);
       return width >= 120 && width <= 156;
-    }, { timeout: 5000 });
+    }, null, { timeout: 5000 });
     const lobbyAtomWidth = await lobbyAtom.evaluate(el => Number.parseFloat(getComputedStyle(el).width));
     assert(lobbyAtomWidth >= 120 && lobbyAtomWidth <= 156,
       'The lobby atom must settle at its compact mobile width; got ' + lobbyAtomWidth + 'px');
