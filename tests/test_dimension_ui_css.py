@@ -28,15 +28,25 @@ def test_danger_button_hover_keeps_theme_aware_foreground_and_background():
 
 def test_selected_room_and_profile_navigation_hover_keep_selected_colors():
     css = DIMENSION_CSS.read_text(encoding="utf-8")
-    for menu in (".room-view-menu", ".profile-nav"):
-        selector = menu + " button.room-view-link.active:hover:not(:disabled)"
-        rule = _rule_body(css, selector)
-        assert "color: var(--buttontext);" in rule
-        assert "background: var(--cobalt);" in rule
-        assert "border-color: var(--cobalt);" in rule
-        assert "box-shadow: none;" in rule
-        assert css.index(selector) > css.index("button:hover:not(:disabled)")
-        assert "color: var(--buttontext);" in _rule_body(css, selector + " span")
+
+    room_selector = ".room-view-menu button.room-view-link.active:hover:not(:disabled)"
+    room_rule = _rule_body(css, room_selector)
+    assert "color: var(--buttontext);" in room_rule
+    assert "background: var(--button);" in room_rule
+    assert "border-color: var(--button);" in room_rule
+    assert "box-shadow: none;" in room_rule
+    assert css.index(room_selector) > css.index("button:hover:not(:disabled)")
+    assert "color: var(--buttontext);" in _rule_body(css, room_selector + " span")
+
+    profile_selector = ".profile-nav button.room-view-link.active:hover:not(:disabled)"
+    profile_rule = _rule_body(css, profile_selector)
+    assert "color: var(--cobalt);" in profile_rule
+    assert "border-color: transparent;" in profile_rule
+    assert "border-left-color: var(--cobalt);" in profile_rule
+    assert "background: color-mix(in srgb, var(--cobalt) 8%, transparent);" in profile_rule
+    assert "box-shadow: none;" in profile_rule
+    assert css.index(profile_selector) > css.index("button:hover:not(:disabled)")
+    assert "color: var(--cobalt);" in _rule_body(css, profile_selector + " span")
 
 
 def _theme_tokens(css: str, theme: str) -> dict[str, str]:
@@ -79,7 +89,7 @@ def test_filled_control_hover_colors_meet_wcag_aa_in_both_themes():
 
     for theme in ("light", "dark"):
         tokens = _theme_tokens(css, theme)
-        for background in ("danger", "cobalt"):
+        for background in ("danger", "cobalt", "button"):
             ratio = _contrast_ratio(tokens["buttontext"], tokens[background])
             assert ratio >= 4.5, (
                 f"{theme} theme has insufficient contrast for {background}: "
