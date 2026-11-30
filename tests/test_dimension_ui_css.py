@@ -148,13 +148,83 @@ def test_visual_animations_pause_when_hidden_and_reduce_motion_is_supported():
     assert "@media (prefers-reduced-motion: reduce)" in css
 
 
-def test_disc_breathing_uses_translation_instead_of_layout_properties():
+
+def test_atomic_model_replaces_the_disc_with_three_native_svg_orbits():
     css = DIMENSION_CSS.read_text(encoding="utf-8")
-    start = css.index("@keyframes dimension-disc-breathe")
-    end = css.index("\n}", start)
-    rule = css[start:end]
+    js = (ROOT / "static" / "dimension-ui.js").read_text(encoding="utf-8")
 
-    assert "translate:" in rule
-    assert "margin-top:" not in rule
-    assert "@keyframes dimension-flight-float" not in css
+    assert "dimension-disc" not in css
+    assert "dimension-disc" not in js
+    assert "dimension-disc-breathe" not in css
+    assert 'class="dimension-atom-anchor"' in js
+    assert 'class="dimension-atom"' in js
+    assert js.count("<animateMotion") == 3
+    assert js.count('repeatCount="indefinite"') >= 6
+    assert 'dur="8s"' in js
+    assert 'dur="11s"' in js
+    assert 'dur="14s"' in js
+    assert "atom-nucleus-core" in js
+    assert "atom-nucleus-satellite" in js
 
+
+def test_atom_orbits_are_stable_and_parallax_uses_a_separate_outer_layer():
+    css = DIMENSION_CSS.read_text(encoding="utf-8")
+    js = (ROOT / "static" / "dimension-ui.js").read_text(encoding="utf-8")
+
+    anchor = _rule_body(css, ".dimension-atom-anchor")
+    orbit = _rule_body(css, ".dimension-atom .atom-orbit-path")
+    assert "transform: translate3d(var(--mx), var(--my), 0);" in anchor
+    assert "stroke:" in orbit
+    assert ".dimension-atom {" in css
+    assert "pauseAnimations()" in js
+    assert "unpauseAnimations()" in js
+    assert "observer.disconnect()" in js
+    assert "lifecycle.abort()" in js
+    assert "destroy()" in js
+
+
+def test_reduced_motion_keeps_a_static_atom_instead_of_hiding_the_scene():
+    css = DIMENSION_CSS.read_text(encoding="utf-8")
+    js = (ROOT / "static" / "dimension-ui.js").read_text(encoding="utf-8")
+    reduced = css[css.index("@media (prefers-reduced-motion: reduce) {"):]
+
+    assert ".dimension-scene { display: none; }" not in reduced
+    assert ".dimension-atom-anchor { opacity: .2; }" in reduced
+    assert "reducedMotion.matches" in js
+    assert "syncAtomMotion()" in js
+
+
+def test_manager_room_navigation_is_left_of_the_main_workspace():
+    css = (ROOT / "static" / "style.css").read_text(encoding="utf-8")
+
+    assert ".admin-room-layout>.right-panel" in css
+    assert "grid-column:1;" in css
+    assert ".admin-room-layout>.stack" in css
+    assert ".admin-room-layout>.aside" in css
+    assert ".room-auxiliary>summary" in css
+    assert ".participant-room-layout" in css
+    assert ".judge-room-layout" in css
+
+
+def test_lobby_prioritizes_join_and_keeps_create_form_collapsible():
+    app = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+    community = (ROOT / "static" / "community.js").read_text(encoding="utf-8")
+
+    assert "lobby-action-grid" in app
+    assert "id='joinRoomForm' data-form='join'" in app
+    assert "id='createRoomDetails' class='lobby-create-details'" in app
+    assert "data-action='focus-join-form'" in app
+    assert "data-action='show-create-form'" in app
+    assert "[data-lobby-community-anchor]" in community
+    assert "anchor.after(panels)" in community
+
+
+def test_font_default_moves_to_sixteen_without_overwriting_saved_preference():
+    app = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+    index = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
+    css = (ROOT / "static" / "style.css").read_text(encoding="utf-8")
+
+    assert "localStorage.getItem('turing_font')||16" in app
+    assert 'id="fontSize" type="range" min="12" max="22" value="16"' in index
+    assert '<span id="fontValue">16</span>' in index
+    assert "--font:16px;" in css

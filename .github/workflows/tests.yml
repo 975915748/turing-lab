@@ -55,6 +55,6 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: model-operations-and-human-judge-browser-screenshots
+          name: layout-and-atom-browser-screenshots
           path: artifacts/*.png
           if-no-files-found: ignore
