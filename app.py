@@ -3210,6 +3210,9 @@ def create_app(db_path=None):
         if mutate:
             require_origin(request.headers)
         u = auth(db, request.cookies.get(COOKIE))
+        session_guard = request.headers.get('x-session-guard')
+        if session_guard is not None and not hmac.compare_digest(session_guard.encode(), u['csrf'].encode()):
+            raise HTTPException(409, '登录会话已变更，请重新确认账号。', headers={'X-Session-Changed':'1'})
         if mutate:
             check_csrf(request, u)
             match = re.match(r'^/api/rooms/(\d+)(?:/|$)', request.url.path)
@@ -5429,6 +5432,9 @@ def create_app(db_path=None):
         try:
             with connection() as db:
                 u=auth(db,websocket.cookies.get(COOKIE))
+                expected_uid=websocket.query_params.get('uid')
+                if expected_uid is not None and expected_uid!=u['uid']:
+                    raise HTTPException(403, '登录账号已变更。')
                 permission(db,room_id,u)
         except HTTPException:
             await websocket.close(code=1008)

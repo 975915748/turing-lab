@@ -36,6 +36,27 @@ const { chromium } = require('playwright-core');
       assert(response.ok(), method + ' ' + url + ' failed: ' + text);
       return text ? JSON.parse(text) : {};
     };
+    await page.locator('[data-action="personal-center"]').click();
+    await page.locator('[data-profile-section="users"]').click();
+    await page.locator('[data-account-uid]').first().waitFor();
+    assert.equal(await page.getByRole('heading',{name:'ops_browser_player_a',exact:true}).count(),0);
+    await page.locator('[data-profile-section="models"]').click();
+    await page.locator('[data-model-config]').first().waitFor();
+    const otherTab=await context.newPage();
+    await otherTab.goto(site);
+    const added=await otherTab.evaluate(async csrf => fetch('/api/me/models',{
+      method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},
+      body:JSON.stringify({name:'另一标签新配置',base_url:'https://api.example.com/v1',
+        model:'test-fresh-model',api_key:'sk-local-test',temperature:0.7,max_tokens:512,timeout_seconds:30}),
+    }).then(response=>response.ok),csrf);
+    assert(added);
+    await otherTab.close();
+    await page.locator('[data-profile-section="operations"]').click();
+    await page.getByText('没有符合筛选条件的调用记录。').waitFor();
+    await page.locator('[data-profile-section="models"]').click();
+    await page.locator('[data-model-config]').getByText('另一标签新配置',{exact:true}).waitFor();
+    await page.locator('[data-action="personal-back"]').click();
+    await page.locator('#accountUid').waitFor();
     const room = await api('POST', '/api/rooms', { title: '模型调用管理浏览器验收' });
     const models = await api('GET', '/api/me/models');
     assert(models.models.length > 0, 'model_site should provide at least one profile');
@@ -56,6 +77,12 @@ const { chromium } = require('playwright-core');
     }
     await api('PUT', '/api/rooms/' + room.room_id + '/model-request-limit', { limit: 1 });
 
+    await page.locator('[data-action="personal-center"]').click();
+    await page.locator('[data-profile-section="users"]').click();
+    await page.getByRole('heading',{name:'ops_browser_player_a',exact:true}).waitFor();
+    await page.locator('[data-action="personal-back"]').click();
+    await page.locator('#accountUid').waitFor();
+
     await page.goto(site + '/#room=' + room.room_id);
     await page.getByRole('heading', { name: '模型调用管理浏览器验收', exact: true }).waitFor();
     await page.locator('[data-action="room-view"][data-view="admin"]').click();
@@ -71,6 +98,8 @@ const { chromium } = require('playwright-core');
     assert((await page.locator('#app').innerText()).includes('本场模型请求次数已达上限'));
 
     await page.locator('[data-action="room-view"][data-view="admin"]').click();
+    assert.equal(await page.locator('.operation-status.blocked').count(),1);
+    assert.equal(await page.locator('[data-action="retry-model-operation"]').count(),0);
     const limitForm = page.locator('form[data-form="model-request-limit"]');
     await limitForm.locator('[name="limit"]').fill('2');
     await limitForm.locator('button[type="submit"]').click();

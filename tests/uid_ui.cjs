@@ -58,6 +58,17 @@ async function logout(page) {
       await page.route('**/api/login', route => route.fulfill({ status: 429, json: {detail: '请等待 30 秒后重试。'} }), { times: 1 });
       await clickSubmit(page, 'login');
       await login.getByText('请等待 30 秒后重试。').waitFor();
+      await login.locator('[name="uid"]').fill('TL00000001');
+      await login.locator('[name="password"]').fill('browser-password');
+      await page.route('**/api/me', route => route.abort('failed'), { times:1 });
+      await clickSubmit(page, 'login');
+      await login.getByText('网络连接失败，请重试。',{exact:true}).waitFor();
+      assert.equal(await login.locator('[name="uid"]').inputValue(),'TL00000001');
+      assert.equal(await login.locator('[name="password"]').inputValue(),'browser-password');
+      assert.notEqual(await page.locator('#toast').innerText(),'登录成功');
+      await clickSubmit(page, 'login');
+      await uidIs(page,'TL00000001');
+      await logout(page);
       await register(page);
       await uidIs(page, 'TL00000002');
       await page.getByRole('button', { name: '复制 UID', exact: true }).click();

@@ -1177,6 +1177,9 @@ def register_social_routes(
         try:
             with connection() as db:
                 user = auth(db, websocket.cookies.get(cookie))
+                expected_uid = websocket.query_params.get("uid")
+                if expected_uid is not None and expected_uid != user["uid"]:
+                    raise HTTPException(403, "登录账号已变更。")
         except HTTPException:
             await websocket.close(code=1008)
             return

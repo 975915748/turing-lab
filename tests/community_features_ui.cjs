@@ -99,7 +99,7 @@ async function createRoom(page, title, isPublic) {
     const playerUid = await register(player, '社区浏览器参赛者');
     const judgeUid = await register(judge, '社区浏览器裁判');
     await Promise.all([host, player, judge].map(page =>
-      page.waitForFunction(() => state.dmSocket?.readyState === WebSocket.OPEN)));
+      page.waitForFunction(() => state.dmSocket?.__sessionReady)));
 
     const hostProfile = await api(host, 'PUT', '/api/me/profile', { display_name: '社区 "GPT" 房主' });
     assert.equal(hostProfile.user?.display_name, '社区 "GPT" 房主');
@@ -118,10 +118,10 @@ async function createRoom(page, title, isPublic) {
     await assertMutationsSettle(player, '__publicRoomsMutationProbe', 'quoted public-room title');
     await publicJoin.click();
     await player.waitForFunction(id => state.roomId === id, publicRoomId);
-    await player.waitForFunction(() => state.dmSocket?.readyState === WebSocket.OPEN);
+    await player.waitForFunction(() => state.dmSocket?.__sessionReady);
     await player.locator('[data-action="back"]').click();
     await player.waitForFunction(() => !state.roomId && !!document.querySelector('#communityPublicRooms'));
-    await player.waitForFunction(() => state.dmSocket?.readyState === WebSocket.OPEN);
+    await player.waitForFunction(() => state.dmSocket?.__sessionReady);
 
     // Public visibility can still be disabled before the first round even if the roster is frozen.
     await host.locator('[data-action="room-view"][data-view="admin"]').click();

@@ -193,8 +193,8 @@ async function openFriendDm(page, uid) {
 
     await closePersonalCenter(pageA);
     await closePersonalCenter(pageB);
-    await pageA.waitForFunction(() => state.dmSocket?.readyState === WebSocket.OPEN);
-    await pageB.waitForFunction(() => state.dmSocket?.readyState === WebSocket.OPEN);
+    await pageA.waitForFunction(() => state.dmSocket?.__sessionReady);
+    await pageB.waitForFunction(() => state.dmSocket?.__sessionReady);
 
     for (let index = 1; index <= 51; index++) {
       const sequence = String(index).padStart(2, '0');
@@ -337,7 +337,7 @@ async function openFriendDm(page, uid) {
     await api(pageB,'POST','/api/messages/'+uidA,{
       text:missed,client_message_id:'social-points-offline-dm'
     });
-    await pageA.waitForFunction(() => state.dmSocket?.readyState===WebSocket.OPEN);
+    await pageA.waitForFunction(() => state.dmSocket?.__sessionReady);
     await pageA.locator('[data-profile-badge="messages"]').filter({hasText:'1 未读'}).waitFor();
     assert(await pageA.locator('[data-profile-section="models"][aria-current="page"]').isVisible());
     const otherTab=await contextA.newPage();
@@ -523,7 +523,7 @@ async function openFriendDm(page, uid) {
     if (await pageB.locator('#profileContent').count()) await section(pageB,'basic');
     else await openPersonalCenter(pageB);
     await visible(pageB.locator('form[data-form="profile-name"]'));
-    await pageB.waitForFunction(() => state.dmSocket?.readyState === 1);
+    await pageB.waitForFunction(() => state.dmSocket?.__sessionReady);
     await pageB.evaluate(() => { window.__previousDmSocket = state.dmSocket; });
 
     let releaseNameLockResponse;
@@ -555,7 +555,7 @@ async function openFriendDm(page, uid) {
     assert.equal(await nameLockResponseReady, 200);
     await switchAccount(pageB, uidC);
     await openPersonalCenter(pageB);
-    await pageB.waitForFunction(() => state.dmSocket?.readyState === 1);
+    await pageB.waitForFunction(() => state.dmSocket?.__sessionReady);
     const accountCAfterLogin = await pageB.evaluate(() => ({
       uid: state.me?.user?.uid,
       csrf: state.me?.user?.csrf,
@@ -584,7 +584,7 @@ async function openFriendDm(page, uid) {
       await roomJudgeNotice.waitFor({ state: 'hidden' });
     }
     await openPersonalCenter(pageB);
-    await pageB.waitForFunction(() => state.dmSocket?.readyState === WebSocket.OPEN);
+    await pageB.waitForFunction(() => state.dmSocket?.__sessionReady);
     await pageB.waitForTimeout(200);
     let releaseRoomNameLockResponse;
     let signalRoomNameLockResponseReady;
@@ -625,7 +625,7 @@ async function openFriendDm(page, uid) {
 
     // A delayed successful /api/me response from an old 1008 close must not replace the next account.
     await openPersonalCenter(pageA);
-    await pageA.waitForFunction(() => state.dmSocket?.readyState === WebSocket.OPEN);
+    await pageA.waitForFunction(() => state.dmSocket?.__sessionReady);
     let releaseCloseSuccessResponse;
     let signalCloseSuccessResponseReady;
     const closeSuccessGate = new Promise(resolve => { releaseCloseSuccessResponse = resolve; });
@@ -671,7 +671,7 @@ async function openFriendDm(page, uid) {
 
     // A delayed 401 from an old 1008 close must not clear the next account either.
     await openPersonalCenter(pageA);
-    await pageA.waitForFunction(() => state.dmSocket?.readyState === WebSocket.OPEN);
+    await pageA.waitForFunction(() => state.dmSocket?.__sessionReady);
     let releaseCloseFailureResponse;
     let signalCloseFailureResponseReady;
     const closeFailureGate = new Promise(resolve => { releaseCloseFailureResponse = resolve; });

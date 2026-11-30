@@ -1,7 +1,7 @@
 'use strict';
 const $ = (selector) => document.querySelector(selector);
 const app = $('#app');
-const state = {me:null,room:null,roomId:null,selectedRound:null,ws:null,reconnect:null,tab:'login',legacyLogin:false,roomView:'match',drafts:{},typing:{},lastTyping:null,accounts:[],profileSection:'basic',profileDrafts:{},profileLoads:{},profileMeVersion:0,dmDrafts:{},dmPendings:{},dmReadPositions:{},dmEventIds:new Set(),friendEventIds:new Set(),packetPanels:{},chat:[],chatDraft:'',personalModels:[],modelApiEnabled:true,personalReturn:null,personalModelExpanded:{},personalModelDrafts:{},modelTestResults:{},personalModelTestVersions:{},personalModelTestPending:{},personalModelSavePending:{},social:null,dmMessages:[],dmBeforeId:null,dmHasMore:false,dmSocket:null,personalModelEpoch:0,modelOperationRecords:[],modelOperationStats:{},modelOperationProfileOptions:[],modelOperationTotal:0,modelOperationOffset:0,modelOperationFilters:{profile_id:'',purpose:'',status:''},modelOperationRequestVersion:0,modelOperationHistoryPanels:{},personaDrafts:{},personaEditorOpen:{},serverTimeOffset:0,dmUid:null,dmOtherName:'',dmCanSend:false,dmPending:null,dmDraft:'',dmReconnect:null,dmLoadVersion:0,socialEpoch:0,pointsLedgerEntries:[],pointsLedgerBeforeId:null,pointsLedgerHasMore:false,pointsLedgerLoaded:false,roomContextEpoch:0,roomRefreshVersion:0,personalModelListRequestVersion:0,pendingIdempotencyKeys:{}};
+const state = {me:null,room:null,roomId:null,selectedRound:null,ws:null,reconnect:null,tab:'login',legacyLogin:false,roomView:'match',drafts:{},typing:{},lastTyping:null,accounts:[],profileSection:'basic',profileDrafts:{},profileLoads:{},profileMeVersion:0,dmDrafts:{},dmPendings:{},dmReadPositions:{},dmCatchupVersion:0,dmEventIds:new Set(),friendEventIds:new Set(),packetPanels:{},chat:[],chatDraft:'',personalModels:[],modelApiEnabled:true,personalReturn:null,personalModelExpanded:{},personalModelDrafts:{},modelTestResults:{},personalModelTestVersions:{},personalModelTestPending:{},personalModelSavePending:{},social:null,dmMessages:[],dmBeforeId:null,dmHasMore:false,dmSocket:null,personalModelEpoch:0,modelOperationRecords:[],modelOperationStats:{},modelOperationProfileOptions:[],modelOperationTotal:0,modelOperationOffset:0,modelOperationFilters:{profile_id:'',purpose:'',status:''},modelOperationRequestVersion:0,modelOperationHistoryPanels:{},personaDrafts:{},personaEditorOpen:{},serverTimeOffset:0,dmUid:null,dmOtherName:'',dmCanSend:false,dmPending:null,dmDraft:'',dmReconnect:null,dmLoadVersion:0,socialEpoch:0,pointsLedgerEntries:[],pointsLedgerBeforeId:null,pointsLedgerHasMore:false,pointsLedgerLoaded:false,roomContextEpoch:0,roomRefreshVersion:0,personalModelListRequestVersion:0,pendingIdempotencyKeys:{}};
 ;
 const esc = (v) => String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const shortDate = s => s ? new Date(s).toLocaleString('zh-CN',{hour12:false}) : '';
@@ -19,7 +19,7 @@ function formError(form,message=''){
 }
 function requestErrorMessage(error){return error.networkFailure?'网络连接失败，请重试。':error.message;}
 function clearPersonalModelState(){
- state.accounts=[];state.accountsRequestVersion=(state.accountsRequestVersion||0)+1;state.profileSection='basic';state.profileDrafts={};state.profileLoads={};state.profileMeVersion++;
+ state.accountSessionCheck=null;state.accounts=[];state.accountsRequestVersion=(state.accountsRequestVersion||0)+1;state.profileSection='basic';state.profileDrafts={};state.profileLoads={};state.profileMeVersion++;
  state.dmDrafts={};state.dmPendings={};state.dmReadPositions={};state.dmSync=null;state.dmEventIds.clear();state.friendEventIds.clear();state.friendSearchResult=null;state.socialLoad=null;
  state.personalModels=[];state.personalModelsLoaded=false;state.modelApiEnabled=true;state.chatPending=null;state.revealIntent=null;
  stopAccountSocket();state.social=null;state.roomInvites={received:[],sent:[],pending_count:0};state.communityPublicRooms=[];state.communityPublicBeforeId=null;state.communityPublicHasMore=false;state.communityPublicLoading=false;state.dmUid=null;state.dmMessages=[];state.dmBeforeId=null;state.dmHasMore=false;state.dmOtherName='';state.dmCanSend=false;state.dmPending=null;state.dmDraft='';state.dmLoadVersion++;state.socialEpoch++;state.pointsLedgerEntries=[];state.pointsLedgerBeforeId=null;state.pointsLedgerHasMore=false;state.pointsLedgerLoaded=false;
@@ -31,10 +31,35 @@ function setConnection(txt,online){const el=$('#connection');el.textContent=(onl
 function applyPrefs(){let theme=localStorage.getItem('turing_theme')||'light';document.body.dataset.theme=theme;$('#themeBtn').textContent=theme==='light'?'☾ 深色':'☀ 日间';let f=Number(localStorage.getItem('turing_font')||15);if(f<12||f>22)f=15;document.documentElement.style.setProperty('--font',f+'px');$('#fontSize').value=f;$('#fontValue').textContent=f;}
 $('#themeBtn').addEventListener('click',()=>{localStorage.setItem('turing_theme',document.body.dataset.theme==='light'?'dark':'light');applyPrefs()});
 $('#fontSize').addEventListener('input',e=>{localStorage.setItem('turing_font',e.target.value);applyPrefs()});
-function finishSignOut(){
- state.me=null;state.room=null;state.roomId=null;clearPersonalModelState();state.chat=[];state.chatDraft='';state.drafts={};
+function discardAccount(){
+ state.me=null;state.room=null;state.roomId=null;state.selectedRound=null;
+ clearPersonalModelState();stopWs();state.chat=[];state.chatDraft='';state.drafts={};state.typing={};state.packetPanels={};
  state.personalReturn=null;state.tab='login';state.legacyLogin=false;$('#toast').classList.remove('visible');$('#toast').textContent='';
- history.replaceState(null,'',location.pathname);renderAuth();
+ const dialog=$('#judgeNotice');if(dialog?.open)dialog.close();
+ history.replaceState(null,'',location.pathname);
+}
+function finishSignOut(){discardAccount();renderAuth();}
+async function readSession(){
+ const me=await api('/api/me',{unboundSession:true});
+ if(!me.user?.uid||!me.user?.csrf)throw new Error('无法读取账号资料，请重试。');
+ return me;
+}
+function confirmAccountSession(){
+ const context=capturePersonalCenterContext();
+ if(!context.uid)return Promise.resolve(false);
+ if(state.accountSessionCheck&&isCurrentPersonalModelAccountContext(state.accountSessionCheck.context))return state.accountSessionCheck.promise;
+ const profileVersion=state.profileMeVersion,check={context};
+ state.accountSessionCheck=check;
+ check.promise=readSession().then(me=>{
+  if(!isCurrentPersonalModelAccountContext(context))return false;
+  if(me.user.uid!==context.uid||me.user.csrf!==context.csrf){
+   discardAccount();state.me=me;renderLobby();connectDmWs();
+   return false;
+  }
+  if(state.profileMeVersion===profileVersion){state.me=me;updateProfileName();}
+  return true;
+ }).finally(()=>{if(state.accountSessionCheck===check)state.accountSessionCheck=null;});
+ return check.promise;
 }
 async function logout(){
  if(state.loggingOut||!state.me)return;
@@ -44,9 +69,10 @@ async function logout(){
  finally{state.loggingOut=false;}
 }
 $('#logoutBtn').addEventListener('click',logout);
-async function api(path,{method='GET',body,raw=false,headers:extraHeaders={},matchNumber,roundNumber,idempotencyKey}={}){
- const requestAccountEpoch=state.personalModelEpoch??0,requestUid=state.me?.user?.uid??null,requestCsrf=state.me?.user?.csrf??null;
+async function api(path,{method='GET',body,raw=false,headers:extraHeaders={},matchNumber,roundNumber,idempotencyKey,unboundSession=false}={}){
+ const requestAccount=capturePersonalCenterContext();
  const opts={method,headers:{...extraHeaders}};
+ if(requestAccount.csrf&&!unboundSession)opts.headers['X-Session-Guard']=requestAccount.csrf;
  if(body!==undefined){opts.headers['Content-Type']='application/json';opts.body=JSON.stringify(body)}
  if(method!=='GET'&&state.me?.user?.csrf)opts.headers['X-CSRF-Token']=state.me.user.csrf;
  if(method!=='GET'&&matchNumber!==undefined)opts.headers['X-Match-Number']=String(matchNumber);
@@ -54,10 +80,13 @@ async function api(path,{method='GET',body,raw=false,headers:extraHeaders={},mat
  if(method!=='GET'&&roundNumber!==undefined)opts.headers['X-Round-Number']=String(roundNumber);
  if(method!=='GET'&&idempotencyKey)opts.headers['Idempotency-Key']=idempotencyKey;
  let response;try{response=await fetch(path,opts)}catch(error){error.networkFailure=true;throw error}
+ if(state.me&&isCurrentPersonalModelAccountContext(requestAccount)){
+  if(response.status===401)finishSignOut();
+  if(response.headers.get('X-Session-Changed')==='1')await confirmAccountSession().catch(()=>{});
+ }
  if(raw){if(!response.ok){const error=new Error('下载失败');error.status=response.status;throw error;}return response.blob()}
  const data=await response.json().catch(()=>({detail:'网络连接错误'}));
  if(!response.ok){
-  if(response.status===401&&state.me&&state.personalModelEpoch===requestAccountEpoch&&state.me?.user?.uid===requestUid&&state.me?.user?.csrf===requestCsrf){finishSignOut();}
   const error=new Error(typeof data.detail==='string'?data.detail:'请求失败');error.status=response.status;throw error;
  }
  return data;
@@ -89,7 +118,7 @@ function isCurrentRoomContext(context,checkRound=true){
 function stopWs(){state.lastTyping=null;if(state.reconnect)clearTimeout(state.reconnect);state.reconnect=null; if(state.ws){const ws=state.ws;state.ws=null;ws.onclose=null;ws.close();}setConnection('未连接',false)}
 function connectWs(roomId){stopWs();if(state.roomId!==roomId)return;
  const proto=location.protocol==='https:'?'wss:':'ws:';
- const ws=new WebSocket(`${proto}//${location.host}/ws/rooms/${roomId}`);state.ws=ws;
+ const ws=new WebSocket(`${proto}//${location.host}/ws/rooms/${roomId}?uid=${encodeURIComponent(state.me?.user?.uid||'')}`);state.ws=ws;
  ws.onopen=()=>{setConnection('在线',true);sendTypingFromDraft();if(!state.room?.is_judge)loadRoomChat().catch(()=>{})};
  ws.onmessage=async e=>{if(state.exitingRoom||state.ws!==ws)return;let m;try{m=JSON.parse(e.data)}catch{return}
  if(m.type==='room_updated' && state.roomId===roomId){
@@ -135,7 +164,18 @@ async function refreshRoom(expectedContext=null){
   return false;
  }
 }
-async function init(){applyPrefs();try{const previousUid=state.me?.user?.uid,previousCsrf=state.me?.user?.csrf;state.me=await api('/api/me');if(previousUid&&(previousUid!==state.me?.user?.uid||previousCsrf!==state.me?.user?.csrf))clearPersonalModelState();connectDmWs();$('#logoutBtn').classList.remove('hide');const q=/^#room=(\d+)$/.exec(location.hash);if(location.hash.startsWith('#profile')){state.personalReturn=profileReturnFromHash();openPersonalCenter({fromHash:true,refreshAccount:false});}else if(q){await openRoom(Number(q[1]));}else renderLobby()}catch(e){state.me=null;state.roomId=null;state.personalModels=[];state.chat=[];$('#logoutBtn').classList.add('hide');renderAuth();}}
+async function enterSession(me){
+ state.me=me;connectDmWs();$('#logoutBtn').classList.remove('hide');
+ const q=/^#room=(\d+)$/.exec(location.hash);
+ if(location.hash.startsWith('#profile'))openPersonalCenter({fromHash:true,refreshAccount:false});
+ else if(q)await openRoom(Number(q[1]));
+ else renderLobby();
+}
+async function init(){
+ applyPrefs();
+ try{await enterSession(await readSession());}
+ catch(error){state.me=null;state.roomId=null;renderAuth();}
+}
 function renderAuth(){
  clearDmState();state.social=null;state.roomInvites={received:[],sent:[],pending_count:0};state.communityPublicRooms=[];state.communityPublicBeforeId=null;state.communityPublicHasMore=false;stopAccountSocket();stopWs();$('#logoutBtn').classList.add('hide');setConnection('未登录',false);
  const reg=state.tab==='register',legacy=!!state.legacyLogin;
@@ -379,6 +419,7 @@ function stopAccountSocket(){
 }
 function clearDmState(){
  state.dmUid=null;state.dmMessages=[];state.dmBeforeId=null;state.dmHasMore=false;state.dmHistoryLoaded=false;
+ state.dmSyncedThrough=0;state.dmCatchupNeeded=false;state.dmSync=null;
  state.dmOtherName='';state.dmCanSend=false;state.dmPending=null;state.dmDraft='';state.dmLoadVersion++;
 }
 function loadSocial({afterCurrent=false}={}){
@@ -455,14 +496,9 @@ function isDmOpen(uid){
 function isDmVisible(uid){return isDmOpen(uid)&&document.visibilityState==='visible';}
 async function markDmRead(uid,messageId){
  if(!isDmVisible(uid)||!messageId||messageId<=(state.dmReadPositions[uid]||0))return;
- const context=capturePersonalCenterContext(),previous=state.dmReadPositions[uid];
- state.dmReadPositions[uid]=messageId;
- try{
-  await api('/api/messages/'+encodeURIComponent(uid)+'/read',{method:'POST',body:{last_read_message_id:Number(messageId)}});
- }catch(error){
-  if(isCurrentPersonalModelAccountContext(context)&&state.dmReadPositions[uid]===messageId)state.dmReadPositions[uid]=previous;
-  throw error;
- }
+ const context=capturePersonalCenterContext();
+ await api('/api/messages/'+encodeURIComponent(uid)+'/read',{method:'POST',body:{last_read_message_id:Number(messageId)}});
+ if(isCurrentPersonalModelAccountContext(context))state.dmReadPositions[uid]=Math.max(Number(messageId),state.dmReadPositions[uid]||0);
 }
 async function openDm(uid){
  if(state.dmUid!==uid){
@@ -473,21 +509,35 @@ async function openDm(uid){
 function syncOpenDm(){
  const uid=state.dmUid;
  if(!uid||!isDmOpen(uid))return;
- const version=state.dmLoadVersion,context=capturePersonalCenterContext();
- if(state.dmSync?.uid===uid&&state.dmSync?.version===version)return state.dmSync.promise;
- const job={uid,version};
+ const version=state.dmLoadVersion,catchupVersion=state.dmCatchupVersion,context=capturePersonalCenterContext();
+ const current=()=>isCurrentPersonalModelAccountContext(context)&&state.dmLoadVersion===version&&
+  state.dmCatchupVersion===catchupVersion&&state.dmUid===uid;
+ if(state.dmSync?.uid===uid&&state.dmSync?.version===version&&state.dmSync?.catchupVersion===catchupVersion)return state.dmSync.promise;
+ const job={uid,version,catchupVersion},path='/api/messages/'+encodeURIComponent(uid);
+ const boundary=state.dmSyncedThrough;
  state.dmSync=job;
  job.promise=(async()=>{
-  const data=await api('/api/messages/'+encodeURIComponent(uid));
-  if(!isCurrentPersonalModelAccountContext(context)||state.dmLoadVersion!==version||state.dmUid!==uid)return;
-  state.dmOtherName=data.other_name;state.dmCanSend=!!data.can_send;
-  if(!state.dmHistoryLoaded||(state.dmBeforeId&&data.next_before_id&&data.next_before_id<state.dmBeforeId)){
-   state.dmBeforeId=data.next_before_id;state.dmHasMore=!!data.has_more;
+  const latest=await api(path);
+  if(!current())return;
+  let earliest=latest;
+  const pages=[latest.messages];
+  // A recent WebSocket message is not proof that earlier messages arrived.
+  // Walk the server's pages back to the last contiguous HTTP snapshot.
+  while(boundary&&earliest.has_more&&Number(earliest.next_before_id)>boundary){
+   earliest=await api(path+'?before_id='+encodeURIComponent(earliest.next_before_id));
+   if(!current())return;
+   pages.push(earliest.messages);
+  }
+  state.dmOtherName=latest.other_name;state.dmCanSend=!!latest.can_send;
+  if(!state.dmHistoryLoaded||Number(earliest.messages[0]?.id)<Number(state.dmMessages[0]?.id)){
+   state.dmBeforeId=earliest.next_before_id;state.dmHasMore=!!earliest.has_more;
   }
   state.dmHistoryLoaded=true;
-  state.dmMessages=mergeMessages(data.messages,state.dmMessages);
+  state.dmSyncedThrough=Math.max(boundary,Number(latest.messages.at(-1)?.id||0));
+  state.dmCatchupNeeded=false;
+  state.dmMessages=mergeMessages(...pages,state.dmMessages);
   renderDmPanel();
-  await markDmRead(uid,data.last_received_message_id);
+  await markDmRead(uid,latest.last_received_message_id);
  })().finally(()=>{if(state.dmSync===job)state.dmSync=null;});
  return job.promise;
 }
@@ -563,18 +613,23 @@ function connectDmWs(){
  if(state.dmSocket&&state.dmSocket.__accountUid===uid&&state.dmSocket.__accountCsrf===csrf&&state.dmSocket.__accountEpoch===epoch&&state.dmSocket.readyState!==WebSocket.CLOSED)return;
  stopAccountSocket();
  const proto=location.protocol==='https:'?'wss:':'ws:';
- const ws=new WebSocket(`${proto}//${location.host}/ws/messages`);state.dmSocket=ws;
+ const ws=new WebSocket(`${proto}//${location.host}/ws/messages?uid=${encodeURIComponent(uid)}`);state.dmSocket=ws;
  ws.__accountUid=uid;ws.__accountCsrf=csrf;ws.__accountEpoch=epoch;
  const current=()=>state.dmSocket===ws&&state.me?.user?.uid===uid&&state.me?.user?.csrf===csrf&&state.personalModelEpoch===epoch;
- ws.onopen=()=>{
-  if(!current())return;
-  refreshSocialUi().catch(()=>{});
-  syncOpenDm()?.catch(()=>{});
-  if(typeof loadRoomInvites==='function')loadRoomInvites().catch(()=>{});
- };
  ws.onmessage=async event=>{
   if(!current())return;
   let message;try{message=JSON.parse(event.data)}catch{return;}
+  if(message.type==='connected'){
+   try{
+    if(!await confirmAccountSession()||!current())return;
+   }catch{if(current())ws.close();return;}
+   ws.__sessionReady=true;
+   refreshSocialUi().catch(()=>{});
+   syncOpenDm()?.catch(()=>{});
+   if(typeof loadRoomInvites==='function')loadRoomInvites().catch(()=>{});
+   return;
+  }
+  if(!ws.__sessionReady)return;
   if(message.type==='social_updated'){
    const request=message.friend_request;
    if(request&&receiveOnce(state.friendEventIds,request.id+':'+request.created_at))toast('收到新的好友申请。');
@@ -611,8 +666,12 @@ function connectDmWs(){
     state.dmMessages=mergeMessages(state.dmMessages,[entry]);renderDmPanel();
    }
    if(!entry.mine){
-    if(visible)await markDmRead(otherUid,entry.id).catch(()=>{});
-    else toast('收到新的私信。');
+    if(visible){
+     try{
+      if(!state.dmHistoryLoaded||state.dmCatchupNeeded||state.dmSync)await syncOpenDm();
+      if(current()&&!state.dmCatchupNeeded)await markDmRead(otherUid,entry.id);
+     }catch{}
+    }else toast('收到新的私信。');
    }
    if(current())await refreshSocialUi({afterCurrent:true}).catch(()=>{});
   }
@@ -620,16 +679,16 @@ function connectDmWs(){
  ws.onclose=async event=>{
   if(state.dmSocket!==ws)return;
   const context=capturePersonalCenterContext();state.dmSocket=null;
-  if(!isCurrentPersonalModelAccountContext(context))return;
+  state.dmCatchupNeeded=true;state.dmCatchupVersion++;
   if(event.code===1008){
-   try{
-    const me=await api('/api/me');if(!isCurrentPersonalModelAccountContext(context))return;
-    if(me.user?.uid!==uid||me.user?.csrf!==csrf){
-     clearPersonalModelState();state.me=me;await init();return;
-    }
-   }catch(error){if(!isCurrentPersonalModelAccountContext(context))return;}
+   try{if(!await confirmAccountSession())return;}
+   catch{if(!isCurrentPersonalModelAccountContext(context))return;}
   }
-  state.dmReconnect=setTimeout(()=>{if(state.me?.user?.uid===uid&&state.me?.user?.csrf===csrf&&state.personalModelEpoch===epoch)connectDmWs();},3000);
+  if(!isCurrentPersonalModelAccountContext(context)||state.dmSocket)return;
+  state.dmReconnect=setTimeout(async()=>{
+   try{if(await confirmAccountSession()&&isCurrentPersonalModelAccountContext(context))connectDmWs();}
+   catch{if(isCurrentPersonalModelAccountContext(context))connectDmWs();}
+  },3000);
  };
  ws.onerror=()=>{};
 }
@@ -664,9 +723,8 @@ function openPersonalCenter(options={}){
   roomId:state.roomId,view:state.roomView,round:state.selectedRound,matchNumber:state.room.match_number}:null;
  const requested=options.fromHash?profileHashParams().get('section'):options.section;
  state.profileSection=profileNavigation().some(g=>g.items.some(([id])=>id===requested))?requested:'basic';
- stopWs();writeProfileHash();renderPersonalCenter();connectDmWs();
+ stopWs();writeProfileHash();loadProfileSection();renderPersonalCenter();connectDmWs();
  if(options.refreshAccount!==false)refreshProfileAccount();
- loadProfileSection();
 }
 async function returnFromPersonalCenter(){
  const back=state.personalReturn;state.personalReturn=null;clearDmState();
@@ -840,10 +898,13 @@ const profileSectionResources={users:'users',models:'models','model-create':'mod
 function profileResourceReady(key){
  return key==='social'?!!state.social:key==='models'?!!state.personalModelsLoaded:state.profileLoads[key]?.status==='ready';
 }
+function profileSectionRefreshes(section){return ['users','models','operations'].includes(section);}
 function loadProfileSection({retry=false}={}){
  const key=profileSectionResources[state.profileSection];
- if(!key||(!retry&&(profileResourceReady(key)||state.profileLoads[key]?.status==='error')))return;
- if(state.profileLoads[key]?.status==='loading')return state.profileLoads[key].promise;
+ if(!key)return;
+ const existing=state.profileLoads[key];
+ if(existing?.status==='loading')return existing.promise;
+ if(!retry&&(existing?.status==='error'||(!profileSectionRefreshes(state.profileSection)&&profileResourceReady(key))))return;
  const context=capturePersonalCenterContext(),job={status:'loading'};
  const loader={users:loadAccounts,models:loadPersonalModels,operations:loadModelOperationRecords,social:loadSocial}[key];
  state.profileLoads[key]=job;
@@ -876,15 +937,15 @@ function setProfileSection(section){
  next?.classList.add('active');next?.setAttribute('aria-current','page');
  if(next)next.closest('details').open=true;
  $('#profileCurrent').textContent=group.items.find(([id])=>id===section)[1];
- renderProfileContent();
  loadProfileSection();
+ renderProfileContent();
  if(section==='messages'&&state.dmUid)syncOpenDm()?.catch(()=>{});
 }
 function renderProfileContent(){
  const box=$('#profileContent'),u=state.me?.user;if(!box||!u)return;
  box.dataset.section=state.profileSection;
  const section=state.profileSection,key=profileSectionResources[section],job=state.profileLoads[key];
- if(key&&!profileResourceReady(key)){
+ if(key&&(!profileResourceReady(key)||job?.status==='error'||(job?.status==='loading'&&profileSectionRefreshes(section)))){
   box.innerHTML='<section class="card" data-profile-load><h2>'+esc(profileNavigation().flatMap(g=>g.items).find(([id])=>id===section)?.[1])+'</h2>'+
     (job?.status==='error'?'<p role="alert" class="form-error">'+esc(job.error)+'</p><button class="small spaced" data-action="retry-profile-section">重试</button>':'<p class="hint" role="status">正在加载…</p>')+'</section>';
   return;
@@ -1160,7 +1221,7 @@ function renderReadinessPanel(r){
   '<form data-form="model-request-limit" class="operation-limit-form"><input name="limit" type="number" min="1" max="1000000" step="1" value="'+(x.model_request_limit===null?'':esc(x.model_request_limit))+'" placeholder="留空表示不限"><button class="small" type="submit">保存上限</button></form>'+
   '</section>';
 }
-function renderModelOperationPanel(r){
+function renderModelOperationPanel(r,{allowRetry=false}={}){
  const tasks=r.model_operations||[],history=r.model_operation_history||[];
  const historyKey=String(r.id)+':'+String(r.match_number);
  const renderTask=(t,allowRetry)=>{
@@ -1178,7 +1239,7 @@ function renderModelOperationPanel(r){
    (retryable?'<div class="buttonrow spaced"><button class="small" data-action="retry-model-operation" data-id="'+t.id+'">重试此席位</button></div>':'')+
    '</article>';
  };
- const currentHtml=tasks.length?'<section class="card compact"><div class="label-line"><h2>模型调用状态</h2><span class="pill">'+tasks.length+' 个任务</span></div><p class="hint">显示本场当前阶段的模型任务。</p><div class="operation-list">'+tasks.map(t=>renderTask(t,true)).join('')+'</div></section>':'';
+ const currentHtml=tasks.length?'<section class="card compact"><div class="label-line"><h2>模型调用状态</h2><span class="pill">'+tasks.length+' 个任务</span></div><p class="hint">显示本场当前阶段的模型任务。</p><div class="operation-list">'+tasks.map(t=>renderTask(t,allowRetry)).join('')+'</div></section>':'';
  const historyHtml=history.length?'<section class="card compact"><details class="operation-history" data-model-operation-history data-key="'+esc(historyKey)+'" '+(state.modelOperationHistoryPanels[historyKey]?'open':'')+'><summary class="label-line"><strong>历史模型调用</strong><span class="pill">'+history.length+' 条</span></summary><div class="operation-history-body"><p class="hint">本场此前阶段的调用记录；旧阶段任务不能在这里重试。</p><div class="operation-list">'+history.map(t=>renderTask(t,false)).join('')+'</div></div></details></section>':'';
  return currentHtml+historyHtml;
 }
@@ -1275,7 +1336,7 @@ function renderRoom(){
  ${!finished&&!(r.judges||[]).length?`<div class="divider"></div><h3>裁判最终判断</h3>${locked?`<p class="locked">🔒 结论已锁定，揭晓后所有玩家都能查看。</p>`: (r.rounds.every(x=>x.status==='revealed')?`<form data-form="verdict"><p class="hint">手动录入裁判的最终判断。锁定前不能修改身份判决；请勿提前公布真实身份。</p>${roster.map(p=>`<div class="label-line" style="margin:8px 0"><label for="pred-${p.alias}">参与者 ${p.alias}</label><select required style="max-width:120px" name="pred-${p.alias}" id="pred-${p.alias}"><option value="">选择</option><option value="Human">人类</option><option value="AI">AI</option></select></div>`).join('')}<label class="field">裁判主要依据（必填）</label><textarea name="evidence" data-draft="evidence" required maxlength="5000" placeholder="裁判的判断依据…">${myDraft('evidence')}</textarea><label class="field">置信度（0–100）</label><input type="text" name="confidence" inputmode="numeric" pattern="[0-9]{1,3}" value="50" required><label class="field">最弱环节（可选）</label><textarea name="weakness" data-draft="weakness" maxlength="5000">${myDraft('weakness')}</textarea><label class="field">如果判断错误可能错在哪（可选）</label><textarea name="possible_error" data-draft="possible_error" maxlength="5000">${myDraft('possible_error')}</textarea><div class="form-actions"><button class="primary" type="submit">锁定裁判结论</button></div></form>`:``)}`:''}</section>`:'';
  app.innerHTML=`<div class="pagehead"><div><div class="overline">ROOM ${r.id} / REAL-TIME MATCH</div><h1>${esc(r.title)}</h1><div class="stat-row"><span class="pill ${finished?'ok':'warn'}">${finished?'比赛已结束':'比赛进行中'}</span><span cass="pill">${humans} 位人类 · ${ais} 位 AI</span><span class="pill">${r.judges?.length?`${r.judges.length} 位裁判（真人 / AI）`:`外部裁判：${esc(r.judge)}`}</span></div></div><div class="buttonrow"><button data-action="personal-center">个人中心</button><button class="ghost" data-action="back">← 比赛大厅</button><button data-action="sync">↻ 刷新</button></div></div>
  ${finishedActions(r)}${renderMyPointsResult(r)}${(state.roomView==='match'||finished)?renderMatchCloseout(r):''}<div class="room-layout ${showNav?'admin-room-layout':''}"><aside class="aside"><section class="card flat"><h2>参赛者身份</h2><div class="roster">${makeRoster(r)}</div></section><section class="card flat"><h2>比赛轮次</h2><div class="round-tags">${rtab}</div></section></aside>
- <div class="stack">${canManage&&state.roomView==='human-judges'?renderHumanJudgeAdminPanel(r):state.roomView==='ai'?(canManage?renderPersonaPreparationControl(r)+aiParticipantBox+judgeAdminPanel(r)+renderModelOperationPanel(r):'')+renderRevealedSeatPersonas(r):canManage&&state.roomView==='admin'?judgeBox+renderReadinessPanel(r)+renderModelOperationPanel(r):''}
+ <div class="stack">${canManage&&state.roomView==='human-judges'?renderHumanJudgeAdminPanel(r):state.roomView==='ai'?(canManage?renderPersonaPreparationControl(r)+aiParticipantBox+judgeAdminPanel(r)+renderModelOperationPanel(r,{allowRetry:true}):'')+renderRevealedSeatPersonas(r):canManage&&state.roomView==='admin'?judgeBox+renderReadinessPanel(r)+renderModelOperationPanel(r):''}
  <div class="${state.roomView!=='match'?'hide':'stack'}">${finished?renderMultiResults(r,roster):''}<section class="card"><div class="label-line"><div><div class="overline">JUDGE / ROUND ${n}</div><h2 style="margin:5px 0 0">裁判问题</h2></div><span class="pill ${round.status==='revealed'?'ok':'warn'}">${round.status==='draft'?'等待发布':round.status==='collecting'?'正在收集回答':'本轮已揭晓'}</span></div><div class="question spaced">${esc(round.question||'管理员尚未开启本轮作答。')}</div>${renderRoundTimer(r,round,active)}${(round.status==='draft'||finished)&&round.questions?.length?`<div class="feed spaced">${round.questions.map(q=>`<div class="feed-item"><strong>${esc(q.judge)}</strong><div class="feed-text">${esc(q.text)}</div></div>`).join('')}</div>`:''}<div class="buttonrow spaced"><button class="small" data-action="download-log">↓ 下载本轮 Log (.md)</button>${finished?'<button class="small" data-action="download-full-log">↓ 下载整场 Log (.md)</button>':''}</div></section>
  <section class="card"><div class="label-line"><h2>参赛者回答</h2><span class="pill">${round.submitted.length}/${roster.length} 已提交</span></div>${answerView}
  ${canAnswer?`<form data-form="answer" class="spaced"><label class="field">我的本轮回答 · ${esc(r.mine)}</label><textarea name="answer" data-draft="answer" maxlength="12000" required placeholder="在这里回答裁判的问题。提交后不可修改，直到全员提交才统一公开。">${myDraft('answer')}</textarea><div class="form-actions"><button class="primary" type="submit">提交本轮回答</button></div></form>`:''}
@@ -1470,6 +1531,7 @@ app.addEventListener('click',async e=>{const b=e.target.closest('[data-action]')
    if(form){form.scrollIntoView({behavior:'smooth',block:'center'});form.querySelector('textarea')?.focus();}
   }
   if(action==='retry-model-operation'){
+   if(state.roomView!=='ai'||!state.room?.can_manage)return;
    const context=captureRoomOperationContext();roomErrorGuard=()=>isCurrentRoomContext(context,false);if(!isCurrentRoomContext(context,false))return;
    const taskId=Number(b.dataset.id),base=`/api/rooms/${context.roomId}`;b.disabled=true;b.textContent='正在重试…';
    const result=await idempotentApi(`room:${context.roomId}:match:${context.matchNumber}:retry:${taskId}`,
@@ -1664,7 +1726,17 @@ app.addEventListener('submit',async e=>{const form=e.target.closest('form[data-f
    }
    return;
   }
-  if(type==='login'){await api('/api/login',{method:'POST',body:data});await init();toast('登录成功');return}
+  if(type==='login'){
+   const login=await api('/api/login',{method:'POST',body:data});
+   try{
+    const me=await readSession();
+    if(!accountCurrent()||!form.isConnected)return;
+    if(me.user.uid!==login.uid)throw new Error('登录会话已在其他标签页变更，请重试。');
+    await enterSession(me);
+    if(state.me?.user?.uid===login.uid&&state.me?.user?.csrf===me.user.csrf)toast('登录成功');
+   }catch(error){if(accountCurrent()&&formCurrent())formError(form,requestErrorMessage(error));}
+   return;
+  }
   if(type==='register'){const result=await api('/api/register',{method:'POST',body:data});history.replaceState(null,'',location.pathname);await loadLobby();toast(`注册成功，你的 UID 是 ${result.uid}`);return}
   if(type==='join'){const result=await api('/api/join',{method:'POST',body:{code:data.code,role:data.role||'player'}});await openRoom(result.room_id);toast(result.role==='judge'?'已作为真人裁判加入':'已加入比赛');return}
   if(type==='room'){const result=await api('/api/rooms',{method:'POST',body:data});await openRoom(result.room_id);toast('房间创建成功，可以分享邀请码');return}
@@ -1833,7 +1905,9 @@ let activationRefresh;
 function refreshOnActivation(){
  if(document.hidden||!state.me)return;
  const context=capturePersonalCenterContext();
- clearTimeout(activationRefresh);activationRefresh=setTimeout(()=>{
+ clearTimeout(activationRefresh);activationRefresh=setTimeout(async()=>{
+  if(!isCurrentPersonalModelAccountContext(context)||document.hidden)return;
+  try{if(!await confirmAccountSession())return;}catch{return;}
   if(!isCurrentPersonalModelAccountContext(context)||document.hidden)return;
   if(state.roomId&&!location.hash.startsWith('#profile'))refreshRoom();
   refreshSocialUi().catch(()=>{});syncOpenDm()?.catch(()=>{});
