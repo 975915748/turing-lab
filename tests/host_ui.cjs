@@ -185,8 +185,14 @@ async function screenshot(page, name) {
     await screenshot(page, 'lobby-desktop-1920.png');
     await page.setViewportSize({ width: 390, height: 844 });
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-    const lobbyAtomBox = await page.locator('.dimension-atom-anchor').boundingBox();
-    assert(lobbyAtomBox && lobbyAtomBox.width >= 120 && lobbyAtomBox.width <= 160);
+    const lobbyAtom = page.locator('.dimension-atom-anchor');
+    await page.waitForFunction(() => {
+      const atom = document.querySelector('.dimension-atom-anchor');
+      return atom && Number.parseFloat(getComputedStyle(atom).width) > 0;
+    });
+    const lobbyAtomWidth = await lobbyAtom.evaluate(el => Number.parseFloat(getComputedStyle(el).width));
+    assert(lobbyAtomWidth >= 120 && lobbyAtomWidth <= 156,
+      'The lobby atom must use its compact mobile width; got ' + lobbyAtomWidth + 'px');
     await screenshot(page, 'lobby-mobile-390.png');
     await page.setViewportSize({ width: 1440, height: 1000 });
     await page.waitForFunction(() =>
