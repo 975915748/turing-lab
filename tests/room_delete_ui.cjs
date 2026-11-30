@@ -13,14 +13,14 @@ async function shot(page, name) {
   await page.screenshot({ path:path.resolve(__dirname, '../artifacts', name), fullPage:true, animations:'disabled' });
 }
 async function revealLobbyAction(page, action, id) {
+  const button = page.locator(`[data-action="${action}"][data-id="${id}"]`);
+  await button.waitFor({ state: 'attached' });
   if (action === 'delete-records') {
     const completed = page.locator('.lobby-completed-records');
     if (await completed.count() && !(await completed.evaluate(el => el.open))) {
       await completed.locator('summary').click();
     }
   }
-  const button = page.locator(`[data-action="${action}"][data-id="${id}"]`);
-  await button.waitFor({ state: 'attached' });
   const row = button.locator('xpath=ancestor::article[contains(@class,"lobby-room-row")]');
   const more = row.locator('details.lobby-more');
   if (await more.count() && !(await more.evaluate(el => el.open))) await more.locator('summary').click();
