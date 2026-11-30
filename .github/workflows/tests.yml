@@ -56,5 +56,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: layout-and-atom-browser-screenshots
-          path: artifacts/*.png
+          path: artifacts/*
           if-no-files-found: ignore

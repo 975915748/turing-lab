@@ -94,6 +94,22 @@ async function screenshot(page, name) {
       assert(Math.hypot(cycle.x - start.x, cycle.y - start.y) < 20,
         'Electron ' + electron + ' must complete a smooth full orbit');
     }
+    const atomViewport = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+    fs.writeFileSync(
+      path.join(artifacts, 'atom-motion-30s.json'),
+      JSON.stringify({
+        page: 'login',
+        viewportCssPixels: atomViewport,
+        durationMs: 30500,
+        sampleIntervalMs: 500,
+        orbitalPeriodsMs: [8000, 11000, 14000],
+        coordinates: 'CSS viewport pixels; each point is the electron center',
+        samples: atomSamples.map((electrons, index) => ({
+          elapsedMs: (index + 1) * 500,
+          electrons
+        }))
+      }, null, 2)
+    );
     await page.screenshot({ path: path.join(artifacts, 'atom-motion-30s.png'), fullPage: true });
 
     await page.evaluate(() => {
