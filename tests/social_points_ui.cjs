@@ -153,7 +153,7 @@ async function openFriendDm(page, uid) {
     assert.equal(await nameC.isDisabled(), true);
     assert.equal(await pageA.locator('form[data-form="profile-name"] button[type="submit"]').isDisabled(), true);
 
-    await section(pageA, 'search');
+    await section(pageA, 'requests');
     const search = pageA.locator('form[data-form="friend-search"]');
     await search.locator('[name="uid"]').fill(uidB);
     await clickSubmit(pageA, 'friend-search');
@@ -182,7 +182,7 @@ async function openFriendDm(page, uid) {
     await visible(pageA.locator('#toast').filter({ hasText: '已恢复为对方当前名字' }));
     await visible(pageA.getByText('好友测试乙').first());
 
-    await section(pageC, 'search');
+    await section(pageC, 'requests');
     await pageC.locator('form[data-form="friend-search"] input[name="uid"]').fill(uidB);
     await clickSubmit(pageC, 'friend-search');
     await pageC.locator('#friendSearchResult [data-action="friend-add"]').click();
@@ -229,7 +229,7 @@ async function openFriendDm(page, uid) {
     await clickSubmit(pageA, 'dm-send');
     await dmFormA.getByText('请输入消息，不能只包含空白。').waitFor();
     await dmInputA.fill(messageText);
-    await section(pageA, 'password');
+    await section(pageA, 'basic');
     const passwordFormA = pageA.locator('form[data-form="change-password"]');
     await passwordFormA.locator('[name="current_password"]').fill('current-password-probe');
     await passwordFormA.locator('[name="new_password"]').fill('new-password-probe');
@@ -391,7 +391,7 @@ async function openFriendDm(page, uid) {
 
     await pageA.setViewportSize({ width: 390, height: 844 });
     await pageA.getByRole('button', { name: '个人中心', exact: true }).click();
-    await section(pageA, 'search');
+    await section(pageA, 'requests');
     await visible(pageA.locator('form[data-form="friend-search"]'));
     assert(await pageA.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     const themeButton = pageA.locator('#themeBtn');

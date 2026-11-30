@@ -42,7 +42,7 @@ def site(tmp_path):
         sock.close()
 
 
-@pytest.mark.parametrize('scenario', ['register', 'judges', 'profile-lazy'])
+@pytest.mark.parametrize('scenario', ['register', 'judges', 'profile-lazy', 'merged-sections'])
 def test_uid_browser(site, scenario):
     root = Path(__file__).resolve().parents[1]
     result = subprocess.run(['node', str(root / 'tests' / 'uid_ui.cjs'), site, scenario],

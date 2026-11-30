@@ -201,7 +201,7 @@ main{min-height:calc(100vh - 170px);padding:32px 0 44px}.card{background:var(--p
 .profile-nav .pill{margin-left:.35rem}
 .profile-nav-toggle{display:none}
 .profile-nav [hidden],#profileAccountRefresh[hidden],.form-error[hidden]{display:none}
-#profileContent:is([data-section="basic"],[data-section="password"],[data-section="signout"],[data-section="search"])>.card{width:100%;max-width:52rem}
+#profileContent:is([data-section="basic"],[data-section="requests"])>.card{width:100%;max-width:52rem}
 @media(max-width:900px){
  .profile-nav button.profile-nav-toggle{display:flex;align-items:center;gap:.5rem;width:100%;text-align:left}
  .profile-nav-toggle::after{content:"＋";margin-left:auto}
