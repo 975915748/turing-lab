@@ -7,6 +7,7 @@
     questionOpen: false,
     questionData: null,
     questionQuery: '',
+    randomQuestionId: null,
     questionCategory: '',
     accountUid: null,
     accountCsrf: null,
@@ -207,11 +208,34 @@
     return roomVisibilityEditable(room) && !room.persona_frozen && !room.personas_frozen;
   }
 
+  function publicDescriptionError(value) {
+    return messageLength(value)>160?'公开简介不能超过 160 字。':'';
+  }
+
+  function publicDescriptionField(id,value='') {
+    const error=publicDescriptionError(value);
+    return `<label class="field" for="${id}">公开简介</label><textarea id="${id}" name="public_description" rows="2"
+      placeholder="介绍房间主题" aria-describedby="${id}Count ${id}Error">
+${esc(value)}</textarea><p id="${id}Count" class="hint" data-public-description-count>${messageLength(value)} / 160 字</p>
+      <p id="${id}Error" class="form-error" data-public-description-error role="alert" ${error?'':'hidden'}>${esc(error)}</p>`;
+  }
+
+  function validatePublicDescription(form) {
+    const input=form.elements.public_description;
+    if(!input)return true;
+    const text=input.value;
+    const error=publicDescriptionError(text);
+    form.querySelector('[data-public-description-count]').textContent=messageLength(text)+' / 160 字';
+    const target=form.querySelector('[data-public-description-error]');
+    target.textContent=error;target.hidden=!error;
+    if(error)input.setAttribute('aria-invalid','true');else input.removeAttribute('aria-invalid');
+    return !error;
+  }
+
   async function renderRoomManagementControls() {
     const room = state.room;
     const first = room?.rounds?.find(round => round.number === 1);
-    const anchor = app.querySelector('form[data-form="round-timer"]')?.closest('.card') ||
-      [...app.querySelectorAll('.card')].find(card => card.querySelector('h2')?.textContent.includes('参赛者管理'));
+    const anchor = app.querySelector('#communityRoomSettings');
     if (!room?.can_manage || !anchor || !first) {
       document.getElementById('communityRoomControls')?.remove();
       return;
@@ -251,8 +275,7 @@
       ${visibilityEditable ? `
         <form data-community-form="room-visibility">
           <label class="check-row"><input type="checkbox" name="public_listing" ${visibilityChecked ? 'checked' : ''} ${rosterFrozen && !room.public_listing ? 'disabled' : ''}> 在公开大厅展示</label>
-          <label class="field">公开简介（最多 160 字）</label>
-          <textarea name="public_description" maxlength="160" rows="2" placeholder="介绍比赛主题、参与要求或裁判安排">${esc(visibilityDescription)}</textarea>
+          ${publicDescriptionField('publicDescriptionEdit',visibilityDescription)}
           <div class="form-actions"><button class="small" type="submit">保存公开设置</button></div>
         </form>
         ${rosterFrozen ? `<p class="hint">名单已冻结，${room.public_listing ? '当前房间不会出现在公开大厅；你仍可关闭公开展示。若要重新公开，请先取消准备。' : '暂不能开启公开展示；取消准备后可以重新公开。'}</p>` : ''}
@@ -281,7 +304,7 @@
               <p class="hint">邀请有效期 30 分钟；只能邀请当前好友。相同身份的待处理邀请会复用。</p>
             </form>` : '<p class="hint">尚无好友。请先在个人中心添加好友。</p><button class="small" type="button" data-action="personal-center">前往个人中心添加好友</button>') : ''}
         ` : '<p class="hint">名单已冻结，暂不能发送新的好友邀请。</p>'}
-      ` : (room.public_listing ? '<p class="hint">首轮已开始或问题已提交，公开大厅展示已停止；本场不能重新公开。</p>' : '')}
+      ` : '<p class="hint">首轮已开始或已提交问题，本场不能再修改公开设置或发送新的好友邀请。</p>'}
     `;
     panel.innerHTML = html;
     panel.dataset.signature = signature;
@@ -310,8 +333,7 @@
       fields.className = 'community-create-visibility';
       fields.innerHTML = `
         <label class="check-row"><input type="checkbox" name="public_listing"> 在公开大厅展示（默认关闭）</label>
-        <label class="field">公开简介（最多 160 字）</label>
-        <textarea name="public_description" maxlength="160" rows="2" placeholder="介绍比赛主题、参与要求或裁判安排"></textarea>`;
+        ${publicDescriptionField('publicDescriptionCreate')}`;
       if (actions) actions.before(fields);
       else roomForm.appendChild(fields);
     }
@@ -327,10 +349,13 @@
   function renderQuestionResults() {
     const target = document.getElementById('communityQuestionResults');
     if (!target) return;
-    const rows = filteredQuestions();
+    const matches = filteredQuestions();
+    const random = matches.find(item=>item.id===inviteState.randomQuestionId);
+    const rows=random?[random]:matches;
     const categories = inviteState.questionData?.categories || [];
-    const signature = JSON.stringify({ rows, categories });
-    const html = rows.length ? rows.map(item => {
+    const signature = JSON.stringify({ rows, categories, random:!!random });
+    const html = (random?'<div class="label-line"><strong>随机抽取结果</strong><button class="small" type="button" data-community-action="question-show-all">查看全部匹配</button></div>':'')+
+      (rows.length ? rows.map(item => {
       const category = categories.find(entry => entry.id === item.category)?.name || item.category;
       return `
       <article class="feed-item community-question-item">
@@ -338,7 +363,7 @@
         <p class="community-question-text">${esc(item.text)}</p>
         <div class="community-tags">${(item.tags || []).map(tag => `<span class="pill">${esc(tag)}</span>`).join('')}</div>
       </article>`;
-    }).join('') : '<p class="muted">没有匹配的题目，可以更换分类或搜索词。</p>';
+    }).join('') : '<p class="muted">没有匹配的题目，可以更换分类或搜索词。</p>');
     setRenderedHtml(target, signature, html);
   }
 
@@ -353,7 +378,7 @@
     }
     if (!inviteState.questionOpen) {
       const html = '<button class="small" type="button" data-community-action="question-open">出题灵感库</button>';
-      if (panel.dataset.open !== 'false' || panel.innerHTML !== html) {
+      if (panel.dataset.open !== 'false') {
         panel.innerHTML = html;
         panel.dataset.open = 'false';
       }
@@ -364,11 +389,13 @@
       <div class="community-question-bank">
         <div class="label-line"><strong>出题灵感库</strong><button class="small" type="button" data-community-action="question-close">收起</button></div>
         <div class="community-question-filters">
-          <select data-community-question-category>
+          <label for="questionBankCategory">题目分类</label>
+          <select id="questionBankCategory" data-community-question-category>
             <option value="">全部分类</option>
             ${categories.map(item => `<option value="${esc(item.id)}" ${inviteState.questionCategory === item.id ? 'selected' : ''}>${esc(item.name)}</option>`).join('')}
           </select>
-          <input type="search" data-community-question-search maxlength="80" placeholder="搜索题目、内容或标签" value="${esc(inviteState.questionQuery)}">
+          <label for="questionBankSearch">搜索题目、正文或标签</label>
+          <input id="questionBankSearch" type="search" data-community-question-search maxlength="80" placeholder="搜索题目" value="${esc(inviteState.questionQuery)}">
         </div>
         <div class="buttonrow"><button class="small" type="button" data-community-action="question-random">随机抽取一题</button></div>
         <div id="communityQuestionResults"></div>
@@ -385,6 +412,7 @@
     const form = app.querySelector('form[data-form="judge-question"]');
     if (!form) return;
     renderQuestionBank(form);
+    form.querySelector('[data-community-question-search]')?.focus({preventScroll:true});
     if (!inviteState.questionData) {
       const account = currentAccount();
       const context = { ...account, roomId: state.roomId, matchNumber: state.room?.match_number,
@@ -395,8 +423,18 @@
             state.room?.match_number !== context.matchNumber || state.roomContextEpoch !== context.roomEpoch) return;
         inviteState.questionData = data;
         const currentPanel = document.getElementById('communityQuestionBank');
+        const currentForm=app.querySelector('form[data-form="judge-question"]');
+        if(!currentForm||!inviteState.questionOpen)return;
+        const focused=document.activeElement;
+        const search=focused?.matches('[data-community-question-search]');
+        const category=focused?.matches('[data-community-question-category]');
+        const range=search?[focused.selectionStart,focused.selectionEnd,focused.selectionDirection]:null;
         if (currentPanel) currentPanel.dataset.open = 'false';
-        renderQuestionBank(app.querySelector('form[data-form="judge-question"]') || form);
+        renderQuestionBank(currentForm);
+        if(search||category){
+          const next=currentForm.querySelector(search?'[data-community-question-search]':'[data-community-question-category]');
+          next?.focus({preventScroll:true});if(range)next.setSelectionRange(...range);
+        }
       } catch (error) {
         if (accountStillCurrent(context) && state.roomId === context.roomId &&
             state.roomContextEpoch === context.roomEpoch) toast(error.message || '题库加载失败');
@@ -408,7 +446,10 @@
     const item = (inviteState.questionData?.questions || []).find(question => question.id === id);
     const textarea = app.querySelector('form[data-form="judge-question"] textarea[name="text"]');
     if (!item || !textarea) return;
-    if (textarea.value.trim() && !confirm('当前问题框已有内容。确定用题库内容替换吗？')) return;
+    if (textarea.value && !confirm('当前问题框已有内容。确定用题库内容替换吗？')){
+      textarea.focus({preventScroll:true});
+      return;
+    }
     textarea.value = item.text;
     textarea.dispatchEvent(new Event('input', { bubbles: true }));
     textarea.focus();
@@ -424,6 +465,7 @@
       inviteState.matchNumber = matchNumber;
       inviteState.inviteOpen = false;
       inviteState.questionOpen = false;
+      inviteState.randomQuestionId = null;
       inviteState.visibilityDraft = null;
       inviteState.inviteDraft = null;
     }
@@ -438,6 +480,7 @@
       inviteState.questionData = null;
       inviteState.questionQuery = '';
       inviteState.questionCategory = '';
+      inviteState.randomQuestionId = null;
       inviteState.visibilityDraft = null;
       inviteState.inviteDraft = null;
       if (uid) {
@@ -504,12 +547,18 @@
       } else if (action === 'question-close') {
         inviteState.questionOpen = false;
         const form = app.querySelector('form[data-form="judge-question"]');
-        if (form) renderQuestionBank(form);
+        if (form){
+          renderQuestionBank(form);
+          form.querySelector('[data-community-action="question-open"]')?.focus({preventScroll:true});
+        }
       } else if (action === 'question-fill') {
         fillQuestion(button.dataset.id);
       } else if (action === 'question-random') {
         const rows = filteredQuestions();
-        if (rows.length) fillQuestion(rows[Math.floor(Math.random() * rows.length)].id);
+        if(rows.length){inviteState.randomQuestionId=rows[Math.floor(Math.random()*rows.length)].id;renderQuestionResults();}
+      } else if(action==='question-show-all'){
+        inviteState.randomQuestionId=null;renderQuestionResults();
+        document.querySelector('[data-community-action="question-random"]')?.focus({preventScroll:true});
       }
     } catch (error) {
       if (accountStillCurrent(account) &&
@@ -532,7 +581,12 @@
     const roomEpochAtSubmit = state.roomContextEpoch;
     event.preventDefault();
     event.stopImmediatePropagation();
+    if(type!=='room-invite'&&!validatePublicDescription(form)){
+      form.elements.public_description.focus();return;
+    }
+    formError(form);
     const submit = form.querySelector('button[type="submit"]');
+    if(submit?.disabled)return;
     if (submit) submit.disabled = true;
     try {
       const values = Object.fromEntries(new FormData(form));
@@ -603,7 +657,7 @@
         toast(public_listing ? '房间已加入公开大厅' : '已关闭公开大厅展示');
       }
     } catch (error) {
-      toast(error.message || '操作失败');
+      if(accountStillCurrent(account)){if(form.isConnected)formError(form,requestErrorMessage(error));else toast(requestErrorMessage(error));}
     } finally {
       if (submit) submit.disabled = false;
     }
@@ -626,13 +680,14 @@
   }
 
   document.addEventListener('input', event => {
+    if(event.target.matches('textarea[name="public_description"]'))validatePublicDescription(event.target.form);
     const visibilityForm = event.target.closest('form[data-community-form="room-visibility"]');
     if (visibilityForm) saveRoomVisibilityDraft(visibilityForm);
     const inviteForm = event.target.closest('form[data-community-form="room-invite"]');
     if (inviteForm) saveRoomInviteDraft(inviteForm);
     if (event.target.matches('[data-community-question-search]')) {
       inviteState.questionQuery = event.target.value;
-      renderQuestionResults();
+      inviteState.randomQuestionId=null;renderQuestionResults();
     }
   });
   document.addEventListener('change', event => {
@@ -642,7 +697,7 @@
     if (inviteForm) saveRoomInviteDraft(inviteForm);
     if (event.target.matches('[data-community-question-category]')) {
       inviteState.questionCategory = event.target.value;
-      renderQuestionResults();
+      inviteState.randomQuestionId=null;renderQuestionResults();
     }
   });
 

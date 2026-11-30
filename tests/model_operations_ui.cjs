@@ -85,7 +85,8 @@ const { chromium } = require('playwright-core');
 
     await page.goto(site + '/#room=' + room.room_id);
     await page.getByRole('heading', { name: '模型调用管理浏览器验收', exact: true }).waitFor();
-    await page.locator('[data-action="room-view"][data-view="admin"]').click();
+    await page.locator('.room-view-menu [data-view="match"]').click();
+    await page.locator('[data-action="room-scene"][data-scene="prepare"]').click();
     await page.getByRole('heading', { name: '本轮准备', exact: true }).waitFor();
     assert((await page.locator('.readiness-grid').innerText()).includes('2 人已加入'));
     assert((await page.locator('.readiness-grid').innerText()).includes('已尝试 0 / 1'));
@@ -97,9 +98,11 @@ const { chromium } = require('playwright-core');
     assert.equal(await page.locator('.operation-status.blocked').count(), 1);
     assert((await page.locator('#app').innerText()).includes('本场模型请求次数已达上限'));
 
-    await page.locator('[data-action="room-view"][data-view="admin"]').click();
+    await page.locator('.room-view-menu [data-view="match"]').click();
+    await page.locator('[data-action="room-scene"][data-scene="prepare"]').click();
     assert.equal(await page.locator('.operation-status.blocked').count(),1);
     assert.equal(await page.locator('[data-action="retry-model-operation"]').count(),0);
+    await page.locator('[data-action="room-scene"][data-scene="settings"]').click();
     const limitForm = page.locator('form[data-form="model-request-limit"]');
     await limitForm.locator('[name="limit"]').fill('2');
     await limitForm.locator('button[type="submit"]').click();
@@ -113,7 +116,8 @@ const { chromium } = require('playwright-core');
     assert.equal(await page.locator('.operation-status.blocked').count(), 1,
       'the original blocked attempt remains in history');
 
-    await page.locator('[data-action="room-view"][data-view="admin"]').click();
+    await page.locator('.room-view-menu [data-view="match"]').click();
+    await page.locator('[data-action="room-scene"][data-scene="prepare"]').click();
     const start = page.locator('[data-action="start-round"][data-generate-questions="false"]');
     await start.waitFor();
     await start.click();
@@ -125,6 +129,9 @@ const { chromium } = require('playwright-core');
     const roomState = await api('GET', '/api/rooms/' + room.room_id);
     assert.equal(roomState.rounds[0].status, 'collecting');
     assert.equal(roomState.model_request_count, 2);
+    assert(roomState.round_workflow,'durable workflow must still exist on the server');
+    assert.equal(await page.locator('.workflow-card').count(),0);
+    assert.equal(await page.getByText('服务端比赛编排',{exact:true}).count(),0);
 
     await page.locator('.room-view-menu [data-view="ai"]').click();
     const phaseHistory = page.locator('details[data-model-operation-history]');

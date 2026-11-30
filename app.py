@@ -3260,7 +3260,8 @@ def create_app(db_path=None):
                 WHERE (m.user_id=? AND m.removed_at IS NULL) OR j.user_id=? OR r.owner_id=? OR ?=1 ORDER BY r.id DESC''',
                 (u['is_admin'],u['id'],u['id'],u['id'],u['id'],u['id'],u['is_admin'])).fetchall()
             finished = db.execute('''SELECT id,title,match_number,records_deleted FROM rooms
-                WHERE status='finished' AND records_deleted=0 ORDER BY id DESC''').fetchall()
+                WHERE status='finished' AND records_deleted=0 AND (owner_id=? OR ?=1)
+                ORDER BY id DESC''',(u['id'],u['is_admin'])).fetchall()
             user_data = dict(u, **name_change_status(db, u['id']))
             return {'user':user_data, 'rooms':[dict(x,can_manage=x['role'] in ('owner','admin')) for x in rooms],
                     'finished_rooms':[dict(x) for x in finished]}
@@ -4089,10 +4090,8 @@ def create_app(db_path=None):
     @app.delete('/api/rooms/{room_id}/records')
     async def delete_records(room_id:int,body:MatchActionData,request:Request):
         with connection(immediate=True) as db:
-            caller(request,db,mutate=True)
-            room=db.execute('SELECT * FROM rooms WHERE id=?',(room_id,)).fetchone()
-            if not room:
-                raise HTTPException(404,'房间不存在。')
+            user=caller(request,db,mutate=True)
+            room,_=require_room_manager(db,room_id,user)
             check_match_number(room,body.match_number)
             if room['status']!='finished':
                 raise HTTPException(409,'只能删除已经完成比赛的记录。')
@@ -4873,9 +4872,11 @@ def create_app(db_path=None):
                               (room_id,user_id)).fetchone()
             if not member:
                 raise HTTPException(404,'此用户并非当前房间的参赛者。')
+            if user_id==u['id']:
+                raise HTTPException(409,'请使用退赛入口退出自己的参赛席。')
             _,_,roster=aliases(db,room_id)
-            if len(roster)<=2:
-                raise HTTPException(409,'移除后至少应保留两名参赛者。')
+            if room['match_started_at'] and len(roster)<=2:
+                raise HTTPException(409,'开赛后移除仍须保留至少两名参赛者。')
             db.execute('UPDATE members SET removed_at=? WHERE room_id=? AND user_id=?',
                        (utcnow(),room_id,user_id))
             log_event(db,room_id,room['current_round'],'member_removed','管理员',f'移除参赛者 {member["alias"]}；历史回答保留')
@@ -4885,6 +4886,7 @@ def create_app(db_path=None):
                 finished=is_complete(db,rnd,room_id)
                 if finished:
                     log_event(db,room_id,rnd['number'],'round_revealed','系统','当前在场参赛者已全部提交，统一公开')
+        app.state.workflow_worker.wake()
         await app.state.hub.notify(room_id,'round_revealed' if finished else 'member_removed')
         await app.state.hub.notify_accounts([user_id], {'type':'name_lock_updated'})
         return {'ok':True,'revealed':finished}

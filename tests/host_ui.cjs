@@ -21,6 +21,10 @@ async function submit(page, form, fields) {
   }
   await node.locator('[type="submit"]').click();
 }
+async function scene(page,name){
+  await page.locator('.room-view-menu [data-view="match"]').click();
+  await page.locator('[data-action="room-scene"][data-scene="'+name+'"]').click();
+}
 async function screenshot(page, name) {
   await page.screenshot({ path: path.join(artifacts, name), fullPage: true, animations: 'disabled' });
 }
@@ -290,15 +294,21 @@ async function screenshot(page, name) {
     await page.locator('[data-action="personal-back"]').click();
     await page.locator('.chat-card').waitFor();
     await page.setViewportSize({width:1440,height:1000});
-    await page.locator('[data-action="room-view"][data-view="admin"]').click();
+    await scene(page,'prepare');
 
     await submit(page, 'question', { question: '第一场的问题' });
     await mutate(playerContext, base + '/answers', { text: '第一场的回答' });
+    await page.locator('.room-view-menu [data-view="admin"]').click();
+    const removeInProgress=page.locator('[data-action="remove-human"]');
+    await removeInProgress.waitFor();
+    assert(await removeInProgress.isDisabled());
+    assert(await page.getByText('开赛后须保留至少两名参赛者。').isVisible());
+    assert.equal(await page.locator('[data-action="start-round"],form[data-form="round-timer"]').count(),0);
     await page.locator('.room-view-menu [data-view="ai"]').click();
     await submit(page, 'ai-answer', { answer: '第一场AI回答' });
     await page.locator('#judgeNotice[open]').waitFor();
     await page.locator('#judgeNoticeClose').click();
-    await page.locator('.room-view-menu [data-view="admin"]').click();
+    await scene(page,'prepare');
     await submit(page, 'verdict', { 'pred-A': 'AI', 'pred-B': 'Human', evidence: '判断依据' });
     await page.locator('.room-view-menu [data-view="match"]').click();
     const reveal = page.locator('[data-action="reveal"]');
@@ -313,12 +323,12 @@ async function screenshot(page, name) {
     }));
     await page.locator('[data-action="restart-match"]').waitFor();
     await screenshot(page, 'host-finished-desktop.png');
-    await page.locator('[data-action="room-view"][data-view="match"]').click();
+    await scene(page,'round');
     assert(await page.getByText('第一场的回答', { exact: true }).isVisible());
     const firstMatchNumber = await page.evaluate(() => state.room.match_number);
     await page.locator('[data-action="restart-match"]').click();
     await page.waitForFunction(previous => state.room?.match_number === previous + 1, firstMatchNumber);
-    await page.locator('[data-action="room-view"][data-view="admin"]').click();
+    await scene(page,'prepare');
     await page.locator('form[data-form="question"]').waitFor();
     assert.equal(await page.locator('form[data-form="question"] textarea').inputValue(), '');
     assert.equal(await page.locator('#judgeNotice').getAttribute('open'), null);
@@ -329,7 +339,7 @@ async function screenshot(page, name) {
     // Round 1 completion reminder must appear again in match 2.
     await page.locator('#judgeNotice[open]').waitFor();
     await page.locator('#judgeNoticeClose').click();
-    await page.locator('.room-view-menu [data-view="admin"]').click();
+    await scene(page,'prepare');
     await submit(page, 'verdict', { 'pred-A': 'AI', 'pred-B': 'Human', evidence: '第二场依据' });
     const operatorContext = await browser.newContext();
     await mutate(operatorContext, '/api/login', {uid:'TL00000001', password:'browser-password'});
@@ -359,24 +369,23 @@ async function screenshot(page, name) {
     const stranger = await strangerContext.newPage();
     stranger.on('pageerror', error => errors.push(String(error)));
     await stranger.goto(site);
-    const erase = stranger.locator(`[data-action="delete-records"][data-id="${rid}"]`);
-    await erase.waitFor();
+    await stranger.locator('form[data-form="room"]').waitFor();
+    assert.equal(await stranger.locator('[data-action="delete-records"]').count(),0);
+    assert.equal(await playerPage.locator('[data-action="delete-records"]').count(),0);
     assert(await stranger.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-    await screenshot(stranger, 'completed-rooms-mobile.png');
-    stranger.once('dialog', dialog => dialog.dismiss());
+    const erase = page.locator(`[data-action="delete-records"][data-id="${rid}"]`);
+    // The saved result remains until its owner confirms.
+    await erase.waitFor();
+    await screenshot(page, 'completed-rooms-mobile.png');
     await erase.click();
-    assert.equal((await (await hostContext.request.get(site + base)).json()).records_deleted, false);
-    stranger.once('dialog', dialog => dialog.accept());
-    await erase.click();
-    await stranger.locator(`[data-action="delete-records"][data-id="${rid}"]`).waitFor({state:'detached'});
-    assert.equal(await stranger.getByText('记录已清空', {exact:false}).count(),0);
+    await erase.waitFor({state:'detached'});
     await page.getByRole('heading', { name: '开始下一场比赛', exact: true }).waitFor();
     assert.equal(await page.getByText('第二场人类回答', { exact: true }).count(), 0);
     await screenshot(page, 'host-records-cleared.png');
     const secondMatchNumber = await page.evaluate(() => state.room.match_number);
     await page.locator('[data-action="restart-match"]').click();
     await page.waitForFunction(previous => state.room?.match_number === previous + 1, secondMatchNumber);
-    await page.locator('[data-action="room-view"][data-view="admin"]').click();
+    await scene(page,'prepare');
     await page.locator('form[data-form="question"]').waitFor();
     // Retained question remains startable if its only judge account is deleted.
     const formerJudgeContext = await browser.newContext();
@@ -386,10 +395,10 @@ async function screenshot(page, name) {
     const adminContext = await browser.newContext();
     await mutate(adminContext, '/api/login', { uid: 'TL00000001', password: 'browser-password' });
     await mutate(adminContext, `/api/admin/users/${formerJudge.uid}`, { confirm: true }, 'DELETE');
-    await page.locator('[data-action="room-view"][data-view="admin"]').click();
+    await scene(page,'prepare');
     await page.locator('[data-action="start-round"]').waitFor();
     await page.locator('[data-action="start-round"]').click();
-    await page.locator('[data-action="room-view"][data-view="match"]').click();
+    await scene(page,'round');
     await page.locator('.question').filter({ hasText: '已删裁判保留的问题' }).waitFor();
     // Admin account controls and access to rooms owned by others.
     await page.locator('#logoutBtn').click();
@@ -422,6 +431,6 @@ async function screenshot(page, name) {
     await page.locator('[data-action="room-view"][data-view="admin"]').click();
     await page.getByRole('heading', { name: '参赛者管理', exact: true }).waitFor();
     assert.deepEqual(errors, []);
-    console.log('Browser acceptance passed: ordinary hosts, reuse, global record deletion, admin accounts');
+    console.log('Browser acceptance passed: ordinary hosts, reuse, manager-only record deletion, admin accounts');
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

@@ -285,7 +285,8 @@ async function registerPlayer(browser, username, displayName) {
     assert.equal(await page.getByText(/同一 UID 同时只能担任一个未完赛房间/).count(), 0);
     await page.screenshot({ path: path.join(artifacts, 'room-human-judges-p7.png'), fullPage: true });
 
-    await page.locator('[data-action="room-view"][data-view="admin"]').click();
+    await page.locator('.room-view-menu [data-view="match"]').click();
+    await page.locator('[data-action="room-scene"][data-scene="prepare"]').click();
     const removedCopy = [
       '模型接入的 AI 参赛者可自动回答；AI 裁判可自动出题和判断。未接入模型的 AI 席位仍可手动转录。',
       '可以添加手动 AI 席位，也可以先在个人中心配置自己的模型 API。',
@@ -321,14 +322,16 @@ async function registerPlayer(browser, username, displayName) {
     await mutate(playerOne, '/api/join', { code: roomAuto.code, role: 'player' });
     await page.locator('[data-action="sync"]').click();
     await page.waitForFunction(() => state.room?.humans?.length === 1);
-    await page.locator('[data-action="room-view"][data-view="admin"]').click();
+    await page.locator('.room-view-menu [data-view="match"]').click();
+    await page.locator('[data-action="room-scene"][data-scene="prepare"]').click();
     startButton = page.locator('[data-action="start-round"]');
     assert.equal(await startButton.isDisabled(), true);
 
     await mutate(playerTwo, '/api/join', { code: roomAuto.code, role: 'player' });
     await page.locator('[data-action="sync"]').click();
     await page.waitForFunction(() => state.room?.humans?.length === 2);
-    await page.locator('[data-action="room-view"][data-view="admin"]').click();
+    await page.locator('.room-view-menu [data-view="match"]').click();
+    await page.locator('[data-action="room-scene"][data-scene="prepare"]').click();
     startButton = page.locator('[data-action="start-round"]');
     assert.equal(await startButton.isEnabled(), true);
     await startButton.click();

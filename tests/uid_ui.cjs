@@ -663,7 +663,8 @@ async function logout(page) {
       await page.locator('#app').getByText('手动转录 AI 裁判', { exact: false }).first().waitFor();
 
       assert.equal(await page.locator('[data-action="generate-ai-questions"]').isDisabled(), true);
-      await page.locator('[data-action="room-view"][data-view="admin"]').click();
+      await page.locator('.room-view-menu [data-view="match"]').click();
+      await page.locator('[data-action="room-scene"][data-scene="prepare"]').click();
       await page.locator('[data-action="start-round"]').waitFor();
       assert.equal(await page.locator('[data-action="start-round"]').isDisabled(), true);
       assert((await page.locator('#app').innerText()).includes('当前仅有 0 位参赛者；至少需要两名在场参赛者才能开始统一作答。'));
@@ -680,7 +681,8 @@ async function logout(page) {
       }
       await page.reload();
       await page.waitForFunction(id => state.room?.id === id && state.room?.humans?.length === 2, roomId);
-      await page.locator('[data-action="room-view"][data-view="admin"]').click();
+      await page.locator('.room-view-menu [data-view="match"]').click();
+      await page.locator('[data-action="room-scene"][data-scene="prepare"]').click();
       await page.waitForFunction(() => {
         const button = document.querySelector('[data-action="start-round"]');
         return button && !button.disabled;
@@ -821,7 +823,8 @@ async function logout(page) {
       await page.locator('.feed-item').filter({ hasText: '文案验收 AI 裁判' }).waitFor();
       await screenshot(page, 'copy-cleanup-ai-judges-desktop-light.png');
 
-      await page.locator('[data-action="room-view"][data-view="admin"]').click();
+      await page.locator('.room-view-menu [data-view="match"]').click();
+      await page.locator('[data-action="room-scene"][data-scene="prepare"]').click();
       await page.getByRole('heading', { name: '本轮准备', exact: true }).waitFor();
       const workflowText = await page.locator('#app').innerText();
       for (const phrase of [
@@ -834,11 +837,14 @@ async function logout(page) {
       assert.equal(await page.locator('[data-action="start-round"]').isDisabled(), true,
         '人数不足时必须保留统一作答的实际限制');
       assert(workflowText.includes('当前仅有 1 位参赛者；至少需要两名在场参赛者才能开始统一作答。'));
+      assert.equal(await page.locator('[data-action="admin-join"]').count(),0);
+      await page.locator('.room-view-menu [data-view="admin"]').click();
       assert.equal(await page.locator('[data-action="admin-join"]').count(), 1,
         '参赛者管理中的实际参赛入口必须保留');
       await screenshot(page, 'copy-cleanup-workflow-desktop-light.png');
 
       await page.locator('[data-action="room-view"][data-view="match"]').click();
+      await page.locator('[data-action="room-scene"][data-scene="round"]').click();
       const matchText = await page.locator('#app').innerText();
       assert.equal(matchText.includes('人类玩家互相可见真实账号身份；裁判包仅含匿名代号。'), false);
       assert.equal(matchText.includes('房主若希望亲自参赛，请在右侧点击“作为人类玩家加入”（仅开局前）。'), false);
@@ -893,7 +899,8 @@ async function logout(page) {
       });
       await page.goto(site + '/#room=' + roomA.room_id);
       await page.getByRole('heading', { name: '异步开局目标 A', exact: true }).waitFor();
-      await page.locator('[data-action="room-view"][data-view="admin"]').click();
+      await page.locator('.room-view-menu [data-view="match"]').click();
+      await page.locator('[data-action="room-scene"][data-scene="prepare"]').click();
 
       let releaseQuestion;
       let questionStarted;
@@ -925,7 +932,8 @@ async function logout(page) {
       await page.locator('[data-action="back"]').click();
       await page.locator('[data-action="open"][data-id="' + roomA.room_id + '"]').click();
       await page.getByRole('heading', { name: '异步开局目标 A', exact: true }).waitFor();
-      await page.locator('[data-action="room-view"][data-view="admin"]').click();
+      await page.locator('.room-view-menu [data-view="match"]').click();
+      await page.locator('[data-action="room-scene"][data-scene="prepare"]').click();
       await page.evaluate(() => {
         const toast = document.querySelector('#toast');
         if (toast) { toast.textContent = ''; toast.classList.remove('visible'); }
