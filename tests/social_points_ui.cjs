@@ -50,6 +50,11 @@ async function openPersonalCenter(page) {
   await page.locator('[data-action="personal-center"]').click();
   await visible(page.locator('form[data-form="profile-name"]'));
 }
+async function section(page, name) {
+  const menu=page.locator('[data-action="profile-menu"]');
+  if(await menu.isVisible()&&await menu.getAttribute('aria-expanded')==='false')await menu.click();
+  await page.locator(`[data-profile-section="${name}"]`).click();
+}
 async function closePersonalCenter(page) {
   await page.locator('[data-action="personal-back"]').click();
 }
@@ -61,8 +66,10 @@ async function switchAccount(page, uid) {
   await clickSubmit(page, 'login');
   await page.waitForFunction(expected => state.me?.user?.uid === expected, uid);
 }
-function friendDmButton(page, uid) {
-  return page.locator('#socialPanel .feed-item [data-action="dm-open"][data-uid="' + uid + '"]');
+async function openFriendDm(page, uid) {
+  await section(page, 'friends');
+  await page.locator('#socialFriends [data-action="dm-open"][data-uid="' + uid + '"]').click();
+  await visible(page.locator('form[data-form="dm-send"]'));
 }
 
 (async () => {
@@ -146,11 +153,27 @@ function friendDmButton(page, uid) {
     assert.equal(await nameC.isDisabled(), true);
     assert.equal(await pageA.locator('form[data-form="profile-name"] button[type="submit"]').isDisabled(), true);
 
-    await pageA.locator('form[data-form="friend-search"] input[name="uid"]').fill(uidB);
+    await section(pageA, 'search');
+    const search = pageA.locator('form[data-form="friend-search"]');
+    await search.locator('[name="uid"]').fill(uidB);
+    await clickSubmit(pageA, 'friend-search');
+    await pageA.locator('#friendSearchResult [data-action="friend-add"]').waitFor();
+    await search.locator('[name="uid"]').fill(uidA);
+    await clickSubmit(pageA, 'friend-search');
+    await search.getByText('不能添加自己为好友。').waitFor();
+    assert.equal(await pageA.locator('#friendSearchResult').innerText(), '');
+    await search.locator('[name="uid"]').fill('TL99999999');
+    await clickSubmit(pageA, 'friend-search');
+    await search.getByText('未找到该用户。').waitFor();
+    await search.locator('[name="uid"]').fill(uidB);
     await clickSubmit(pageA, 'friend-search');
     await pageA.locator('#friendSearchResult [data-action="friend-add"]').click();
-    await pageB.locator('[data-action="friend-accept"]').waitFor();
+    await pageB.locator('#toast').filter({hasText:'收到新的好友申请'}).waitFor();
+    await pageB.locator('[data-profile-badge="requests"]').filter({hasText:'1 待处理'}).waitFor();
+    assert(await nameB.isVisible());
+    await section(pageB, 'requests');
     await pageB.locator('[data-action="friend-accept"]').click();
+    await section(pageA, 'friends');
     await pageA.locator(`[data-action="friend-note"][data-uid="${uidB}"]`).waitFor();
     pageA.once('dialog', dialog => dialog.accept('仅我可见的备注'));
     await pageA.locator(`[data-action="friend-note"][data-uid="${uidB}"]`).click();
@@ -159,17 +182,19 @@ function friendDmButton(page, uid) {
     await visible(pageA.locator('#toast').filter({ hasText: '已恢复为对方当前名字' }));
     await visible(pageA.getByText('好友测试乙').first());
 
+    await section(pageC, 'search');
     await pageC.locator('form[data-form="friend-search"] input[name="uid"]').fill(uidB);
     await clickSubmit(pageC, 'friend-search');
     await pageC.locator('#friendSearchResult [data-action="friend-add"]').click();
     await pageB.locator('[data-action="friend-accept"]').waitFor();
     await pageB.locator('[data-action="friend-accept"]').first().click();
-    await friendDmButton(pageC, uidB).waitFor();
+    await section(pageC, 'friends');
+    await pageC.locator(`#socialFriends [data-action="dm-open"][data-uid="${uidB}"]`).waitFor();
 
     await closePersonalCenter(pageA);
     await closePersonalCenter(pageB);
-    await pageA.waitForFunction(() => state.dmSocket?.readyState === WebSocket.OPEN);
-    await pageB.waitForFunction(() => state.dmSocket?.readyState === WebSocket.OPEN);
+    await pageA.waitForFunction(() => state.dmSocket?.__sessionReady);
+    await pageB.waitForFunction(() => state.dmSocket?.__sessionReady);
 
     for (let index = 1; index <= 51; index++) {
       const sequence = String(index).padStart(2, '0');
@@ -180,7 +205,7 @@ function friendDmButton(page, uid) {
     }
 
     await openPersonalCenter(pageA);
-    await friendDmButton(pageA, uidB).click();
+    await openFriendDm(pageA, uidB);
     const dmFormA = pageA.locator('form[data-form="dm-send"]');
     await visible(dmFormA);
     await pageA.waitForFunction(() => state.dmMessages.length === 50 && state.dmHasMore);
@@ -189,27 +214,61 @@ function friendDmButton(page, uid) {
     assert.equal(await pageA.evaluate(() => state.dmMessages[0]?.text), '分页消息 01');
     assert.equal(await pageA.evaluate(() => state.dmMessages.at(-1)?.text), '分页消息 51');
 
+    const messageText = '<img src=x onerror=alert(1)>私信纯文本';
+    const dmInputA = dmFormA.locator('textarea[name="text"]');
+    const overLimit = '字'.repeat(2000) + '🙂';
+    await dmInputA.focus();
+    await pageA.keyboard.insertText(overLimit);
+    await clickSubmit(pageA, 'dm-send');
+    await dmFormA.getByText('消息不能超过 2000 字').waitFor();
+    await dmFormA.getByText('2001 / 2000 字').waitFor();
+    assert.equal(await dmInputA.inputValue(), overLimit);
+    assert.equal(dmRequests.filter(r => r.method === 'POST' && r.url.endsWith('/api/messages/' + uidB)).length, 0);
+    await dmFormA.screenshot({path:path.join(artifacts,'dm-2001-rejected.png'), animations:'disabled'});
+    await dmInputA.fill('　 \n');
+    await clickSubmit(pageA, 'dm-send');
+    await dmFormA.getByText('请输入消息，不能只包含空白。').waitFor();
+    await dmInputA.fill(messageText);
+    await section(pageA, 'password');
     const passwordFormA = pageA.locator('form[data-form="change-password"]');
     await passwordFormA.locator('[name="current_password"]').fill('current-password-probe');
     await passwordFormA.locator('[name="new_password"]').fill('new-password-probe');
     await passwordFormA.locator('[name="confirm_password"]').fill('confirm-password-probe');
-    const messageText = '<img src=x onerror=alert(1)>私信纯文本';
-    await dmFormA.locator('textarea[name="text"]').fill(messageText);
+    await clickSubmit(pageA, 'change-password');
+    await passwordFormA.getByText('两次输入的新密码不一致。').waitFor();
     await passwordFormA.locator('[name="new_password"]').focus();
     const incomingDraftProbe = '来自乙的实时同步测试';
     await api(pageB, 'POST', '/api/messages/' + encodeURIComponent(uidA), {
       text: incomingDraftProbe,
       client_message_id: 'social-points-browser-draft-probe',
     });
-    await pageA.waitForFunction(({ uid, draft, incoming }) =>
-      state.dmUid === uid &&
-      state.dmMessages.some(message => message.text === incoming) &&
-      document.querySelector('form[data-form="dm-send"] textarea[name="text"]')?.value === draft,
-      { uid: uidB, draft: messageText, incoming: incomingDraftProbe });
+    await pageA.locator('#toast').filter({hasText:'收到新的私信'}).waitFor();
+    await pageA.locator('[data-profile-badge="messages"]').filter({hasText:'1 未读'}).waitFor();
     assert.equal(await passwordFormA.locator('[name="current_password"]').inputValue(), 'current-password-probe');
     assert.equal(await passwordFormA.locator('[name="new_password"]').inputValue(), 'new-password-probe');
     assert.equal(await passwordFormA.locator('[name="confirm_password"]').inputValue(), 'confirm-password-probe');
     assert.equal(await pageA.evaluate(() => document.activeElement?.getAttribute('name')), 'new_password');
+    await pageA.screenshot({path:path.join(artifacts,'dm-notification-keeps-password-focus.png'), animations:'disabled'});
+    await pageA.bringToFront();
+    await section(pageA, 'messages');
+    await dmFormA.waitFor();
+    assert.equal(await dmInputA.inputValue(), messageText);
+    await pageA.locator('.dm-message').filter({hasText:incomingDraftProbe}).waitFor();
+    await pageA.locator('[data-profile-badge="messages"]').waitFor({state:'hidden'});
+    await dmInputA.focus();
+    await pageA.evaluate(() => { document.querySelector('#toast').textContent = ''; });
+    const visibleMessage = '当前会话直接追加';
+    const visiblePayload = await api(pageB, 'POST', '/api/messages/' + encodeURIComponent(uidA), {
+      text:visibleMessage, client_message_id:'social-points-browser-open-dm'
+    });
+    await pageA.locator('.dm-message').filter({hasText:visibleMessage}).waitFor();
+    await pageA.evaluate(({uid,entry}) => state.dmSocket.onmessage({
+      data:JSON.stringify({type:'dm_message',other_uid:uid,message:{...entry,mine:false}})
+    }), {uid:uidB,entry:visiblePayload.message});
+    assert.equal(await pageA.locator('.dm-message').filter({hasText:visibleMessage}).count(), 1);
+    assert.equal(await pageA.locator('#toast').innerText(), '');
+    assert.equal(await dmInputA.inputValue(), messageText);
+    assert.equal(await dmInputA.evaluate(el => el === document.activeElement), true);
     await pageA.evaluate(() => {
       window.__dmSubmitEvents = [];
       document.querySelector('#app')?.addEventListener('submit', event => {
@@ -265,9 +324,37 @@ function friendDmButton(page, uid) {
     assert.equal(await pageA.locator('#dmPanel img').count(), 0);
 
     await openPersonalCenter(pageB);
-    await friendDmButton(pageB, uidA).click();
+    await openFriendDm(pageB, uidA);
     await pageB.locator('.dm-message:not(.mine)').filter({ hasText: '私信纯文本' }).waitFor();
     assert.equal(await pageB.locator('#dmPanel img').count(), 0);
+
+    // A message missed while disconnected is recovered on reconnect. Reading it
+    // in a second tab updates the counters in this tab without opening a DM here.
+    await section(pageA,'models');
+    await pageA.evaluate(() => state.dmSocket.close());
+    await pageA.waitForFunction(() => !state.dmSocket);
+    const missed = '断线期间收到的消息';
+    await api(pageB,'POST','/api/messages/'+uidA,{
+      text:missed,client_message_id:'social-points-offline-dm'
+    });
+    await pageA.waitForFunction(() => state.dmSocket?.__sessionReady);
+    await pageA.locator('[data-profile-badge="messages"]').filter({hasText:'1 未读'}).waitFor();
+    assert(await pageA.locator('[data-profile-section="models"][aria-current="page"]').isVisible());
+    const otherTab=await contextA.newPage();
+    otherTab.on('pageerror', error=>errors.push(String(error)));
+    await otherTab.goto(site+'/#profile?section=friends');
+    await otherTab.bringToFront();
+    await otherTab.locator('#socialFriends [data-action="dm-open"][data-uid="'+uidB+'"]').click();
+    await otherTab.locator('.dm-message').filter({hasText:missed}).waitFor();
+    await pageA.locator('[data-profile-badge="messages"]').waitFor({state:'hidden'});
+    await otherTab.close();
+    await pageA.bringToFront();
+    await section(pageA,'messages');
+    const exactLimit = '字'.repeat(1999)+'🙂';
+    await dmInputA.fill(exactLimit);
+    await dmFormA.getByText('2000 / 2000 字',{exact:true}).waitFor();
+    await clickSubmit(pageA,'dm-send');
+    await pageB.locator('.dm-message:not(.mine)').filter({hasText:exactLimit}).waitFor();
 
     await api(pageA, 'POST', base + '/answers', { text: '房主回答' }, 1);
     await api(pageB, 'POST', base + '/answers', { text: '玩家回答' }, 1);
@@ -276,19 +363,21 @@ function friendDmButton(page, uid) {
       evidence: '浏览器验收独立裁判判决',
       confidence: 75,
     }, 1);
-    await api(pageA, 'POST', base + '/reveal', { match_number: 1 }, 1);
-    await waitEnabled(pageA, nameA);
-    await waitEnabled(pageB, nameB);
-    await waitEnabled(pageC, nameC);
-    for (const page of [pageA, pageB, pageC]) {
-      assert.equal(await page.getByText('比赛进行中，暂不能修改名字').count(), 0);
-    }
-
     await closePersonalCenter(pageA);
     const judgeNotice = pageA.locator('#judgeNotice');
     await judgeNotice.waitFor({ state: 'visible' });
     await pageA.locator('#judgeNoticeClose').click();
-    await judgeNotice.waitFor({ state: 'hidden' });
+    pageA.once('dialog', dialog => dialog.accept());
+    await pageA.locator('[data-action="reveal"]').click();
+    await pageA.locator('#match-results-title').waitFor();
+    assert.equal(await pageA.locator('#match-results-title').innerText(), '多裁判独立判决结果');
+    assert(await pageA.locator('#match-results').getByText('浏览器验收独立裁判判决').isVisible());
+    await pageA.locator('#match-results').screenshot({path:path.join(artifacts,'ordinary-host-revealed-human-judge.png'), animations:'disabled'});
+    for (const p of [pageB, pageC]) {
+      await section(p, 'basic');
+      await waitEnabled(p,p.locator('form[data-form="profile-name"] [name="display_name"]'));
+      assert.equal(await p.getByText('比赛进行中，暂不能修改名字').isVisible(), false);
+    }
     await pageA.locator('[data-action="friend-from-room"]').click();
     await pageA.getByText('已经是好友', { exact: false }).waitFor();
     await pageA.locator('.account-points-result').waitFor();
@@ -302,6 +391,7 @@ function friendDmButton(page, uid) {
 
     await pageA.setViewportSize({ width: 390, height: 844 });
     await pageA.getByRole('button', { name: '个人中心', exact: true }).click();
+    await section(pageA, 'search');
     await visible(pageA.locator('form[data-form="friend-search"]'));
     assert(await pageA.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     const themeButton = pageA.locator('#themeBtn');
@@ -316,7 +406,7 @@ function friendDmButton(page, uid) {
     await pageC.screenshot({ path: path.join(artifacts, 'social-points-independent-judge.png'), fullPage: true, animations: 'disabled' });
 
     // Reopen A-B before delaying its send response, then switch this browser to C and open C-B.
-    await friendDmButton(pageA, uidB).click();
+    await openFriendDm(pageA, uidB);
     const delayedDmForm = pageA.locator('form[data-form="dm-send"]');
     await visible(delayedDmForm);
     const delayedText = 'A 账号切换后的迟到私信';
@@ -376,7 +466,7 @@ function friendDmButton(page, uid) {
     await clickSubmit(pageA, 'login');
     await pageA.waitForFunction(uid => state.me?.user?.uid === uid, uidC);
     await openPersonalCenter(pageA);
-    await friendDmButton(pageA, uidB).click();
+    await openFriendDm(pageA, uidB);
     await pageA.waitForFunction(uid => state.dmUid === uid, uidB);
     assert.equal(await pageA.locator('.dm-message').filter({ hasText: delayedText }).count(), 0);
     releaseDelayedResponse();
@@ -410,6 +500,7 @@ function friendDmButton(page, uid) {
       await profileGate;
       await route.fulfill({ response });
     });
+    await section(pageA, 'basic');
     await pageA.locator('form[data-form="profile-name"] input[name="display_name"]').fill('C账号迟到改名');
     await clickSubmit(pageA, 'profile-name');
     assert.equal(await profileResponseReady, 200);
@@ -429,11 +520,10 @@ function friendDmButton(page, uid) {
     await pageA.unroute('**/api/me/profile');
 
     // A delayed name_lock_updated refresh must not overwrite the account logged in afterward.
-    if (!(await pageB.locator('form[data-form="profile-name"]').count())) {
-      await openPersonalCenter(pageB);
-    }
+    if (await pageB.locator('#profileContent').count()) await section(pageB,'basic');
+    else await openPersonalCenter(pageB);
     await visible(pageB.locator('form[data-form="profile-name"]'));
-    await pageB.waitForFunction(() => state.dmSocket?.readyState === 1);
+    await pageB.waitForFunction(() => state.dmSocket?.__sessionReady);
     await pageB.evaluate(() => { window.__previousDmSocket = state.dmSocket; });
 
     let releaseNameLockResponse;
@@ -465,7 +555,7 @@ function friendDmButton(page, uid) {
     assert.equal(await nameLockResponseReady, 200);
     await switchAccount(pageB, uidC);
     await openPersonalCenter(pageB);
-    await pageB.waitForFunction(() => state.dmSocket?.readyState === 1);
+    await pageB.waitForFunction(() => state.dmSocket?.__sessionReady);
     const accountCAfterLogin = await pageB.evaluate(() => ({
       uid: state.me?.user?.uid,
       csrf: state.me?.user?.csrf,
@@ -494,7 +584,7 @@ function friendDmButton(page, uid) {
       await roomJudgeNotice.waitFor({ state: 'hidden' });
     }
     await openPersonalCenter(pageB);
-    await pageB.waitForFunction(() => state.dmSocket?.readyState === WebSocket.OPEN);
+    await pageB.waitForFunction(() => state.dmSocket?.__sessionReady);
     await pageB.waitForTimeout(200);
     let releaseRoomNameLockResponse;
     let signalRoomNameLockResponseReady;
@@ -535,7 +625,7 @@ function friendDmButton(page, uid) {
 
     // A delayed successful /api/me response from an old 1008 close must not replace the next account.
     await openPersonalCenter(pageA);
-    await pageA.waitForFunction(() => state.dmSocket?.readyState === WebSocket.OPEN);
+    await pageA.waitForFunction(() => state.dmSocket?.__sessionReady);
     let releaseCloseSuccessResponse;
     let signalCloseSuccessResponseReady;
     const closeSuccessGate = new Promise(resolve => { releaseCloseSuccessResponse = resolve; });
@@ -581,7 +671,7 @@ function friendDmButton(page, uid) {
 
     // A delayed 401 from an old 1008 close must not clear the next account either.
     await openPersonalCenter(pageA);
-    await pageA.waitForFunction(() => state.dmSocket?.readyState === WebSocket.OPEN);
+    await pageA.waitForFunction(() => state.dmSocket?.__sessionReady);
     let releaseCloseFailureResponse;
     let signalCloseFailureResponseReady;
     const closeFailureGate = new Promise(resolve => { releaseCloseFailureResponse = resolve; });

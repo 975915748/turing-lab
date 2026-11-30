@@ -109,24 +109,36 @@ def finish_match(host, player, base, code, ai='B', match_number=1):
     post(host, base + '/reveal')
 
 
-def test_any_authenticated_user_can_clear_only_finished_records_and_room_survives(env):
+@pytest.mark.parametrize("actor", ["owner", "admin"])
+def test_only_room_manager_can_clear_finished_records_and_room_survives(env, actor):
     path, app, admin, host, player, outsider = env
     created = post(host, '/api/rooms', {'title': '清空而不删房间'})
     base = f'/api/rooms/{created["room_id"]}'
     body = {'match_number': 1, 'confirm': True}
-    request(outsider, 'DELETE', base + '/records', body, 409)
+    request(host, 'DELETE', base + '/records', body, 409)
+    unrelated=post(outsider, '/api/rooms', {'title':'其他房主的房间'})
     finish_match(host, player, base, created['code'])
     assert outsider.get(base).status_code == 403  # no extra read access
-    completed = outsider.get('/api/me').json()['finished_rooms']
-    assert any(r['id'] == created['room_id'] for r in completed)
-    assert 'code' not in json.dumps(completed) and 'uid' not in json.dumps(completed)
+    for unauthorized in (outsider, player):
+        assert created['room_id'] not in {r['id'] for r in unauthorized.get('/api/me').json()['finished_rooms']}
+        request(unauthorized, 'DELETE', base + '/records', body, 403)
+    for manager in (host, admin):
+        completed = manager.get('/api/me').json()['finished_rooms']
+        assert created['room_id'] in {r['id'] for r in completed}
+        assert 'code' not in json.dumps(completed) and 'uid' not in json.dumps(completed)
     request(TestClient(app), 'DELETE', base + '/records', body, 401)
     assert outsider.request('DELETE', base + '/records', json=body).status_code == 403
-    request(outsider, 'DELETE', base + '/records', {'match_number': 1, 'confirm': False}, 422)
+    manager = host if actor == 'owner' else admin
+    request(manager, 'DELETE', base + '/records', {'match_number': 1, 'confirm': False}, 422)
+    request(manager, 'DELETE', base + '/records', {'match_number': 2, 'confirm': True}, 409)
+    points_before=player.get('/api/me/points/ledger').json()
     with host.websocket_connect(f'/ws/rooms/{created["room_id"]}') as ws:
         assert ws.receive_json()['type'] == 'connected'
-        request(outsider, 'DELETE', base + '/records', body)
+        request(manager, 'DELETE', base + '/records', body)
         assert ws.receive_json()['reason'] == 'records_deleted'
+    assert player.get('/api/me/points/ledger').json()==points_before
+    assert outsider.get(f"/api/rooms/{unrelated['room_id']}").json()['rounds'][0]['status']=='draft'
+    request(outsider,'DELETE',f"/api/rooms/{unrelated['room_id']}",body)
     info = host.get(base).json()
     assert info['records_deleted'] and info['rounds'] == [] and info['invite_code'] == created['code']
     assert info['status'] == 'finished' and len(info['ais']) == len(info['humans']) == 1
@@ -376,7 +388,28 @@ def test_room_reusable_repeatedly_default_clears_logs_and_stale_clients_rejected
         assert player.get(base + f'/chat?match_number={number+1}').json()['messages'] == []
         post(host, base + '/question', {'text': '旧标签页题目'}, 409, match=number)
         post(host, base + '/restart', {'match_number': number, 'confirm': True}, 409)
-        request(outsider, 'DELETE', base + '/records', {'match_number': number, 'confirm': True}, 409)
+        request(host, 'DELETE', base + '/records', {'match_number': number, 'confirm': True}, 409)
         with db_open(path) as db:
             assert db.execute('SELECT COUNT(*) FROM events WHERE kind!=?', ('match_restarted',)).fetchone()[0] == 0
             assert not db.execute('PRAGMA foreign_key_check').fetchall()
+
+
+def test_preparation_can_remove_the_only_human_but_open_round_keeps_two(env):
+    _, _, admin, host, player, outsider = env
+    created = post(host, '/api/rooms', {'title':'准备阶段移除'})
+    base = f'/api/rooms/{created["room_id"]}'
+    post(player,'/api/join',{'code':created['code']})
+    post(outsider,'/api/join',{'code':created['code']})
+    post(player,base+'/members/4/remove',status=403)
+    post(host,base+'/members/4/remove')
+    assert host.get(base).json()['readiness']['participant_count']==1
+    post(admin,base+'/members/3/remove')
+    assert host.get(base).json()['readiness']['participant_count']==0
+    assert not host.get(base).json()['readiness']['can_start']
+    post(player,'/api/join',{'code':created['code']},403)
+    post(host,'/api/join',{'code':created['code']})
+    post(host,base+'/members/2/remove',status=409)
+    post(host,base+'/ai',{'name':'另一名'})
+    post(host,base+'/question',{'text':'实际开始'})
+    post(admin,base+'/members/2/remove',status=409)
+    assert host.get(base).json()['match_started']

@@ -42,7 +42,7 @@ def site(tmp_path):
         sock.close()
 
 
-@pytest.mark.parametrize('scenario', ['register', 'judges'])
+@pytest.mark.parametrize('scenario', ['register', 'judges', 'profile-lazy'])
 def test_uid_browser(site, scenario):
     root = Path(__file__).resolve().parents[1]
     result = subprocess.run(['node', str(root / 'tests' / 'uid_ui.cjs'), site, scenario],
@@ -162,4 +162,12 @@ def test_personal_model_navigation_race_browser(model_site):
     root = Path(__file__).resolve().parents[1]
     result = subprocess.run(['node', str(root / 'tests' / 'uid_ui.cjs'), model_site, 'model-page-race'],
         cwd=root, capture_output=True, text=True, encoding='utf-8', timeout=150)
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+@pytest.mark.parametrize('scenario', ['account', 'gap', 'gap-before', 'gap-empty', 'pending-events', 'pending-account', 'cached-social', 'dm-navigation'])
+def test_account_recovery_browser(site, scenario):
+    root = Path(__file__).resolve().parents[1]
+    result = subprocess.run(['node', str(root / 'tests' / 'account_recovery_ui.cjs'), site, scenario],
+        cwd=root, capture_output=True, text=True, encoding='utf-8', timeout=75)
     assert result.returncode == 0, result.stdout + result.stderr

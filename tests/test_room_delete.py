@@ -78,8 +78,10 @@ def test_cleared_records_disappear_but_room_can_be_reused(env):
     created = post(host, '/api/rooms', {'title':'清空后列表移除'})
     base = f'/api/rooms/{created["room_id"]}'
     finish_match(host, player, base, created['code'])
-    assert outsider.get('/api/me').json()['finished_rooms']
-    request(outsider, 'DELETE', base + '/records', {'confirm':True,'match_number':1})
+    assert host.get('/api/me').json()['finished_rooms']
+    assert outsider.get('/api/me').json()['finished_rooms']==[]
+    request(outsider, 'DELETE', base + '/records', {'confirm':True,'match_number':1},403)
+    request(host, 'DELETE', base + '/records', {'confirm':True,'match_number':1})
     assert outsider.get('/api/me').json()['finished_rooms'] == []
     assert host.get('/api/me').json()['rooms'][0]['id'] == created['room_id']
     post(host, base + '/restart', {'confirm':True,'match_number':1})

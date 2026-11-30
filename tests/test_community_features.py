@@ -573,3 +573,19 @@ def test_non_manager_cannot_change_public_room_visibility(env):
     request(player, 'PUT', f"/api/rooms/{room['room_id']}/visibility", {
         'public_listing': False, 'public_description': '',
     }, status=403)
+
+
+def test_public_description_raw_code_point_limit_on_create_and_edit(env):
+    _, _, admin, _ = env
+    exact='字'*159+'🙂'
+    oversized=' '+'字'*159+'🙂'
+    for invalid in (oversized,'字'*161,' '*161):
+        post(admin,'/api/rooms',{'title':'无效简介','public_description':invalid},422)
+    created=post(admin,'/api/rooms',{'title':'公开简介','public_listing':True,'public_description':exact})
+    base=f'/api/rooms/{created["room_id"]}'
+    assert admin.get(base).json()['public_description']==exact
+    for invalid in (oversized,'字'*161,' '*161):
+        request(admin,'PUT',base+'/visibility',{'public_listing':True,'public_description':invalid},422)
+        assert admin.get(base).json()['public_description']==exact
+    request(admin,'PUT',base+'/visibility',{'public_listing':True,'public_description':'　 '})
+    assert admin.get(base).json()['public_description']==''

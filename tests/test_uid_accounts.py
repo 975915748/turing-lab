@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
+from starlette.websockets import WebSocketDisconnect
 
 from app import create_app, db_open, hash_password, seed_admin
 
@@ -305,3 +306,29 @@ def test_same_named_judges_assign_by_uid_and_remain_anonymous(accounts):
     # The retired suggestions write path is explicitly disabled.
     post(two,base+'/suggestions',{'text':'旧版追问入口'},410)
 
+
+
+def test_optional_session_guard_rejects_reads_bound_to_an_old_session(accounts):
+    _, app, admin = accounts
+    a = admin.get('/api/me').json()['user']
+    other = TestClient(app)
+    b = post(other, '/api/register', {'username':'另一会话', 'password':'same-password'})
+    b_csrf = other.get('/api/me').json()['user']['csrf']
+
+    for path in ('/api/me', '/api/me/social', '/api/me/models'):
+        stale = other.get(path, headers={'X-Session-Guard':a['csrf']})
+        assert stale.status_code == 409
+        assert stale.headers['X-Session-Changed'] == '1'
+        assert other.get(path, headers={'X-Session-Guard':b_csrf}).status_code == 200
+        assert other.get(path).status_code == 200
+    assert other.get('/api/me').json()['user']['uid'] == b['uid']
+
+    with pytest.raises(WebSocketDisconnect) as rejected:
+        with other.websocket_connect('/ws/messages?uid='+a['uid']):
+            pytest.fail('An old account subscription must not receive events for the new cookie')
+    assert rejected.value.code == 1008
+    with other.websocket_connect('/ws/messages?uid='+b['uid']) as current_socket:
+        assert current_socket.receive_json() == {'type':'connected'}
+
+    post(other, '/api/login', {'uid':b['uid'], 'password':'same-password'})
+    assert other.get('/api/me/social', headers={'X-Session-Guard':b_csrf}).status_code == 409

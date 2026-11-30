@@ -21,6 +21,10 @@ async function submit(page, form, fields) {
   }
   await node.locator('[type="submit"]').click();
 }
+async function scene(page,name){
+  await page.locator('.room-view-menu [data-view="match"]').click();
+  await page.locator('[data-action="room-scene"][data-scene="'+name+'"]').click();
+}
 async function screenshot(page, name) {
   await page.screenshot({ path: path.join(artifacts, name), fullPage: true, animations: 'disabled' });
 }
@@ -45,6 +49,7 @@ async function screenshot(page, name) {
     await submit(page, 'room', { title: '房间重复使用验收' });
     await page.locator('[data-action="room-view"][data-view="admin"]').click();
     await page.getByRole('heading', { name: '参赛者管理', exact: true }).waitFor();
+    await page.locator('.room-view-menu [data-view="ai"]').click();
     await submit(page, 'add-ai', { name: '手工AI' });
     const info = await (await hostContext.request.get(site + '/api/me')).json();
     const rid = info.rooms[0].id;
@@ -165,6 +170,13 @@ async function screenshot(page, name) {
     await page.locator('[data-action="room-view"][data-view="match"]').click();
     await playerPage.goto(site + `#room=${rid}`);
     await playerPage.locator('.chat-card').waitFor();
+    const longChat = '字'.repeat(2000) + '🙂';
+    await submit(playerPage, 'chat', { text: longChat });
+    await playerPage.locator('form[data-form="chat"]').getByText('消息不能超过 2000 字').waitFor();
+    assert.equal(await playerPage.locator('#roomChatInput').inputValue(), longChat);
+    assert.equal((await (await playerContext.request.get(site + base + '/chat?match_number=1')).json()).messages.length, 0);
+    await submit(playerPage, 'chat', { text: '字'.repeat(1999) + '🙂' });
+    await page.locator('.chat-body').filter({ hasText: '字'.repeat(1999) + '🙂' }).waitFor();
     await submit(playerPage, 'chat', { text: '<script>alert(1)</script>' });
     await page.locator('.chat-body').filter({ hasText: '<script>alert(1)</script>' }).waitFor();
     assert.equal(await page.locator('.chat-body script').count(), 0);
@@ -244,46 +256,24 @@ async function screenshot(page, name) {
     await playerPage.reload();
     await playerPage.locator('.chat-card').waitFor();
 
-    // Pause the actual room refresh after a successful chat POST. The send handler must
-    // compare the draft only after that refresh resolves, not before awaiting it.
-    async function chatRefreshDraftProbe(sent, nextDraft) {
-      await playerPage.evaluate(({ roomId }) => {
-        const originalApi = api;
-        const probe = { entered: false, release: null };
-        const gate = new Promise(resolve => { probe.release = resolve; });
-        window.chatRefreshProbe = probe;
-        document.querySelector('#toast').textContent = '';
-        let posted = false;
-        api = async (url, options) => {
-          const result = await originalApi(url, options);
-          if (url === `/api/rooms/${roomId}/chat` && options?.method === 'POST') {
-            posted = true;
-          } else if (posted && url === `/api/rooms/${roomId}` && (!options?.method || options.method === 'GET')) {
-            api = originalApi;
-            probe.entered = true;
-            await gate;
-          }
-          return result;
-        };
-      }, { roomId: rid });
+    // Pause delivery of the successful POST. The latest draft must be
+    // compared after the ACK, without rebuilding the room or duplicating the message.
+    async function chatAckDraftProbe(sent, nextDraft) {
+      await playerPage.evaluate(() => {document.querySelector('#toast').textContent='';});
       const input = playerPage.locator('#roomChatInput');
-      await submit(playerPage, 'chat', { text: sent });
-      await playerPage.waitForFunction(() => window.chatRefreshProbe?.entered === true);
-      try {
-        assert.equal(await input.inputValue(), sent);
-        if (nextDraft !== null) await input.fill(nextDraft);
-      } finally {
-        await playerPage.evaluate(() => window.chatRefreshProbe.release());
-      }
-      await playerPage.waitForFunction(() => document.querySelector('#toast').textContent === '消息已发送');
-      const expected = nextDraft === null ? '' : nextDraft;
-      assert.equal(await playerPage.evaluate(() => state.chatDraft), expected);
-      assert.equal(await input.inputValue(), expected);
-      assert.equal(await playerPage.locator('.chat-body').filter({ hasText: sent }).count(), 1);
-      await playerPage.evaluate(() => { delete window.chatRefreshProbe; });
+      await delayedChatProbe(sent, async () => {
+        assert.equal(await input.inputValue(),sent);
+        if(nextDraft!==null)await input.fill(nextDraft);
+      }, async () => {
+        await playerPage.waitForFunction(() => document.querySelector('#toast').textContent === '消息已发送');
+        const expected=nextDraft??'';
+        assert.equal(await playerPage.evaluate(() => state.chatDraft),expected);
+        assert.equal(await input.inputValue(),expected);
+        assert.equal(await playerPage.locator('.chat-body').filter({hasText:sent}).count(),1);
+      });
     }
-    await chatRefreshDraftProbe('刷新等待期间已发送的消息', '刷新等待期间新输入的未发送草稿');
-    await chatRefreshDraftProbe('正常发送后应清空的原草稿', null);
+    await chatAckDraftProbe('回执等待期间已发送的消息','回执等待期间新输入的未发送草稿');
+    await chatAckDraftProbe('正常发送后应清空的原草稿',null);
 
     // Personal center is available from the room, survives refresh, and returns to the same room.
     await page.locator('[data-action="personal-center"]').first().click();
@@ -303,58 +293,99 @@ async function screenshot(page, name) {
     await page.locator('#themeBtn').click();
     await page.locator('[data-action="personal-back"]').click();
     await page.locator('.chat-card').waitFor();
-    await page.locator('[data-action="room-view"][data-view="admin"]').click();
+    await page.setViewportSize({width:1440,height:1000});
+    await scene(page,'prepare');
 
     await submit(page, 'question', { question: '第一场的问题' });
     await mutate(playerContext, base + '/answers', { text: '第一场的回答' });
+    await page.locator('.room-view-menu [data-view="admin"]').click();
+    const removeInProgress=page.locator('[data-action="remove-human"]');
+    await removeInProgress.waitFor();
+    assert(await removeInProgress.isDisabled());
+    assert(await page.getByText('开赛后须保留至少两名参赛者。').isVisible());
+    assert.equal(await page.locator('[data-action="start-round"],form[data-form="round-timer"]').count(),0);
+    await page.locator('.room-view-menu [data-view="ai"]').click();
     await submit(page, 'ai-answer', { answer: '第一场AI回答' });
     await page.locator('#judgeNotice[open]').waitFor();
     await page.locator('#judgeNoticeClose').click();
+    await scene(page,'prepare');
     await submit(page, 'verdict', { 'pred-A': 'AI', 'pred-B': 'Human', evidence: '判断依据' });
-    await page.locator('[data-action="reveal"]').click();
+    await page.locator('.room-view-menu [data-view="match"]').click();
+    const reveal = page.locator('[data-action="reveal"]');
+    await reveal.waitFor();
+    assert.equal(await reveal.count(), 1);
+    await reveal.click();
+    await page.locator('#match-results-title').waitFor();
+    assert.equal(await page.evaluate(() => document.activeElement?.id), 'match-results-title');
+    assert(await page.locator('#match-results-title').evaluate(el => {
+      const rect = el.getBoundingClientRect();
+      return rect.top >= 0 && rect.top < innerHeight;
+    }));
     await page.locator('[data-action="restart-match"]').waitFor();
     await screenshot(page, 'host-finished-desktop.png');
-    await page.locator('[data-action="room-view"][data-view="match"]').click();
+    await scene(page,'round');
     assert(await page.getByText('第一场的回答', { exact: true }).isVisible());
     const firstMatchNumber = await page.evaluate(() => state.room.match_number);
     await page.locator('[data-action="restart-match"]').click();
     await page.waitForFunction(previous => state.room?.match_number === previous + 1, firstMatchNumber);
-    await page.locator('[data-action="room-view"][data-view="admin"]').click();
+    await scene(page,'prepare');
     await page.locator('form[data-form="question"]').waitFor();
     assert.equal(await page.locator('form[data-form="question"] textarea').inputValue(), '');
     assert.equal(await page.locator('#judgeNotice').getAttribute('open'), null);
     await submit(page, 'question', { question: '第二场的新问题' });
     await mutate(playerContext, base + '/answers', { text: '第二场人类回答' });
+    await page.locator('.room-view-menu [data-view="ai"]').click();
     await submit(page, 'ai-answer', { answer: '第二场AI回答' });
     // Round 1 completion reminder must appear again in match 2.
     await page.locator('#judgeNotice[open]').waitFor();
     await page.locator('#judgeNoticeClose').click();
+    await scene(page,'prepare');
     await submit(page, 'verdict', { 'pred-A': 'AI', 'pred-B': 'Human', evidence: '第二场依据' });
-    await page.locator('[data-action="reveal"]').click();
+    const operatorContext = await browser.newContext();
+    await mutate(operatorContext, '/api/login', {uid:'TL00000001', password:'browser-password'});
+    const operator = await operatorContext.newPage();
+    operator.on('pageerror', error => errors.push(String(error)));
+    operator.on('dialog', dialog => dialog.accept());
+    await operator.goto(site + '#room=' + rid);
+    await operator.locator('#judgeNotice[open]').waitFor();
+    await operator.locator('#judgeNoticeClose').click();
+    await operator.locator('[data-action="reveal"]').click();
+    await operator.locator('#match-results-title').waitFor();
+    await page.locator('#match-results-title').waitFor();
+    await playerPage.locator('#match-results-title').waitFor();
+    for (const viewer of [page, playerPage]) {
+      await viewer.locator('#match-results').getByText('第二场依据',{exact:true}).waitFor();
+      assert.equal(await viewer.locator('[data-action="match-results"]').count(),1);
+    }
+    await playerPage.locator('.room-view-menu [data-view="ai"]').click();
+    await playerPage.getByRole('heading',{name:'本场 AI 席位人设',exact:true}).waitFor();
+    assert.equal(await playerPage.locator('[data-form="add-ai"],[data-form="bind-ai-player-model"],[data-action="generate-ai-answers"]').count(),0);
+    await playerPage.locator('[data-action="match-results"]').click();
+    await screenshot(page, 'admin-reveal-ordinary-host-online.png');
+    await operatorContext.close();
     await page.locator('[data-action="restart-match"]').waitFor();
     const strangerContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
     await mutate(strangerContext, '/api/register', { username: '不在该房间', password: 'stranger-password' });
     const stranger = await strangerContext.newPage();
     stranger.on('pageerror', error => errors.push(String(error)));
     await stranger.goto(site);
-    const erase = stranger.locator(`[data-action="delete-records"][data-id="${rid}"]`);
-    await erase.waitFor();
+    await stranger.locator('form[data-form="room"]').waitFor();
+    assert.equal(await stranger.locator('[data-action="delete-records"]').count(),0);
+    assert.equal(await playerPage.locator('[data-action="delete-records"]').count(),0);
     assert(await stranger.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-    await screenshot(stranger, 'completed-rooms-mobile.png');
-    stranger.once('dialog', dialog => dialog.dismiss());
+    const erase = page.locator(`[data-action="delete-records"][data-id="${rid}"]`);
+    // The saved result remains until its owner confirms.
+    await erase.waitFor();
+    await screenshot(page, 'completed-rooms-mobile.png');
     await erase.click();
-    assert.equal((await (await hostContext.request.get(site + base)).json()).records_deleted, false);
-    stranger.once('dialog', dialog => dialog.accept());
-    await erase.click();
-    await stranger.locator(`[data-action="delete-records"][data-id="${rid}"]`).waitFor({state:'detached'});
-    assert.equal(await stranger.getByText('记录已清空', {exact:false}).count(),0);
+    await erase.waitFor({state:'detached'});
     await page.getByRole('heading', { name: '开始下一场比赛', exact: true }).waitFor();
     assert.equal(await page.getByText('第二场人类回答', { exact: true }).count(), 0);
     await screenshot(page, 'host-records-cleared.png');
     const secondMatchNumber = await page.evaluate(() => state.room.match_number);
     await page.locator('[data-action="restart-match"]').click();
     await page.waitForFunction(previous => state.room?.match_number === previous + 1, secondMatchNumber);
-    await page.locator('[data-action="room-view"][data-view="admin"]').click();
+    await scene(page,'prepare');
     await page.locator('form[data-form="question"]').waitFor();
     // Retained question remains startable if its only judge account is deleted.
     const formerJudgeContext = await browser.newContext();
@@ -364,16 +395,24 @@ async function screenshot(page, name) {
     const adminContext = await browser.newContext();
     await mutate(adminContext, '/api/login', { uid: 'TL00000001', password: 'browser-password' });
     await mutate(adminContext, `/api/admin/users/${formerJudge.uid}`, { confirm: true }, 'DELETE');
-    await page.locator('[data-action="room-view"][data-view="admin"]').click();
+    await scene(page,'prepare');
     await page.locator('[data-action="start-round"]').waitFor();
     await page.locator('[data-action="start-round"]').click();
-    await page.locator('[data-action="room-view"][data-view="match"]').click();
+    await scene(page,'round');
     await page.locator('.question').filter({ hasText: '已删裁判保留的问题' }).waitFor();
     // Admin account controls and access to rooms owned by others.
     await page.locator('#logoutBtn').click();
     await page.locator('[data-action="toggle-legacy-login"]').click();
     await submit(page, 'login', { username: 'browser_admin', password: 'browser-password' });
-    await page.locator('[data-action="manage-users"]').click();
+    assert.equal(await page.locator('[data-action="manage-users"]').count(), 0);
+    await page.locator('[data-action="personal-center"]').click();
+    await page.getByRole('heading', { name: '基本资料', exact: true }).waitFor();
+    assert.equal((await page.locator('.profile-nav-group summary').allTextContents())[0], '用户管理');
+    await screenshot(page, 'admin-profile-desktop-light.png');
+    await page.setViewportSize({width:390,height:844});
+    await screenshot(page,'admin-profile-mobile-light.png');
+    await page.locator('[data-action="profile-menu"]').click();
+    await page.locator('[data-profile-section="users"]').click();
     const row = page.locator('[data-account-uid="TL00000003"]');
     await row.locator('[data-action="toggle-password-reset"]').click();
     await row.locator('[name="password"]').fill('changed-password');
@@ -387,11 +426,11 @@ async function screenshot(page, name) {
     await row.waitFor({ state: 'detached' });
     assert.equal((await playerContext.request.post(site + '/api/login', {
       data: { uid: 'TL00000003', password: 'changed-password' } })).status(), 401);
-    await page.locator('[data-action="back"]').click();
+    await page.locator('[data-action="personal-back"]').click();
     await page.locator(`[data-action="open"][data-id="${rid}"]`).click();
     await page.locator('[data-action="room-view"][data-view="admin"]').click();
     await page.getByRole('heading', { name: '参赛者管理', exact: true }).waitFor();
     assert.deepEqual(errors, []);
-    console.log('Browser acceptance passed: ordinary hosts, reuse, global record deletion, admin accounts');
+    console.log('Browser acceptance passed: ordinary hosts, reuse, manager-only record deletion, admin accounts');
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });
