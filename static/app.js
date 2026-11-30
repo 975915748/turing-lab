@@ -1,7 +1,7 @@
 'use strict';
 const $ = (selector) => document.querySelector(selector);
 const app = $('#app');
-const state = {me:null,room:null,roomId:null,selectedRound:null,ws:null,reconnect:null,tab:'login',legacyLogin:false,roomView:'match',roomScene:'round',drafts:{},typing:{},lastTyping:null,accounts:[],profileSection:'basic',profileDrafts:{},profileLoads:{},profileMeVersion:0,dmDrafts:{},dmPendings:{},dmReadPositions:{},dmCatchupVersion:0,dmEventIds:new Set(),friendEventIds:new Set(),packetPanels:{},chat:[],chatDraft:'',personalModels:[],modelApiEnabled:true,personalReturn:null,personalModelExpanded:{},personalModelDrafts:{},modelTestResults:{},personalModelTestVersions:{},personalModelTestPending:{},personalModelSavePending:{},social:null,dmMessages:[],dmBeforeId:null,dmHasMore:false,dmSocket:null,personalModelEpoch:0,modelOperationRecords:[],modelOperationStats:{},modelOperationProfileOptions:[],modelOperationTotal:0,modelOperationOffset:0,modelOperationFilters:{profile_id:'',purpose:'',status:''},modelOperationRequestVersion:0,modelOperationHistoryPanels:{},personaDrafts:{},personaEditorOpen:{},serverTimeOffset:0,dmUid:null,dmOtherName:'',dmCanSend:false,dmPending:null,dmDraft:'',dmReconnect:null,dmLoadVersion:0,socialEpoch:0,pointsLedgerEntries:[],pointsLedgerBeforeId:null,pointsLedgerHasMore:false,pointsLedgerLoaded:false,roomContextEpoch:0,roomRefreshVersion:0,personalModelListRequestVersion:0,pendingIdempotencyKeys:{}};
+const state = {me:null,room:null,roomId:null,selectedRound:null,ws:null,reconnect:null,tab:'login',legacyLogin:false,roomView:'match',roomScene:'round',drafts:{},typing:{},lastTyping:null,accounts:[],profileSection:'basic',profileDrafts:{},profileLoads:{},profileMeVersion:0,dmDrafts:{},dmPendings:{},dmReadPositions:{},dmCatchupVersion:0,dmEventIds:new Set(),friendEventIds:new Set(),packetPanels:{},chat:[],chatDraft:'',personalModels:[],modelApiEnabled:true,personalReturn:null,personalModelExpanded:{},personalModelDrafts:{},personalModelUrlErrors:{},modelTestResults:{},personalModelTestVersions:{},personalModelTestPending:{},personalModelSavePending:{},social:null,dmMessages:[],dmBeforeId:null,dmHasMore:false,dmSocket:null,personalModelEpoch:0,modelOperationRecords:[],modelOperationStats:{},modelOperationProfileOptions:[],modelOperationTotal:0,modelOperationOffset:0,modelOperationFilters:{profile_id:'',purpose:'',status:''},modelOperationRequestVersion:0,modelOperationHistoryPanels:{},personaDrafts:{},personaEditorOpen:{},serverTimeOffset:0,dmUid:null,dmOtherName:'',dmCanSend:false,dmPending:null,dmDraft:'',dmReconnect:null,dmLoadVersion:0,socialEpoch:0,pointsLedgerEntries:[],pointsLedgerBeforeId:null,pointsLedgerHasMore:false,pointsLedgerLoaded:false,roomContextEpoch:0,roomRefreshVersion:0,personalModelListRequestVersion:0,pendingIdempotencyKeys:{}};
 ;
 const esc = (v) => String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const shortDate = s => s ? new Date(s).toLocaleString('zh-CN',{hour12:false}) : '';
@@ -24,7 +24,7 @@ function clearPersonalModelState(){
  state.personalModels=[];state.personalModelsLoaded=false;state.modelApiEnabled=true;state.chatPending=null;state.revealIntent=null;
  stopAccountSocket();state.social=null;state.roomInvites={received:[],sent:[],pending_count:0};state.communityPublicRooms=[];state.communityPublicBeforeId=null;state.communityPublicHasMore=false;state.communityPublicLoading=false;state.dmUid=null;state.dmMessages=[];state.dmBeforeId=null;state.dmHasMore=false;state.dmOtherName='';state.dmCanSend=false;state.dmPending=null;state.dmDraft='';state.dmLoadVersion++;state.socialEpoch++;state.pointsLedgerEntries=[];state.pointsLedgerBeforeId=null;state.pointsLedgerHasMore=false;state.pointsLedgerLoaded=false;
  state.personalModelEpoch=(state.personalModelEpoch||0)+1;state.personalModelListRequestVersion=(state.personalModelListRequestVersion||0)+1;state.modelOperationRequestVersion=(state.modelOperationRequestVersion||0)+1;state.roomContextEpoch=(state.roomContextEpoch||0)+1;state.roomRefreshVersion=(state.roomRefreshVersion||0)+1;state.pendingIdempotencyKeys={};
- state.personalModelExpanded={};state.personalModelDrafts={};state.modelTestResults={};state.personalModelTestVersions={};state.personalModelTestPending={};state.personalModelSavePending={};state.modelOperationRecords=[];state.modelOperationStats={};state.modelOperationProfileOptions=[];state.modelOperationTotal=0;state.modelOperationOffset=0;state.modelOperationFilters={profile_id:'',purpose:'',status:''};state.modelOperationHistoryPanels={};state.personaDrafts={};state.personaEditorOpen={};
+ state.personalModelExpanded={};state.personalModelDrafts={};state.personalModelUrlErrors={};state.modelTestResults={};state.personalModelTestVersions={};state.personalModelTestPending={};state.personalModelSavePending={};state.modelOperationRecords=[];state.modelOperationStats={};state.modelOperationProfileOptions=[];state.modelOperationTotal=0;state.modelOperationOffset=0;state.modelOperationFilters={profile_id:'',purpose:'',status:''};state.modelOperationHistoryPanels={};state.personaDrafts={};state.personaEditorOpen={};
 }
 function toast(message){const el=$('#toast');el.textContent=message;el.classList.add('visible');clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove('visible'),4200)}
 function setConnection(txt,online){const el=$('#connection');el.textContent=(online?'● ':'○ ')+txt;el.className='connection'+(online?' online':'')}
@@ -87,7 +87,8 @@ async function api(path,{method='GET',body,raw=false,headers:extraHeaders={},mat
  if(raw){if(!response.ok){const error=new Error('下载失败');error.status=response.status;throw error;}return response.blob()}
  const data=await response.json().catch(()=>({detail:'网络连接错误'}));
  if(!response.ok){
-  const error=new Error(typeof data.detail==='string'?data.detail:'请求失败');error.status=response.status;throw error;
+  const error=new Error(typeof data.detail==='string'?data.detail:'请求失败');
+  error.status=response.status;error.field=response.headers.get('X-Validation-Field');throw error;
  }
  return data;
 }
@@ -769,13 +770,24 @@ async function returnFromPersonalCenter(){
 }
 function credentialStatusLabel(p){if(!state.modelApiEnabled)return '模型 API 暂不可用，请联系管理员。';return ({ok:'API Key 已保存（可解密）',missing:'缺少 API Key',needs_repair:'需要重新录入 API Key',key_unavailable:'服务器密钥不可用',owner_unavailable:'配置所属账号不可用'})[p.credential_status]||'状态未知';}
 function personalModelDraftKey(form){return form.dataset.form==='personal-model-create'?'create':'model:'+Number(form.dataset.id);}
+function setModelBaseUrlError(form,message=''){
+ const field=form.elements.base_url,error=form.querySelector('[data-base-url-error]');
+ error.textContent=message?'未保存：'+message:'';
+ error.hidden=!message;
+ if(message)field.setAttribute('aria-invalid','true');else field.removeAttribute('aria-invalid');
+}
 function personalModelFields(p={},draft={}){
  const field=(name,fallback)=>Object.prototype.hasOwnProperty.call(draft,name)?draft[name]:fallback;
  const status=p.credential_status||'missing',editing=!!p.id,repair=editing&&status!=='ok';
  const keyLabel=!editing?'API Key':status==='needs_repair'?'API Key（无法解密，必须重新录入）':status==='key_unavailable'?'API Key（服务器密钥不可用）':status==='missing'?'API Key（缺少密钥）':p.has_api_key?'API Key（已保存，留空保持不变）':'API Key';
  const keyRequired=!editing||repair||!p.has_api_key;
- return '<label class="field">配置名称</label><input name="name" type="text" maxlength="60" required value="'+esc(field('name',p.name||''))+'" placeholder="例如 DeepSeek 主力">'+
- '<label class="field">Base URL</label><input name="base_url" type="text" maxlength="500" required value="'+esc(field('base_url',p.base_url||'https://api.openai.com/v1'))+'" placeholder="https://api.openai.com/v1">'+
+ const baseId=editing?'modelBaseUrl-'+p.id:'modelBaseUrlCreate';
+ const baseError=state.personalModelUrlErrors[editing?'model:'+p.id:'create'];
+ return (editing?'<p class="hint" data-model-edit-draft '+(Object.keys(draft).length?'':'hidden')+'>以下是未保存的修改。测试连接仍使用已保存的配置。</p>':'')+
+ '<label class="field">配置名称</label><input name="name" type="text" maxlength="60" required value="'+esc(field('name',p.name||''))+'" placeholder="例如 DeepSeek 主力">'+
+ '<label class="field" for="'+baseId+'">Base URL</label><input class="model-base-url" id="'+baseId+'" name="base_url" type="text" maxlength="500" required value="'+esc(field('base_url',p.base_url||'https://api.openai.com/v1'))+'" placeholder="https://api.openai.com/v1" aria-describedby="'+baseId+'Hint '+baseId+'Error" '+(baseError?'aria-invalid="true"':'')+'>'+
+ '<p class="hint" id="'+baseId+'Hint">仅支持公网 HTTPS 地址，不支持本机或局域网地址。</p>'+
+ '<p class="form-error" id="'+baseId+'Error" data-base-url-error role="alert" '+(baseError?'':'hidden')+'>'+(baseError?'未保存：'+esc(baseError):'')+'</p>'+
  '<label class="field">模型名称</label><input name="model" type="text" maxlength="120" required value="'+esc(field('model',p.model||''))+'" placeholder="例如 gpt-4.1-mini">'+
  '<label class="field">'+keyLabel+'</label><input name="api_key" type="password" maxlength="2000" autocomplete="new-password" '+(keyRequired?'required':'')+' value="'+esc(field('api_key',''))+'" placeholder="'+(editing&&p.has_api_key&&status==='ok'?'不修改时留空':'填写 API Key')+'">'+
  '<div class="grid2"><div><label class="field">采样温度</label><input name="temperature" type="number" min="0" max="2" step="0.1" value="'+esc(field('temperature',p.temperature??0.7))+'" required></div><div><label class="field">最大输出 Token</label><input name="max_tokens" type="number" min="64" max="8192" step="1" value="'+esc(field('max_tokens',p.max_tokens??2048))+'" required></div></div>'+
@@ -856,7 +868,7 @@ function renderPersonalModelManager(section){
   const expanded=!!state.personalModelExpanded[p.id];
   let card='<details class="personal-model-card" data-model-config data-id="'+p.id+'" '+(expanded?'open':'')+'><summary class="model-config-summary"><strong>'+esc(p.name)+'</strong><span class="model-config-chevron" aria-hidden="true"></span></summary><div class="model-config-details">'+
    '<div class="label-line"><span class="pill '+(p.credential_status==='ok'?'ok':'warn')+'">'+credentialStatusLabel(p)+'</span></div>'+
-   '<div class="tiny muted">模型标识：'+esc(p.model)+'<br>Base URL：'+esc(p.base_url)+'</div>';
+   '<div class="tiny muted">模型标识：'+esc(p.model)+'<br><span>已保存的 Base URL：'+esc(p.base_url)+'</span></div>';
   if(p.credential_status==='needs_repair')card+='<p class="hint">此配置无法解密，请重新录入服务商 API Key 并保存。</p>';
   if(p.credential_status==='missing')card+='<p class="hint">此配置缺少 API Key，请重新录入后保存。</p>';
   card+='<form data-form="personal-model-edit" data-id="'+p.id+'" class="spaced">'+personalModelFields(p,state.personalModelDrafts['model:'+p.id]||{})+'<div class="form-actions"><button type="submit">保存修改</button></div></form>'+
@@ -1458,7 +1470,14 @@ app.addEventListener('input',e=>{
   if(form.dataset.form==='friend-search'){
    state.profileDrafts.friendUid=e.target.value;state.friendSearchResult=null;renderFriendSearchResult();
   }
-  if(form.dataset.form.startsWith('personal-model-'))state.personalModelDrafts[personalModelDraftKey(form)]=Object.fromEntries(new FormData(form));
+  if(form.dataset.form.startsWith('personal-model-')){
+   const key=personalModelDraftKey(form),draftNotice=form.querySelector('[data-model-edit-draft]');
+   state.personalModelDrafts[key]=Object.fromEntries(new FormData(form));
+   if(draftNotice)draftNotice.hidden=false;
+   if(e.target.name==='base_url'){
+    delete state.personalModelUrlErrors[key];setModelBaseUrlError(form);
+   }
+  }
  }
  const dmInput=e.target.closest('form[data-form="dm-send"] textarea[name="text"]');
  if(dmInput){state.dmDraft=dmInput.value;state.dmDrafts[state.dmUid]=dmInput.value;updateMessageLength(form);return;}
@@ -1677,7 +1696,7 @@ app.addEventListener('click',async e=>{const b=e.target.closest('[data-action]')
     if(!isCurrentPersonalModelAccountContext(context))return;
     await loadPersonalModels();
     if(!isCurrentPersonalModelAccountContext(context))return;
-    delete state.personalModelDrafts[draftKey];delete state.profileLoads.operations;
+    delete state.personalModelDrafts[draftKey];delete state.personalModelUrlErrors[draftKey];delete state.profileLoads.operations;
     if(!isCurrentPersonalCenterContext(context))return;
     if(state.profileSection==='models')renderProfileContent();
     if(state.profileSection==='operations')loadProfileSection();
@@ -1876,6 +1895,7 @@ app.addEventListener('submit',async e=>{const form=e.target.closest('form[data-f
     if(type==='personal-model-create')await api('/api/me/models',{method:'POST',body:payload});
     else await api('/api/me/models/'+profileId,{method:'PUT',body:payload});
     if(!isCurrentPersonalModelAccountContext(context))return;
+    delete state.personalModelUrlErrors[draftKey];
     if(type==='personal-model-edit'){
      // Invalidate again after the server has committed the new credential. This
      // also kills any request that slipped into the save window.
@@ -1889,6 +1909,18 @@ app.addEventListener('submit',async e=>{const form=e.target.closest('form[data-f
     if(!isCurrentPersonalCenterContext(context))return;
     if(state.profileSection==='models'||state.profileSection==='model-create')renderProfileContent();
     toast(type==='personal-model-create'?'个人模型配置已保存':'个人模型配置已更新');return;
+   }catch(error){
+    if(error.field!=='base_url')throw error;
+    if(!isCurrentPersonalModelAccountContext(context))return;
+    const draft=state.personalModelDrafts[draftKey];
+    if(draft&&draft.base_url!==payload.base_url)return;
+    const message=requestErrorMessage(error);
+    state.personalModelUrlErrors[draftKey]=message;
+    const currentForm=app.querySelector('form[data-form="'+type+'"]'+(profileId?'[data-id="'+profileId+'"]':''));
+    if(currentForm?.elements.base_url.value===payload.base_url){
+     setModelBaseUrlError(currentForm,message);
+     if(currentForm===form&&formCurrent())currentForm.elements.base_url.focus();
+    }
    }finally{
     if(type==='personal-model-edit'&&isCurrentPersonalModelAccountContext(context))setPersonalModelSavePending(profileId,false);
    }

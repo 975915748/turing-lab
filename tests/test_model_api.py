@@ -329,6 +329,41 @@ def test_railway_start_allows_manual_mode_without_model_profiles(tmp_path, monke
     assert launched[0][1][2:5] == ['uvicorn', 'app:app', '--host']
 
 
+@pytest.mark.parametrize(('url', 'reason'), [
+    ('http://127.0.0.1:3000', '必须是 HTTPS'),
+    ('https://127.0.0.1:3000', '非公网'),
+    ('http://localhost:3000', '必须是 HTTPS'),
+    ('https://localhost:3000', '本机或局域网'),
+    ('https://10.0.0.5/v1', '非公网'),
+    ('https://192.168.1.10/v1', '非公网'),
+    ('https://[::1]:3000', '非公网'),
+    ('https://[fd00::1]/v1', '非公网'),
+])
+def test_personal_model_saves_reject_nonpublic_urls(tmp_path, monkeypatch, url, reason):
+    monkeypatch.setenv('MODEL_CREDENTIAL_KEY', Fernet.generate_key().decode('ascii'))
+    path = tmp_path / 'model-url-validation.sqlite3'
+    seed_admin(path, 'url_admin', '模型 URL 测试', 'local-test-password')
+    with TestClient(create_app(path)) as client:
+        post(client, '/api/login', {'username': 'url_admin', 'password': 'local-test-password'})
+        csrf = {'X-CSRF-Token': client.get('/api/me').json()['user']['csrf']}
+        payload = {'name': '已保存配置', 'model': 'local-fixture',
+                   'base_url': 'https://93.184.216.34/v1', 'api_key': 'fixture-only-key'}
+        profile = post(client, '/api/me/models', payload)
+        before = client.get('/api/me/models').json()
+        with db_open(path) as db:
+            rows_before = db.execute('SELECT * FROM model_profiles ORDER BY id').fetchall()
+        invalid = {**payload, 'name': '不应被保存', 'base_url': url}
+        create = client.post('/api/me/models', json=invalid, headers=csrf)
+        update = client.put(f"/api/me/models/{profile['id']}", json=invalid, headers=csrf)
+        for response in [create, update]:
+            assert response.status_code == 422
+            assert response.headers['X-Validation-Field'] == 'base_url'
+            assert reason in response.json()['detail']
+        assert client.get('/api/me/models').json() == before
+        with db_open(path) as db:
+            assert db.execute('SELECT * FROM model_profiles ORDER BY id').fetchall() == rows_before
+
+
 def test_model_api_encryption_and_dns_pinning_preserves_tls_hostname(monkeypatch):
     key = Fernet.generate_key().decode('ascii')
     monkeypatch.setenv('MODEL_CREDENTIAL_KEY', key)
@@ -410,6 +445,9 @@ def test_model_api_encryption_and_dns_pinning_preserves_tls_hostname(monkeypatch
     assert observed['sni'] == 'api.example.com'
     assert b'Host: api.example.com' in observed['request']
     assert b'Authorization: Bearer sk-private-value' in observed['request']
+    # An independent save/connection check must reject the now-private DNS answer.
+    with pytest.raises(ModelAPIError, match='非公网'):
+        model_api.validate_base_url('https://api.example.com/v1')
 
 
 async def async_post(client, path, body=None):

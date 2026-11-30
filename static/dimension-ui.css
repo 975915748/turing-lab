@@ -420,6 +420,11 @@ select:focus {
   background: var(--paper-bright);
 }
 
+input[type="text"].model-base-url[aria-invalid="true"],
+input[type="text"].model-base-url[aria-invalid="true"]:focus {
+  border-color: var(--danger);
+}
+
 input::placeholder,
 textarea::placeholder {
   color: var(--dim);

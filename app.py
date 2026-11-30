@@ -716,6 +716,13 @@ class ModelProfileData(BaseModel, extra='forbid'):
     timeout_seconds: int = Field(default=60, ge=10, le=120)
 
 
+async def validate_personal_model_base_url(value: str) -> str:
+    try:
+        return await asyncio.to_thread(validate_base_url, value)
+    except ModelAPIError as exc:
+        raise HTTPException(422, str(exc), headers={'X-Validation-Field': 'base_url'}) from exc
+
+
 class ProfileNameData(BaseModel, extra='forbid'):
     display_name: str = Field(min_length=1, max_length=40)
 
@@ -3285,7 +3292,7 @@ def create_app(db_path=None):
             key=(body.api_key or '').strip()
             if not key:
                 raise ModelAPIError('创建模型配置时必须填写 API Key。')
-            base=await asyncio.to_thread(validate_base_url,body.base_url)
+            base=await validate_personal_model_base_url(body.base_url)
             encrypted=encrypt_api_key(key)
         except ModelAPIError as exc:
             raise HTTPException(422,str(exc))
@@ -3312,7 +3319,7 @@ def create_app(db_path=None):
             old=dict(row)
             status=model_profile_credential_status(old)
         try:
-            base=await asyncio.to_thread(validate_base_url,body.base_url)
+            base=await validate_personal_model_base_url(body.base_url)
             key=(body.api_key or '').strip()
             if key:
                 new_encrypted=encrypt_api_key(key)

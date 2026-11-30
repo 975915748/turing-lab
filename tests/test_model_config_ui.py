@@ -3,6 +3,7 @@ import socket
 import subprocess
 import threading
 import time
+from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
@@ -10,7 +11,7 @@ import uvicorn
 from cryptography.fernet import Fernet
 
 import app as app_module
-from app import create_app, seed_admin
+from app import create_app, db_open, seed_admin
 
 
 @pytest.fixture
@@ -29,7 +30,12 @@ def model_config_site(tmp_path, monkeypatch):
         return {'text': '我会先了解具体情况，再决定如何处理。', 'usage': {}}
 
     monkeypatch.setattr(app_module, 'chat_completion', fake_chat)
-    path = tmp_path / 'model-config-browser.sqlite3'
+    with run_model_site(tmp_path / 'model-config-browser.sqlite3') as origin:
+        yield origin
+
+
+@contextmanager
+def run_model_site(path):
     seed_admin(path, 'browser_admin', '浏览器主持人', 'browser-password')
     app = create_app(path)
     sock = socket.socket()
@@ -57,12 +63,34 @@ def model_config_site(tmp_path, monkeypatch):
         sock.close()
 
 
-def test_model_config_and_question_workflow_browser(model_config_site):
+def run_browser(script, origin):
     root = Path(__file__).resolve().parents[1]
     env = dict(os.environ)
     env.setdefault('PLAYWRIGHT_CHANNEL', 'default')
     result = subprocess.run(
-        ['node', str(root / 'tests' / 'model_config_ui.cjs'), model_config_site],
+        ['node', str(root / 'tests' / script), origin],
         cwd=root, capture_output=True, text=True, encoding='utf-8', timeout=150, env=env,
     )
     assert result.returncode == 0, result.stdout + result.stderr
+    return result
+
+
+def test_model_config_and_question_workflow_browser(model_config_site):
+    run_browser('model_config_ui.cjs', model_config_site)
+
+
+def test_model_base_url_rejection_browser(tmp_path, monkeypatch):
+    monkeypatch.setenv('MODEL_CREDENTIAL_KEY', Fernet.generate_key().decode('ascii'))
+
+    async def forbid_model_calls(*args, **kwargs):
+        pytest.fail('URL validation must not call a model')
+
+    monkeypatch.setattr(app_module, 'chat_completion', forbid_model_calls)
+    path = tmp_path / 'model-url-browser.sqlite3'
+    with run_model_site(path) as origin:
+        print(run_browser('model_base_url_ui.cjs', origin).stdout, end='')
+
+    with db_open(path) as db:
+        assert [tuple(row) for row in db.execute(
+            'SELECT name,base_url,model FROM model_profiles ORDER BY id'
+        )] == [('已保存配置', 'https://93.184.216.34/v1', 'local-fixture')]
