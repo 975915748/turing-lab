@@ -340,7 +340,7 @@ async function screenshot(page, name) {
     await page.mouse.move(0, 0);
     await assertHoverPreservesColors(
       selectedNav, 'Selected room navigation', selectedNavSelector,
-      'light', 'var(--cobalt)', 'var(--cobalt)'
+      'light', 'var(--button)', 'var(--button)'
     );
     await assertHoverPreservesColors(
       dangerButton, 'Danger action', dangerButtonSelector,
@@ -350,7 +350,7 @@ async function screenshot(page, name) {
     await page.waitForFunction(() => document.body.dataset.theme === 'dark');
     await assertHoverPreservesColors(
       selectedNav, 'Selected room navigation (dark theme)', selectedNavSelector,
-      'dark', 'var(--cobalt)', 'var(--cobalt)'
+      'dark', 'var(--button)', 'var(--button)'
     );
     await assertHoverPreservesColors(
       dangerButton, 'Danger action (dark theme)', dangerButtonSelector,
@@ -359,7 +359,7 @@ async function screenshot(page, name) {
     await page.locator('#themeBtn').click();
     await page.waitForFunction(() => document.body.dataset.theme === 'light');
     await waitForExpectedColors(
-      selectedNavSelector, 'light', 'var(--cobalt)', 'var(--cobalt)'
+      selectedNavSelector, 'light', 'var(--button)', 'var(--button)'
     );
     await dangerButton.evaluate(el => { el.hidden = true; });
 
