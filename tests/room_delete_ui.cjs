@@ -18,7 +18,7 @@ async function revealLobbyAction(page, action, id) {
   if (action === 'delete-records') {
     const completed = page.locator('.lobby-completed-records');
     if (await completed.count() && !(await completed.evaluate(el => el.open))) {
-      await completed.locator('summary').click();
+      await completed.locator(':scope > summary').click();
     }
   }
   const row = button.locator('xpath=ancestor::article[contains(@class,"lobby-room-row")]');

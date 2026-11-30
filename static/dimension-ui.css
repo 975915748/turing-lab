@@ -1048,3 +1048,11 @@ body[data-page-hidden="true"] .dimension-scene * {
     width: clamp(120px, 35vw, 156px);
   }
 }
+
+
+/* Keep the atom within the compact mobile visual slot in every page state. */
+@media (max-width: 740px) {
+  body .dimension-scene .dimension-atom-anchor {
+    width: clamp(120px, 35vw, 156px) !important;
+  }
+}
