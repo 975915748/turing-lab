@@ -522,7 +522,11 @@ async function markDmRead(uid,messageId){
  if(!isDmVisible(uid)||!messageId||messageId<=(state.dmReadPositions[uid]||0))return;
  const context=capturePersonalCenterContext();
  await api('/api/messages/'+encodeURIComponent(uid)+'/read',{method:'POST',body:{last_read_message_id:Number(messageId)}});
- if(isCurrentPersonalModelAccountContext(context))state.dmReadPositions[uid]=Math.max(Number(messageId),state.dmReadPositions[uid]||0);
+ if(isCurrentPersonalModelAccountContext(context)){
+  state.dmReadPositions[uid]=Math.max(Number(messageId),state.dmReadPositions[uid]||0);
+  // The read was committed even when the account socket cannot deliver its update.
+  refreshSocialUi({afterCurrent:true}).catch(()=>{});
+ }
 }
 async function openDm(uid){
  if(state.dmUid!==uid){
@@ -534,10 +538,10 @@ function syncOpenDm(){
  const uid=state.dmUid;
  if(!uid||!isDmOpen(uid))return;
  const version=state.dmLoadVersion,catchupVersion=state.dmCatchupVersion,context=capturePersonalCenterContext();
- const current=()=>isCurrentPersonalModelAccountContext(context)&&state.dmLoadVersion===version&&
-  state.dmCatchupVersion===catchupVersion&&state.dmUid===uid;
  if(state.dmSync?.uid===uid&&state.dmSync?.version===version&&state.dmSync?.catchupVersion===catchupVersion)return state.dmSync.promise;
  const job={uid,version,catchupVersion},path='/api/messages/'+encodeURIComponent(uid);
+ const current=()=>isCurrentPersonalModelAccountContext(context)&&state.dmLoadVersion===version&&
+  state.dmUid===uid&&state.dmSync===job;
  const boundary=state.dmHistoryLoaded?state.dmSyncedThrough:null;
  state.dmSync=job;
  job.promise=(async()=>{
@@ -559,7 +563,9 @@ function syncOpenDm(){
   }
   state.dmHistoryLoaded=true;
   state.dmSyncedThrough=Math.max(boundary??0,Number(latest.messages.at(-1)?.id||0));
-  state.dmCatchupNeeded=false;
+  // A socket closing cannot invalidate an otherwise current HTTP response,
+  // but the next subscription still needs to catch up since that close.
+  if(state.dmCatchupVersion===catchupVersion)state.dmCatchupNeeded=false;
   state.dmMessages=mergeMessages(...pages,state.dmMessages);
   renderDmPanel();
   await markDmRead(uid,latest.last_received_message_id);
@@ -760,7 +766,8 @@ function openPersonalCenter(options={}){
   roomId:state.roomId,view:state.roomView,scene:state.roomScene,round:state.selectedRound,matchNumber:state.room.match_number}:null;
  const requested=options.fromHash?profileHashParams().get('section'):options.section;
  state.profileSection=profileNavigation().some(g=>g.items.some(([id])=>id===requested))?requested:'basic';
- stopWs();writeProfileHash();loadProfileSection();renderPersonalCenter();connectDmWs();
+ stopWs();writeProfileHash();loadProfileSection({enteringProfile:true});renderPersonalCenter();connectDmWs();
+ if(state.profileSection==='messages')syncOpenDm()?.catch(()=>{});
  if(options.refreshAccount!==false)refreshProfileAccount();
 }
 async function returnFromPersonalCenter(){
@@ -947,8 +954,14 @@ function profileResourceReady(key){
  return key==='social'?!!state.social:key==='models'?!!state.personalModelsLoaded:state.profileLoads[key]?.status==='ready';
 }
 function profileSectionRefreshes(section){return ['users','models','operations'].includes(section);}
-function loadProfileSection({retry=false}={}){
+function loadProfileSection({retry=false,enteringProfile=false}={}){
  const key=profileSectionResources[state.profileSection];
+ if(state.social&&(key==='social'||enteringProfile)){
+  // Keep the cached content mounted; merge the new summary into its regions.
+  // If an earlier refresh is in flight, it may predate this navigation.
+  const refreshed=refreshSocialUi({afterCurrent:true}).catch(()=>{});
+  if(key==='social')return refreshed;
+ }
  if(!key)return;
  const existing=state.profileLoads[key];
  if(existing?.status==='loading')return existing.promise;
@@ -993,7 +1006,8 @@ function renderProfileContent(){
  const box=$('#profileContent'),u=state.me?.user;if(!box||!u)return;
  box.dataset.section=state.profileSection;
  const section=state.profileSection,key=profileSectionResources[section],job=state.profileLoads[key];
- if(key&&(!profileResourceReady(key)||job?.status==='error'||(job?.status==='loading'&&profileSectionRefreshes(section)))){
+ const ready=profileResourceReady(key);
+ if(key&&!(key==='social'&&ready)&&(!ready||job?.status==='error'||(job?.status==='loading'&&profileSectionRefreshes(section)))){
   box.innerHTML='<section class="card" data-profile-load><h2>'+esc(profileNavigation().flatMap(g=>g.items).find(([id])=>id===section)?.[1])+'</h2>'+
     (job?.status==='error'?'<p role="alert" class="form-error">'+esc(job.error)+'</p><button class="small spaced" data-action="retry-profile-section">重试</button>':'<p class="hint" role="status">正在加载…</p>')+'</section>';
   return;

@@ -1,4 +1,6 @@
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const { chromium } = require('playwright-core');
 const [site, scenario] = process.argv.slice(2);
 
@@ -74,6 +76,169 @@ async function sendDuringSocketCheck(b,third,uidA,frameProbe) {
   }
 }
 
+async function cachedSocialWithoutSocket(browser, a, b, page, uidA, uidB) {
+  const c = await browser.newContext();
+  const uidC = await register(c, '无长连接的好友申请');
+  const socialPath = '/api/me/social';
+  const getSocial = async () => {
+    const response = await a.request.get(site+socialPath);
+    assert.equal(response.status(),200);
+    return response.json();
+  };
+  const unread = social => social?.conversations.find(row=>row.uid===uidB)?.unread_count||0;
+  const section = id => page.locator('[data-profile-section="'+id+'"]').click();
+  const messageBadge = page.locator('[data-profile-badge="messages"]');
+  const requestBadge = page.locator('[data-profile-badge="requests"]');
+  const message = text => send(b,'/api/messages/'+uidA,{text,client_message_id:'ws-blocked-'+text});
+  const waitForSummary = () => page.waitForFunction(() => state.social&&!state.socialLoad);
+  await profile(page,'friends');
+  await waitForSummary();
+  let holdSocket;
+  const refuseSocket = ws => ws.close({ code: 1001, reason: 'test blocks account WS' });
+  await page.routeWebSocket('**/ws/messages?*', ws => {
+    if(!holdSocket)return refuseSocket(ws);
+    const report=holdSocket;holdSocket=null;report(ws);
+  });
+  await dropConnection(page);
+  assert.equal(await page.evaluate(() => !!state.dmSocket?.__sessionReady),false);
+
+  await message('离线私信一');
+  assert.equal(unread(await getSocial()),1);
+  assert.equal(await page.evaluate(unread=>state.social.conversations.some(x=>x.unread_count===unread),1),false);
+  let release, intercepted;
+  const gate=new Promise(resolve=>{release=resolve;});
+  const pending=new Promise(resolve=>{intercepted=resolve;});
+  await page.route('**'+socialPath, async route => {
+    const snapshot=await route.fetch();
+    intercepted();
+    await gate;
+    await route.fulfill({response:snapshot});
+  },{times:1});
+  try{
+    const fetched=page.waitForRequest(r=>r.url()===site+socialPath,{timeout:4000});
+    await section('messages');
+    await fetched;
+    await pending;
+    // Cached content remains usable while the HTTP refresh is in flight.
+    const cachedConversation=page.locator('#socialConversations [data-action="dm-open"][data-uid="'+uidB+'"]');
+    await cachedConversation.waitFor();
+    assert.doesNotMatch(await cachedConversation.innerText(),/未读/);
+    assert.equal(await page.locator('#profileContent [data-profile-load]').count(),0);
+    await send(c,'/api/friends/requests',{uid:uidA});
+    assert((await getSocial()).incoming.some(row=>row.uid===uidC));
+    await section('requests');
+    await section('messages');
+    const responses=[];
+    const watch = response => {
+      if(response.url()===site+socialPath)responses.push(response);
+    };
+    page.on('response',watch);
+    release();
+    await messageBadge.filter({hasText:'1 未读'}).waitFor();
+    await requestBadge.filter({hasText:'1 待处理'}).waitFor();
+    await page.locator('#socialConversations button').filter({hasText:'1 未读'}).waitFor();
+    await waitForSummary();
+    page.off('response',watch);
+    assert.equal(responses.length,2,'two entries during refresh coalesce into one follow-up GET');
+  }finally{release();}
+
+  await section('requests');
+  await page.locator('#socialRequests').getByText(uidC,{exact:false}).waitFor();
+  await waitForSummary();
+  await page.locator('[data-action="personal-back"]').click();
+  await page.locator('[data-action="personal-center"]').waitFor();
+  await message('离开个人中心期间的私信');
+  assert.equal(unread(await getSocial()),2);
+  await page.locator('[data-action="personal-center"]').click();
+  await page.locator('form[data-form="profile-name"]').waitFor();
+  await messageBadge.filter({hasText:'2 未读'}).waitFor();
+  await section('messages');
+  const artifacts=path.resolve(__dirname,'../artifacts');
+  fs.mkdirSync(artifacts,{recursive:true});
+  await page.screenshot({path:path.join(artifacts,'social-cache-offline-reentry.png'),fullPage:true,animations:'disabled'});
+
+  const clickDm=page.locator('#socialConversations [data-action="dm-open"][data-uid="'+uidB+'"]');
+  await clickDm.click();
+  await page.locator('#dmFeed').getByText('离开个人中心期间的私信',{exact:true}).waitFor();
+  await messageBadge.waitFor({state:'hidden'});
+  assert.equal(unread(await getSocial()),0);
+  const draft=page.locator('#dmMessageInput');
+  await draft.fill('继续编辑未发送草稿');
+  await section('requests');
+  await waitForSummary();
+  await message('返回已打开会话时通过 HTTP 补拉');
+  let releaseDm, startDm;
+  const dmGate=new Promise(resolve=>{releaseDm=resolve;});
+  const dmStarted=new Promise(resolve=>{startDm=resolve;});
+  await page.route('**/api/messages/'+uidB,async route=>{
+    startDm();
+    await dmGate;
+    await route.continue();
+  },{times:1});
+  try{
+    await section('messages');
+    await dmStarted;
+    assert.equal(await draft.inputValue(),'继续编辑未发送草稿');
+    await draft.evaluate(el=>{
+      el.focus();el.setSelectionRange(2,6,'backward');window.cachedSocialDraft=el;
+    });
+    releaseDm();
+    await page.locator('#dmFeed').getByText('返回已打开会话时通过 HTTP 补拉',{exact:true}).waitFor();
+    await messageBadge.waitFor({state:'hidden'});
+    await waitForSummary();
+    assert.equal(unread(await getSocial()),0);
+    assert.equal(await draft.inputValue(),'继续编辑未发送草稿');
+    assert.deepEqual(await draft.evaluate(el=>[
+      el===window.cachedSocialDraft,document.activeElement===el,el.selectionStart,el.selectionEnd,el.selectionDirection
+    ]),[true,true,2,6,'backward']);
+  }finally{releaseDm();}
+
+  let redrawRequests=0;
+  const track = request => { if(request.url()===site+socialPath)redrawRequests++; };
+  page.on('request',track);
+  await section('messages'); // Same section, not a new entry.
+  await page.evaluate(()=>{refreshSocialPanel();refreshSocialPanel();});
+  assert.equal(await page.evaluate(()=>state.socialLoad),null);
+  assert.equal(redrawRequests,0);
+  assert.equal(await page.evaluate(() => !!state.dmSocket?.__sessionReady),false);
+  page.off('request',track);
+
+  // Taking the URL route back into the messages section also syncs an
+  // already-open conversation without relying on socket reconnection.
+  await section('friends');
+  await waitForSummary();
+  await message('通过个人中心链接返回的私信');
+  assert.equal(unread(await getSocial()),1);
+  await page.waitForFunction(() => !state.dmSocket);
+  await page.evaluate(() => { clearTimeout(state.dmReconnect); state.dmReconnect=null; });
+  const socketAttempt=new Promise(resolve=>{holdSocket=resolve;});
+  let releaseRoutedDm;
+  const routedDmGate=new Promise(resolve=>{releaseRoutedDm=resolve;});
+  await page.route('**/api/messages/'+uidB,async route=>{
+    await routedDmGate;
+    await route.continue();
+  },{times:1});
+  try{
+    const requested=page.waitForRequest(request=>request.url()===site+'/api/messages/'+uidB);
+    await page.goto(site+'/#profile?section=messages');
+    await requested;
+    const catchupVersion=await page.evaluate(()=>state.dmSync.catchupVersion);
+    await refuseSocket(await socketAttempt);
+    await page.waitForFunction(version=>state.dmCatchupVersion>version,catchupVersion);
+    const response=page.waitForResponse(r=>r.url()===site+'/api/messages/'+uidB&&r.request().method()==='GET');
+    releaseRoutedDm();
+    const latest=await response;
+    assert.equal(latest.status(),200);
+    assert((await latest.json()).messages.some(m=>m.text==='通过个人中心链接返回的私信'));
+    await page.locator('#dmFeed').getByText('通过个人中心链接返回的私信',{exact:true}).waitFor();
+    assert.equal(await draft.inputValue(),'继续编辑未发送草稿');
+    await messageBadge.waitFor({state:'hidden'});
+    await waitForSummary();
+    assert.equal(unread(await getSocial()),0);
+    assert.equal(await page.evaluate(() => !!state.dmSocket?.__sessionReady),false);
+  }finally{releaseRoutedDm();}
+}
+
 (async () => {
   const options={headless:true};
   if(process.env.PLAYWRIGHT_CHANNEL!=='default')options.channel=process.env.PLAYWRIGHT_CHANNEL||'msedge';
@@ -87,7 +252,9 @@ async function sendDuringSocketCheck(b,third,uidA,frameProbe) {
     const uidA = await register(a, '恢复测试 A');
     const uidB = await register(b, '恢复测试 B');
     await befriend(a,b,uidB);
-    if (scenario==='account') {
+    if(scenario==='cached-social'){
+      await cachedSocialWithoutSocket(browser,a,b,page,uidA,uidB);
+    } else if (scenario==='account') {
       const c = await browser.newContext();
       const uidC = await register(c,'新会话 C');
       const cOnly = await browser.newContext();
