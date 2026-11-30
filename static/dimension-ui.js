@@ -42,7 +42,6 @@
     <svg class="dimension-flight flight-a" viewBox="0 0 90 50" aria-hidden="true"><path d="M0 25Q37-4 88 4Q52 10 37 45Q27 20 0 25Z"></path></svg>
     <svg class="dimension-flight flight-b" viewBox="0 0 90 50" aria-hidden="true"><path d="M0 25Q37-4 88 4Q52 10 37 45Q27 20 0 25Z"></path></svg>
     <svg class="dimension-flight flight-c" viewBox="0 0 90 50" aria-hidden="true"><path d="M0 25Q37-4 88 4Q52 10 37 45Q27 20 0 25Z"></path></svg>
-    <div class="dimension-index">HUMAN / AI<br>OBSERVATION 001</div>
     <div class="dimension-caption"><b>Turing</b><span>Human · Machine<br>Observe · Discern</span></div>`;
   document.body.append(scene);
 

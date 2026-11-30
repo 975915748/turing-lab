@@ -231,7 +231,7 @@ def init_db(path):
             match_number INTEGER NOT NULL,
             sender_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
             sender_uid TEXT NOT NULL, sender_name TEXT NOT NULL,
-            text TEXT NOT NULL, created_at TEXT NOT NULL);
+            text TEXT NOT NULL, created_at TEXT NOT NULL, client_message_id TEXT);
         CREATE INDEX IF NOT EXISTS idx_chat_messages_room_match
             ON chat_messages(room_id,match_number,id);
         CREATE TABLE IF NOT EXISTS events (
@@ -400,6 +400,11 @@ def init_db(path):
                     db.execute(f'ALTER TABLE {table} ADD COLUMN {column} {definition}')
         if 'removed_at' not in {x['name'] for x in db.execute('PRAGMA table_info(members)')}:
             db.execute('ALTER TABLE members ADD COLUMN removed_at TEXT')
+        if 'client_message_id' not in {x['name'] for x in db.execute('PRAGMA table_info(chat_messages)')}:
+            db.execute('ALTER TABLE chat_messages ADD COLUMN client_message_id TEXT')
+        db.execute('''CREATE UNIQUE INDEX IF NOT EXISTS idx_chat_messages_client_message
+            ON chat_messages(room_id,match_number,sender_user_id,client_message_id)
+            WHERE client_message_id IS NOT NULL''')
         if 'edited_at' not in {x['name'] for x in db.execute('PRAGMA table_info(answers)')}:
             db.execute('ALTER TABLE answers ADD COLUMN edited_at TEXT')
         round_columns={x['name'] for x in db.execute('PRAGMA table_info(rounds)')}
@@ -759,6 +764,7 @@ class WorkflowResumeData(BaseModel, extra='forbid'):
 class ChatMessageData(BaseModel, extra='forbid'):
     match_number: int = Field(ge=1)
     text: str = Field(min_length=1, max_length=2000)
+    client_message_id: Optional[str] = Field(default=None, min_length=1, max_length=128)
 
 
 class JudgeAccountData(BaseModel):
@@ -1583,7 +1589,7 @@ def match_readiness(db, room):
         'manual_question_required':not judges and rnd['status']=='draft' and not question_count,
         'suggested_view':('admin' if validation['participant_count']<2 else
                           'human-judges' if human_pending else
-                          'ai-judges' if unbound_ai_pending or unavailable_ai_pending or auto_pending else 'admin'),
+                          'ai' if unbound_ai_pending or unavailable_ai_pending or auto_pending else 'admin'),
     }
 
 
@@ -3900,10 +3906,19 @@ def create_app(db_path=None):
             if room['status']!='open':
                 raise HTTPException(409,'本场比赛已结束，公共聊天已关闭。')
             message=norm_text(body.text,2000)
+            client_id=norm_text(body.client_message_id,128) if body.client_message_id is not None else None
+            if client_id is not None:
+                existing=db.execute('''SELECT id,match_number,sender_uid,sender_name,text,created_at
+                    FROM chat_messages WHERE room_id=? AND match_number=? AND sender_user_id=? AND client_message_id=?''',
+                    (room_id,body.match_number,u['id'],client_id)).fetchone()
+                if existing:
+                    if existing['text']!=message:
+                        raise HTTPException(409,'消息请求标识已用于不同的正文。')
+                    return {'ok':True,'duplicate':True,'message':dict(existing)}
             created=utcnow()
             cur=db.execute('''INSERT INTO chat_messages(room_id,match_number,sender_user_id,sender_uid,
-                sender_name,text,created_at) VALUES(?,?,?,?,?,?,?)''',
-                (room_id,body.match_number,u['id'],u['uid'],u['display_name'],message,created))
+                sender_name,text,created_at,client_message_id) VALUES(?,?,?,?,?,?,?,?)''',
+                (room_id,body.match_number,u['id'],u['uid'],u['display_name'],message,created,client_id))
             payload={'id':cur.lastrowid,'match_number':body.match_number,'sender_uid':u['uid'],
                      'sender_name':u['display_name'],'text':message,'created_at':created}
         await app.state.hub.notify_chat(room_id,payload)
@@ -5373,8 +5388,10 @@ def create_app(db_path=None):
             elif room['status']!='open' or not room['verdict_locked_at']:
                 raise HTTPException(409,'必须先锁定裁判最终判断才可揭晓。')
             r=current_round(db,room)
-            if r['status']!='revealed':
-                raise HTTPException(409,'本轮未完成。')
+            if r['status']!='revealed' or db.execute(
+                "SELECT 1 FROM rounds WHERE room_id=? AND status!='revealed' LIMIT 1", (room_id,)
+            ).fetchone():
+                raise HTTPException(409,'还有轮次的回答未公开。')
             human_rows=db.execute('''SELECT m.user_id,m.alias FROM members m
                 JOIN users u ON u.id=m.user_id
                 WHERE m.room_id=? AND m.removed_at IS NULL AND u.deleted_at IS NULL

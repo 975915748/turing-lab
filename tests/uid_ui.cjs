@@ -26,7 +26,7 @@ async function register(page, username = '重复名字') {
   await clickSubmit(page, 'register');
 }
 async function logout(page) {
-  await page.getByRole('button', { name: '退出登录', exact: true }).click();
+  await page.locator('#logoutBtn').click();
   await visible(page.locator('form[data-form="login"]'));
 }
 
@@ -43,6 +43,21 @@ async function logout(page) {
   try {
     await page.goto(site);
     if (scenario === 'register') {
+      const login = page.locator('form[data-form="login"]');
+      await login.locator('[name="uid"]').fill('TL00000001');
+      await login.locator('[name="password"]').fill('wrong-password');
+      await clickSubmit(page, 'login');
+      await login.getByText('账号或密码错误。', { exact: true }).waitFor();
+      await login.locator('[name="uid"]').fill('invalid-uid');
+      assert.equal(await login.getByText('账号或密码错误。', { exact: true }).count(), 0);
+      await clickSubmit(page, 'login');
+      await login.getByText('账号或密码错误。', { exact: true }).waitFor();
+      await page.route('**/api/login', route => route.abort('failed'), { times: 1 });
+      await clickSubmit(page, 'login');
+      await login.getByText('网络连接失败，请重试。').waitFor();
+      await page.route('**/api/login', route => route.fulfill({ status: 429, json: {detail: '请等待 30 秒后重试。'} }), { times: 1 });
+      await clickSubmit(page, 'login');
+      await login.getByText('请等待 30 秒后重试。').waitFor();
       await register(page);
       await uidIs(page, 'TL00000002');
       await page.getByRole('button', { name: '复制 UID', exact: true }).click();
@@ -66,6 +81,88 @@ async function logout(page) {
       await page.getByRole('button', { name: '注册账号', exact: true }).click();
       assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       await page.screenshot({ path: path.join(artifacts, 'uid-register-mobile-dark.png'), fullPage: true, animations: 'disabled' });
+    } else if (scenario === 'profile-lazy') {
+      await register(page, '普通账号验收');
+      await uidIs(page, 'TL00000002');
+      assert.equal(await page.locator('.pagehead .buttonrow .pill').count(), 0);
+      const requests={profile:0, models:0, operations:0, users:0};
+      let releaseProfile, releaseModels;
+      const profileGate=new Promise(resolve => { releaseProfile=resolve; });
+      const modelGate=new Promise(resolve => { releaseModels=resolve; });
+      await page.route('**/api/me', async route => {
+        if(route.request().method()!=='GET')return route.continue();
+        requests.profile++;
+        await profileGate;
+        await route.continue();
+      });
+      await page.route('**/api/me/models', async route => {
+        requests.models++;
+        await modelGate;
+        await route.abort('failed');
+      }, {times:1});
+      await page.route('**/api/me/model-operations**', async route => {
+        requests.operations++;await route.continue();
+      });
+      await page.route('**/api/admin/users', async route => {
+        requests.users++;await route.continue();
+      });
+      try {
+        await page.locator('[data-action="personal-center"]').click();
+        const basic=page.locator('form[data-form="profile-name"]');
+        await visible(basic);
+        assert(await basic.locator('[name="display_name"]').isEnabled());
+        assert.equal(await page.locator('[data-profile-section="users"]').count(),0);
+        assert.deepEqual(await page.locator('.profile-nav-group summary').allTextContents(), ['账号', '模型 API', '好友与消息']);
+        assert.equal(requests.models,0);
+        assert.equal(requests.operations,0);
+        assert.equal(requests.users,0);
+        await basic.locator('[name="display_name"]').fill('未提交的名字');
+        await page.locator('[data-profile-section="models"]').click();
+        await page.getByText('正在加载…',{exact:true}).waitFor();
+        await page.locator('[data-profile-section="password"]').click();
+        const pw=page.locator('form[data-form="change-password"] [name="new_password"]');
+        await pw.fill('still-editing');
+        await pw.focus();
+        const refreshed=page.waitForResponse(response => response.url().endsWith('/api/me'));
+        releaseModels();
+        releaseProfile();
+        await refreshed;
+        assert.equal(await pw.inputValue(),'still-editing');
+        assert.equal(await pw.evaluate(el=>el===document.activeElement),true);
+        await page.locator('[data-profile-section="models"]').click();
+        await page.getByText('网络连接失败，请重试。',{exact:true}).waitFor();
+        assert.equal(requests.models,1);
+        await page.locator('[data-action="retry-profile-section"]').click();
+        await page.getByText('模型 API 暂不可用，请联系管理员。',{exact:true}).waitFor();
+        await page.locator('[data-profile-section="basic"]').click();
+        assert.equal(await basic.locator('[name="display_name"]').inputValue(),'未提交的名字');
+        await page.locator('[data-profile-section="password"]').click();
+        assert.equal(await pw.inputValue(),'still-editing');
+        await page.locator('[data-profile-section="operations"]').click();
+        await page.locator('[data-model-operations-panel]').waitFor();
+        assert.equal(requests.operations,1);
+        await page.reload();
+        await page.locator('[data-model-operations-panel]').waitFor();
+        assert.equal(await page.locator('[data-profile-section="operations"]').getAttribute('aria-current'),'page');
+        assert.equal(requests.operations,2);
+        await page.locator('[data-profile-section="basic"]').click();
+        await screenshot(page,'ordinary-profile-desktop-light.png');
+        await page.setViewportSize({width:390,height:844});
+        const menu=page.locator('[data-action="profile-menu"]');
+        await visible(menu);
+        assert.equal(await menu.getAttribute('aria-expanded'),'false');
+        assert.equal(await page.locator('[data-profile-section="password"]').isVisible(),false);
+        assert(await basic.locator('[name="display_name"]').evaluate(el=>el.getBoundingClientRect().bottom<innerHeight));
+        await page.locator('#themeBtn').click();
+        await page.mouse.move(0,0);
+        await screenshot(page,'ordinary-profile-mobile-dark.png');
+        await menu.focus();await page.keyboard.press('Enter');
+        assert.equal(await menu.getAttribute('aria-expanded'),'true');
+        await page.locator('[data-profile-section="signout"]').click();
+        await page.locator('[data-action="profile-logout"]').click();
+        await page.locator('form[data-form="login"]').waitFor();
+        assert.equal(await page.evaluate(()=>!state.me&&!state.dmSocket&&Object.keys(state.profileDrafts).length===0),true);
+      } finally {releaseProfile(); releaseModels();}
     } else if (scenario === 'judges') {
       // Host creates a room and retains the AI judge management workflow.
       await page.getByRole('button', { name: '使用旧登录名', exact: true }).click();
@@ -89,7 +186,7 @@ async function logout(page) {
       await page.locator('h2', { hasText: '真人裁判管理' }).waitFor();
       await page.locator('form[data-form="add-judge"]').count().then(n => assert.equal(n, 0));
       await page.locator('form[data-form="assign-judge"]').count().then(n => assert.equal(n, 0));
-      await page.locator('[data-action="room-view"][data-view="ai-judges"]').click();
+      await page.locator('.room-view-menu [data-view="ai"]').click();
       await page.locator('form[data-form="add-ai-judge"]').waitFor();
       await page.locator('form[data-form="add-ai-judge"] [name="name"]').fill('保留的手动 AI 裁判');
       await clickSubmit(page, 'add-ai-judge');
@@ -146,7 +243,7 @@ async function logout(page) {
       await page.screenshot({ path: path.join(artifacts, 'human-judges-mobile-light.png'), fullPage: true, animations: 'disabled' });
       await page.setViewportSize({ width: 1440, height: 1000 });
 
-      await page.locator('[data-action="room-view"][data-view="ai-judges"]').click();
+      await page.locator('.room-view-menu [data-view="ai"]').click();
       assert.equal(await page.locator('form[data-form="add-ai-judge"]').count(), 1);
       await page.getByText('服务商可能按实际调用量计费。', { exact: false }).first().waitFor();
 
@@ -163,7 +260,7 @@ async function logout(page) {
       // Personal center owns the profile, password, and model configuration sections.
       await page.locator('[data-action="personal-center"]').first().click();
       await page.locator('form[data-form="profile-name"]').waitFor();
-      await page.getByText('个人模型 API', { exact: true }).waitFor();
+      await page.locator('[data-profile-section="model-create"]').click();
       const modelText = await page.locator('#app').innerText();
       assert.equal(modelText.includes('Temperature'), false);
       assert.equal(modelText.includes('Base URL 填到'), false);
@@ -179,6 +276,9 @@ async function logout(page) {
         await page.getByText('采样温度', { exact: true }).waitFor();
       }
 
+      await page.locator('[data-profile-section="basic"]').click();
+      assert.equal(await page.locator('.dimension-index').count(), 0);
+      assert.equal(await page.getByText('ACCOUNT / PERSONAL CENTER', { exact: true }).count(), 1);
       // Personal center visual coverage in all requested viewport/theme combinations.
       assert.equal(await page.locator('body').getAttribute('data-theme'), 'light');
       await page.setViewportSize({ width: 1440, height: 1000 });
@@ -211,6 +311,7 @@ async function logout(page) {
       await clickSubmit(page, 'login');
       await uidIs(page, 'TL00000001');
       await page.locator('[data-action="personal-center"]').click();
+      await page.locator('[data-profile-section="models"]').click();
       await page.locator('details[data-model-config]').first().waitFor();
 
       const profiles = await (await context.request.get(site + '/api/me/models')).json();
@@ -536,7 +637,7 @@ async function logout(page) {
       const usableProfile = profiles.models.find(profile => profile.credential_status === 'ok');
       assert(usableProfile, '出题验收需要一个有效的测试模型配置');
 
-      await page.locator('[data-action="room-view"][data-view="ai-judges"]').click();
+      await page.locator('.room-view-menu [data-view="ai"]').click();
       const addJudge = page.locator('form[data-form="add-ai-judge"]');
       await addJudge.waitFor();
       await addJudge.locator('[name="name"]').fill('自动出题 AI 裁判');
@@ -615,7 +716,7 @@ async function logout(page) {
         return state.room?.current_round === 2 && round?.status === 'draft' &&
           round.questions?.some(q => q.text === 'OK');
       });
-      await page.locator('[data-action="room-view"][data-view="ai-judges"]').click();
+      await page.locator('.room-view-menu [data-view="ai"]').click();
 
       // The next-round prepare-only workflow generates the bound AI judge's question
       // without opening the round; the unbound judge remains available for transcription.
@@ -658,7 +759,7 @@ async function logout(page) {
       const usableProfile = profiles.models.find(profile => profile.credential_status === 'ok');
       assert(usableProfile, '文案验收需要一个有效的测试模型配置');
 
-      await page.locator('[data-action="room-view"][data-view="admin"]').click();
+      await page.locator('.room-view-menu [data-view="ai"]').click();
       const addAi = page.locator('form[data-form="add-ai"]');
       await addAi.waitFor();
       assert.equal(await addAi.locator('[name="model_profile_id"] option[value="' + usableProfile.id + '"]').count(), 1);
@@ -679,7 +780,7 @@ async function logout(page) {
       const navButtons = await page.locator('.room-view-menu [data-action="room-view"]').all();
       assert.equal(navButtons.length, 4);
       for (let index = 0; index < navButtons.length; index++) {
-        const expected = ['比赛现场', '真人裁判管理', 'AI 裁判管理', '参赛者管理'][index];
+        const expected = ['比赛现场', '真人裁判管理', 'AI 管理', '参赛者管理'][index];
         assert.equal((await navButtons[index].innerText()).trim(), expected);
       }
       await screenshot(page, 'copy-cleanup-admin-desktop-light.png');
@@ -701,7 +802,7 @@ async function logout(page) {
       assert.equal(humanJudgeText.includes('同一 UID 同时只能担任一个未完赛房间的真人裁判。裁判加入、出题和独立判断流程保持不变。'), false);
       await screenshot(page, 'copy-cleanup-empty-human-judges-desktop-light.png');
 
-      await page.locator('[data-action="room-view"][data-view="ai-judges"]').click();
+      await page.locator('.room-view-menu [data-view="ai"]').click();
       const addJudge = page.locator('form[data-form="add-ai-judge"]');
       await addJudge.waitFor();
       await addJudge.locator('[name="name"]').fill('文案验收 AI 裁判');
@@ -710,7 +811,7 @@ async function logout(page) {
       await screenshot(page, 'copy-cleanup-ai-judges-desktop-light.png');
 
       await page.locator('[data-action="room-view"][data-view="admin"]').click();
-      await page.getByRole('heading', { name: '统一作答与揭晓', exact: true }).waitFor();
+      await page.getByRole('heading', { name: '本轮准备', exact: true }).waitFor();
       const workflowText = await page.locator('#app').innerText();
       for (const phrase of [
         '仍需完成全部轮次。',
@@ -912,6 +1013,7 @@ async function logout(page) {
         await route.fulfill({ response, body });
       });
       await page.locator('[data-action="personal-center"]').first().click();
+      await page.locator('[data-profile-section="models"]').click();
       await oldListRequestStarted;
 
       await logout(page);
@@ -920,6 +1022,7 @@ async function logout(page) {
       await clickSubmit(page, 'login');
       await uidIs(page, otherMe.user.uid);
       await page.locator('[data-action="personal-center"]').first().click();
+      await page.locator('[data-profile-section="models"]').click();
       await page.getByText('B 专属模型', { exact: true }).waitFor();
       const beforeRelease = await page.evaluate(() => state.personalModels.map(profile => profile.id));
       assert.deepEqual(beforeRelease, [profileB.id]);
@@ -937,6 +1040,7 @@ async function logout(page) {
       await clickSubmit(page, 'login');
       await uidIs(page, 'TL00000001');
       await page.locator('[data-action="personal-center"]').click();
+      await page.locator('[data-profile-section="model-create"]').click();
       await page.locator('form[data-form="personal-model-create"]').waitFor();
 
       // Account A's create response is committed by the server, but delivered only
@@ -1010,6 +1114,7 @@ async function logout(page) {
         await route.fulfill({ response });
       });
       await page.locator('[data-action="personal-center"]').click();
+      await page.locator('[data-profile-section="models"]').click();
       await expiredListStarted;
       await logout(page);
       await page.locator('[name="uid"]').fill(otherMe.user.uid);
@@ -1025,6 +1130,7 @@ async function logout(page) {
 
       // Same-account navigation must also invalidate delayed edit and delete renders.
       await page.locator('[data-action="personal-center"]').click();
+      await page.locator('[data-profile-section="models"]').click();
       const profile = page.locator('details[data-model-config][data-id="' + otherProfile.id + '"]');
       await profile.waitFor();
       await profile.locator('summary').click();
@@ -1051,6 +1157,7 @@ async function logout(page) {
       await page.unroute(profileUrl);
 
       await page.locator('[data-action="personal-center"]').click();
+      await page.locator('[data-profile-section="models"]').click();
       const profileAfterEdit = page.locator('details[data-model-config][data-id="' + otherProfile.id + '"]');
       await profileAfterEdit.waitFor();
       assert.equal(await profileAfterEdit.locator('[name="model"]').inputValue(), 'edited-before-navigation');
@@ -1138,7 +1245,7 @@ async function logout(page) {
       }).count(), 0, '正式揭晓前真人裁判界面不得展示 AI 人设');
 
       await page.locator('[data-action="sync"]').click();
-      await page.locator('[data-action="room-view"][data-view="admin"]').click();
+      await page.locator('.room-view-menu [data-view="ai"]').click();
       const participantDetails = page.locator(
         'details.persona-editor:has(form[data-form="seat-persona"][data-seat-type="participant"])');
       await participantDetails.evaluate(element => { element.open = true; });
@@ -1166,7 +1273,7 @@ async function logout(page) {
       const participantSaveResponse = await participantSaved;
       assert.equal(participantSaveResponse.status(), 200, await participantSaveResponse.text());
 
-      await page.locator('[data-action="room-view"][data-view="ai-judges"]').click();
+      await page.locator('.room-view-menu [data-view="ai"]').click();
       const judgeDetails = page.locator(
         'details.persona-editor:has(form[data-form="seat-persona"][data-seat-type="judge"])');
       await judgeDetails.evaluate(element => { element.open = true; });
@@ -1187,11 +1294,11 @@ async function logout(page) {
 
       // Keep a deliberately different, unsaved participant draft while the
       // server freezes the saved analytical configuration.
-      await page.locator('[data-action="room-view"][data-view="admin"]').click();
+      await page.locator('.room-view-menu [data-view="ai"]').click();
       await participantPersona.locator('[name="preset_id"]').selectOption('minimal');
       await participantPersona.locator('[name="output_length"]').selectOption('long');
       await participantPersona.locator('[name="history_rounds"]').fill('99');
-      await page.locator('[data-action="room-view"][data-view="ai-judges"]').click();
+      await page.locator('.room-view-menu [data-view="ai"]').click();
 
       const generate = page.locator('[data-action="generate-ai-questions"]');
       await generate.waitFor();
@@ -1210,7 +1317,7 @@ async function logout(page) {
       });
       assert.equal(await judgePersona.locator('[name="preset_id"]').isDisabled(), true);
 
-      await page.locator('[data-action="room-view"][data-view="admin"]').click();
+      await page.locator('.room-view-menu [data-view="ai"]').click();
       const resetButton = page.locator('[data-action="reset-persona-preparation"]');
       await resetButton.waitFor();
       assert.equal(await participantPersona.locator('[name="preset_id"]').isDisabled(), true);
@@ -1293,6 +1400,7 @@ async function logout(page) {
       assert.equal(revealed.status(), 200, await revealed.text());
 
       await judgePage.reload();
+      await judgePage.getByRole('button', { name: 'AI 管理', exact: true }).click();
       await judgePage.getByRole('heading', { name: '本场 AI 席位人设', exact: true }).waitFor();
       const revealedJudgeText = await judgePage.locator('#app').innerText();
       assert(revealedJudgeText.includes(customStyle));
@@ -1306,14 +1414,24 @@ async function logout(page) {
       await judgePage.close();
       await judgeContext.close();
 
-      // The multi-judge host view also uses the shared post-match persona area.
       await page.reload();
+      await page.locator('#match-results-title').waitFor();
+      for (const view of ['match', 'human-judges', 'admin']) {
+        await page.locator(`.room-view-menu [data-view="${view}"]`).click();
+        assert.equal(await page.getByRole('heading', { name: '本场 AI 席位人设', exact: true }).count(), 0);
+      }
+      await page.locator('.room-view-menu [data-view="ai"]').click();
       await page.getByRole('heading', { name: '本场 AI 席位人设', exact: true }).waitFor();
       assert.equal(await page.getByRole('heading', {
         name: '本场 AI 席位人设', exact: true,
-      }).count(), 1, '多裁判模式应在共用赛后区域展示一次人设详情');
+      }).count(), 1, '多裁判模式应仅在 AI 管理展示一次人设详情');
 
       await screenshot(page, 'ai-seat-personas-desktop-light.png');
+      await page.goto(site + '/#profile?room=' + roomId + '&view=ai-judges&round=1&match=1');
+      await page.locator('form[data-form="profile-name"]').waitFor();
+      assert.equal(await page.getByRole('heading',{name:'本场 AI 席位人设',exact:true}).count(),0);
+      await page.locator('[data-action="personal-back"]').click();
+      await page.locator('.room-view-menu [data-view="ai"][aria-current="page"]').waitFor();
       await page.setViewportSize({ width: 390, height: 844 });
       assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       await screenshot(page, 'ai-seat-personas-mobile-light.png');
@@ -1399,11 +1517,8 @@ async function logout(page) {
 
       await page.goto(site + '#room=' + externalRoom.room_id);
       await page.getByRole('heading', { name: '外部裁判人设展示验收', exact: true }).waitFor();
-      // Wait for the completed-round reminder to open before dismissing it.
-      await page.waitForFunction(() => document.querySelector('#judgeNotice')?.open);
-      await page.locator('#judgeNotice').evaluate(dialog => dialog.close());
-      // The owner deliberately remains on the participant-management tab.
-      await page.locator('[data-action="room-view"][data-view="admin"]').click();
+      await page.locator('#match-results-title').waitFor();
+      await page.locator('.room-view-menu [data-view="ai"]').click();
       await page.getByRole('heading', { name: '本场 AI 席位人设', exact: true }).waitFor();
       const externalResultText = await page.locator('#app').innerText();
       assert(externalResultText.includes('严谨分析者'));

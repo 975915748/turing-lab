@@ -372,14 +372,16 @@ button.danger:hover:not(:disabled) {
   background: var(--danger);
 }
 
-.room-view-menu button.room-view-link.active:hover:not(:disabled) {
+.room-view-menu button.room-view-link.active:hover:not(:disabled),
+.profile-nav button.room-view-link.active:hover:not(:disabled) {
   color: var(--buttontext);
   border-color: var(--cobalt);
   background: var(--cobalt);
   box-shadow: none;
 }
 
-.room-view-menu button.room-view-link.active:hover:not(:disabled) span {
+.room-view-menu button.room-view-link.active:hover:not(:disabled) span,
+.profile-nav button.room-view-link.active:hover:not(:disabled) span {
   color: var(--buttontext);
 }
 
@@ -823,25 +825,6 @@ body[data-view="login"] .dimension-scene {
   text-transform: uppercase;
 }
 
-.dimension-index {
-  position: absolute;
-  left: 4.5vw;
-  top: 10vh;
-  color: var(--ink);
-  font: 11px/1.8 Georgia, serif;
-  letter-spacing: .25em;
-  opacity: .48;
-}
-
-.dimension-index::after {
-  content: "";
-  display: block;
-  width: 1px;
-  height: 80px;
-  margin: 12px 0 0 5px;
-  background: linear-gradient(var(--cobalt), transparent);
-}
-
 .dimension-flight {
   position: absolute;
   width: 72px;
@@ -911,7 +894,6 @@ body[data-view="center"] .dimension-disc {
   .dimension-disc { top: 58vh; right: -20vw; width: 240px; opacity: .2; }
   .dimension-blueprint { opacity: .2; }
   .dimension-caption,
-  .dimension-index,
   .dimension-flight { display: none; }
 }
 
@@ -940,3 +922,5 @@ body[data-view="center"] .dimension-disc {
   .card,
   .card:hover { transform: none !important; will-change: auto; }
 }
+
+.personal-layout .card{transform:none;will-change:auto}

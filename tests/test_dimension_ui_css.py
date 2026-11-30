@@ -8,7 +8,7 @@ DIMENSION_CSS = ROOT / "static" / "dimension-ui.css"
 
 def _rule_body(css: str, selector: str) -> str:
     match = re.search(
-        rf"(?m)^{re.escape(selector)}\s*\{{([^{{}}]*)\}}",
+        rf"(?m)^{re.escape(selector)}(?=\s*[,{{])[^{{]*\{{([^{{}}]*)\}}",
         css,
     )
     assert match is not None, f"Missing CSS rule: {selector}"
@@ -26,22 +26,17 @@ def test_danger_button_hover_keeps_theme_aware_foreground_and_background():
     assert css.index(selector) > css.index("button:hover:not(:disabled)")
 
 
-def test_selected_room_navigation_hover_keeps_selected_colors():
+def test_selected_room_and_profile_navigation_hover_keep_selected_colors():
     css = DIMENSION_CSS.read_text(encoding="utf-8")
-    selector = ".room-view-menu button.room-view-link.active:hover:not(:disabled)"
-    rule = _rule_body(css, selector)
-
-    assert "color: var(--buttontext);" in rule
-    assert "background: var(--cobalt);" in rule
-    assert "border-color: var(--cobalt);" in rule
-    assert "box-shadow: none;" in rule
-    assert css.index(selector) > css.index("button:hover:not(:disabled)")
-
-    child_rule = _rule_body(
-        css,
-        ".room-view-menu button.room-view-link.active:hover:not(:disabled) span",
-    )
-    assert "color: var(--buttontext);" in child_rule
+    for menu in (".room-view-menu", ".profile-nav"):
+        selector = menu + " button.room-view-link.active:hover:not(:disabled)"
+        rule = _rule_body(css, selector)
+        assert "color: var(--buttontext);" in rule
+        assert "background: var(--cobalt);" in rule
+        assert "border-color: var(--cobalt);" in rule
+        assert "box-shadow: none;" in rule
+        assert css.index(selector) > css.index("button:hover:not(:disabled)")
+        assert "color: var(--buttontext);" in _rule_body(css, selector + " span")
 
 
 def _theme_tokens(css: str, theme: str) -> dict[str, str]:

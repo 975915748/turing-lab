@@ -62,6 +62,7 @@ async function registerPlayer(browser, username, displayName) {
 
     await page.goto(site);
     await page.locator('[data-action="personal-center"]').click();
+    await page.locator('[data-profile-section="models"]').click();
     const first = page.locator('details[data-model-config][data-id="' + profileOne.id + '"]');
     const second = page.locator('details[data-model-config][data-id="' + profileTwo.id + '"]');
     await first.waitFor();
@@ -311,7 +312,7 @@ async function registerPlayer(browser, username, displayName) {
     assert.equal(await startButton.isDisabled(), true);
     assert.equal(await page.getByText(/至少需要两名在场参赛者/).count(), 1);
 
-    await page.locator('[data-action="room-view"][data-view="ai-judges"]').click();
+    await page.locator('.room-view-menu [data-view="ai"]').click();
     let generateButton = page.locator('[data-action="generate-ai-questions"]');
     await generateButton.waitFor();
     assert.equal(await generateButton.isDisabled(), true);
@@ -342,7 +343,7 @@ async function registerPlayer(browser, username, displayName) {
     await mutate(playerFour, '/api/join', { code: roomManual.code, role: 'player' });
     await page.goto(site + '#room=' + roomManual.room_id);
     await page.getByText('手动生成 UI 验收', { exact: true }).waitFor();
-    await page.locator('[data-action="room-view"][data-view="ai-judges"]').click();
+    await page.locator('.room-view-menu [data-view="ai"]').click();
     generateButton = page.locator('[data-action="generate-ai-questions"]');
     assert.equal(await generateButton.isEnabled(), true);
     await generateButton.click();

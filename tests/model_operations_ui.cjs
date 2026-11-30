@@ -63,7 +63,7 @@ const { chromium } = require('playwright-core');
     assert((await page.locator('.readiness-grid').innerText()).includes('2 人已加入'));
     assert((await page.locator('.readiness-grid').innerText()).includes('已尝试 0 / 1'));
 
-    await page.locator('[data-action="room-view"][data-view="ai-judges"]').click();
+    await page.locator('.room-view-menu [data-view="ai"]').click();
     await page.locator('[data-action="generate-ai-questions"]').click();
     await page.locator('.operation-status.blocked').waitFor();
     assert.equal(await page.locator('.operation-status.completed').count(), 1);
@@ -76,7 +76,7 @@ const { chromium } = require('playwright-core');
     await limitForm.locator('button[type="submit"]').click();
     await page.getByText('本场模型请求上限已更新为 2', { exact: true }).waitFor();
 
-    await page.locator('[data-action="room-view"][data-view="ai-judges"]').click();
+    await page.locator('.room-view-menu [data-view="ai"]').click();
     const retry = page.locator('[data-action="retry-model-operation"]');
     assert.equal(await retry.count(), 1, 'only the blocked AI judge should be retryable');
     await retry.click();
@@ -97,7 +97,7 @@ const { chromium } = require('playwright-core');
     assert.equal(roomState.rounds[0].status, 'collecting');
     assert.equal(roomState.model_request_count, 2);
 
-    await page.locator('[data-action="room-view"][data-view="ai-judges"]').click();
+    await page.locator('.room-view-menu [data-view="ai"]').click();
     const phaseHistory = page.locator('details[data-model-operation-history]');
     await phaseHistory.waitFor();
     assert.equal(await phaseHistory.evaluate(node => node.open), false,
@@ -107,9 +107,9 @@ const { chromium } = require('playwright-core');
       'previous phase tasks must not be retried from the current phase');
 
     await page.locator('[data-action="personal-center"]').first().click();
+    await page.locator('[data-profile-section="operations"]').click();
     const recordsPanel = page.locator('[data-model-operations-panel]');
     await recordsPanel.waitFor();
-    await recordsPanel.locator('summary').click();
     await page.locator('.operation-record').first().waitFor();
     assert.equal(await page.locator('.operation-record').count(), 3);
     assert((await page.locator('.model-operations-body').innerText()).includes('已知 Token 合计：6'));
