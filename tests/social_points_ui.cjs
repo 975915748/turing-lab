@@ -15,7 +15,14 @@ async function waitEnabled(page, locator) {
   }
   throw new Error('Expected control to become enabled after match completion');
 }
+async function openCreateRoom(page) {
+  const disclosure = page.locator('#createRoomDetails');
+  if (await disclosure.count() && !(await disclosure.evaluate(el => el.open))) {
+    await disclosure.locator('summary').click();
+  }
+}
 async function clickSubmit(page, form) {
+  if (form === 'room') await openCreateRoom(page);
   await page.locator(`form[data-form="${form}"] button[type="submit"]`).click();
 }
 async function register(page, username) {
@@ -101,6 +108,7 @@ async function openFriendDm(page, uid) {
     assert.equal(uidB, 'TL00000003');
     assert.equal(uidC, 'TL00000004');
 
+    await openCreateRoom(pageA);
     await pageA.locator('form[data-form="room"] [name="title"]').fill('好友与积分浏览器验收');
     await clickSubmit(pageA, 'room');
     await pageA.waitForFunction(() => /^#room=\d+$/.test(location.hash));

@@ -13,6 +13,12 @@ async function mutate(context, route, data, method = 'POST') {
   return response.json();
 }
 async function submit(page, form, fields) {
+  if (form === 'room') {
+    const disclosure = page.locator('#createRoomDetails');
+    if (await disclosure.count() && !(await disclosure.evaluate(el => el.open))) {
+      await disclosure.locator('summary').click();
+    }
+  }
   const node = page.locator(`form[data-form="${form}"]`);
   for (const [name, value] of Object.entries(fields)) {
     const input = node.locator(`[name="${name}"]`);
@@ -141,7 +147,7 @@ async function screenshot(page, name) {
     assert.equal(await page.locator('#authUsername').getAttribute('placeholder'), '请输入用户名。');
     assert.equal(await page.getByText('注册后平台会分配唯一 UID。', { exact: true }).count(), 1);
     await submit(page, 'register', { username: '普通房主', password: 'host-password' });
-    await page.locator('form[data-form="room"]').waitFor();
+    await page.locator('form[data-form="room"]').waitFor({ state: 'attached' });
     await page.waitForFunction(() => document.body.dataset.view === 'lobby');
     await page.waitForFunction(() =>
       document.querySelector('form[data-form="room"]')?.dataset.communityEnhanced === 'true' &&
@@ -536,7 +542,7 @@ async function screenshot(page, name) {
     const stranger = await strangerContext.newPage();
     stranger.on('pageerror', error => errors.push(String(error)));
     await stranger.goto(site);
-    await stranger.locator('form[data-form="room"]').waitFor();
+    await stranger.locator('form[data-form="room"]').waitFor({ state: 'attached' });
     assert.equal(await stranger.locator('[data-action="delete-records"]').count(),0);
     assert.equal(await playerPage.locator('[data-action="delete-records"]').count(),0);
     assert(await stranger.evaluate(() => document.documentElement.scrollWidth <= innerWidth));

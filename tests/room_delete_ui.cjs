@@ -12,6 +12,19 @@ async function call(context, route, data, method = 'POST') {
 async function shot(page, name) {
   await page.screenshot({ path:path.resolve(__dirname, '../artifacts', name), fullPage:true, animations:'disabled' });
 }
+async function revealLobbyAction(page, action, id) {
+  if (action === 'delete-records') {
+    const completed = page.locator('.lobby-completed-records');
+    if (await completed.count() && !(await completed.evaluate(el => el.open))) {
+      await completed.locator('summary').click();
+    }
+  }
+  const button = page.locator(`[data-action="${action}"][data-id="${id}"]`);
+  const row = button.locator('xpath=ancestor::article[contains(@class,"lobby-room-row")]');
+  const more = row.locator('details.lobby-more');
+  if (await more.count() && !(await more.evaluate(el => el.open))) await more.locator('summary').click();
+  return button;
+}
 (async () => {
   const browserOptions = { headless: true };
   if (process.env.PLAYWRIGHT_CHANNEL !== 'default') browserOptions.channel = process.env.PLAYWRIGHT_CHANNEL || 'msedge';
@@ -80,7 +93,7 @@ async function shot(page, name) {
     await page.locator('#match-results-title').waitFor();
     await page.locator('details[data-packet-panel]').waitFor();
     await page.locator('[data-action="back"]').click();
-    const eraseRoom = page.locator(`[data-action="delete-room"][data-id="${room.room_id}"]`);
+    const eraseRoom = await revealLobbyAction(page, 'delete-room', room.room_id);
     await eraseRoom.waitFor();
     assert.equal(await page.locator(`[data-action="delete-room"][data-id="${another.room_id}"]`).count(), 0);
     accept = false;
@@ -89,16 +102,18 @@ async function shot(page, name) {
     accept = true;
     await shot(page, 'room-delete-lobby-mobile-dark.png');
     await page.reload();
-    await page.locator(`[data-action="delete-records"][data-id="${room.room_id}"]`).click();
-    await page.getByRole('heading', {name:'可管理的已完赛记录',exact:true}).waitFor({state:'detached'});
+    const clearRecords = await revealLobbyAction(page, 'delete-records', room.room_id);
+    await clearRecords.click();
+    await page.locator('.lobby-completed-records').waitFor({state:'detached'});
     assert.equal(await page.getByText('记录已清空', {exact:false}).count(), 0);
     const playerPage = await player.newPage();
     playerPage.on('pageerror', error => errors.push(String(error)));
     await playerPage.goto(site + `/#room=${room.room_id}`);
     await playerPage.getByRole('heading', {name:'等待再次开赛',exact:true}).waitFor();
+    await revealLobbyAction(page, 'delete-room', room.room_id);
     await eraseRoom.click();
     await eraseRoom.waitFor({state:'detached'});
-    await playerPage.locator('form[data-form="room"]').waitFor();
+    await playerPage.locator('form[data-form="join"]').waitFor();
     assert.equal(await playerPage.evaluate(() => location.hash), '');
     assert.equal((await player.request.get(site + base)).status(), 404);
     const otherPage = await other.newPage();
@@ -109,8 +124,10 @@ async function shot(page, name) {
     adminPage.on('pageerror', error => errors.push(String(error)));
     adminPage.on('dialog', dialog => dialog.accept());
     await adminPage.goto(site);
-    await adminPage.locator(`[data-action="delete-room"][data-id="${another.room_id}"]`).click();
-    await otherPage.locator('form[data-form="room"]').waitFor();
+    await adminPage.locator('form[data-form="join"]').waitFor();
+    const adminDelete = await revealLobbyAction(adminPage, 'delete-room', another.room_id);
+    await adminDelete.click();
+    await otherPage.locator('form[data-form="join"]').waitFor();
     assert.equal((await other.request.get(site + `/api/rooms/${another.room_id}`)).status(), 404);
     assert.deepEqual(errors, []);
     console.log('Room deletion, hidden cleared records and accessible packet folding passed');
