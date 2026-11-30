@@ -165,7 +165,7 @@ def test_personal_model_navigation_race_browser(model_site):
     assert result.returncode == 0, result.stdout + result.stderr
 
 
-@pytest.mark.parametrize('scenario', ['account', 'gap', 'gap-before', 'gap-empty', 'pending-events', 'pending-account', 'cached-social'])
+@pytest.mark.parametrize('scenario', ['account', 'gap', 'gap-before', 'gap-empty', 'pending-events', 'pending-account', 'cached-social', 'dm-navigation'])
 def test_account_recovery_browser(site, scenario):
     root = Path(__file__).resolve().parents[1]
     result = subprocess.run(['node', str(root / 'tests' / 'account_recovery_ui.cjs'), site, scenario],

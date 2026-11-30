@@ -532,16 +532,25 @@ async function openDm(uid){
  if(state.dmUid!==uid){
   clearDmState();state.dmUid=uid;state.dmDraft=state.dmDrafts[uid]||'';state.dmPending=state.dmPendings[uid]||null;
  }
- renderDmPanel();await syncOpenDm();
+ renderDmPanel();await syncOpenDm({afterCurrent:true});
 }
-function syncOpenDm(){
+function syncOpenDm({afterCurrent=false}={}){
  const uid=state.dmUid;
  if(!uid||!isDmOpen(uid))return;
  const version=state.dmLoadVersion,catchupVersion=state.dmCatchupVersion,context=capturePersonalCenterContext();
- if(state.dmSync?.uid===uid&&state.dmSync?.version===version&&state.dmSync?.catchupVersion===catchupVersion)return state.dmSync.promise;
+ const active=state.dmSync;
+ const sameConversation=()=>isCurrentPersonalModelAccountContext(context)&&state.dmLoadVersion===version&&state.dmUid===uid;
+ if(active?.uid===uid&&active.version===version&&(afterCurrent||active.catchupVersion===catchupVersion)){
+  if(afterCurrent&&!active.followup){
+   // The in-flight snapshot can predate this navigation. Multiple entries share
+   // one follow-up and its result, even if the earlier caller's request failed.
+   const continueSync=()=>{if(sameConversation()&&isDmOpen(uid))return syncOpenDm();};
+   active.followup=active.promise.then(continueSync,continueSync);
+  }
+  return active.followup||active.promise;
+ }
  const job={uid,version,catchupVersion},path='/api/messages/'+encodeURIComponent(uid);
- const current=()=>isCurrentPersonalModelAccountContext(context)&&state.dmLoadVersion===version&&
-  state.dmUid===uid&&state.dmSync===job;
+ const current=()=>sameConversation()&&state.dmSync===job;
  const boundary=state.dmHistoryLoaded?state.dmSyncedThrough:null;
  state.dmSync=job;
  job.promise=(async()=>{
@@ -767,7 +776,7 @@ function openPersonalCenter(options={}){
  const requested=options.fromHash?profileHashParams().get('section'):options.section;
  state.profileSection=profileNavigation().some(g=>g.items.some(([id])=>id===requested))?requested:'basic';
  stopWs();writeProfileHash();loadProfileSection({enteringProfile:true});renderPersonalCenter();connectDmWs();
- if(state.profileSection==='messages')syncOpenDm()?.catch(()=>{});
+ if(state.profileSection==='messages')syncOpenDm({afterCurrent:true})?.catch(()=>{});
  if(options.refreshAccount!==false)refreshProfileAccount();
 }
 async function returnFromPersonalCenter(){
@@ -984,7 +993,7 @@ function toggleProfileNavigation(open){
  const toggle=$('[data-action="profile-menu"]');
  if(toggle)toggle.setAttribute('aria-expanded',String(open??toggle.getAttribute('aria-expanded')!=='true'));
 }
-function setProfileSection(section){
+function setProfileSection(section,{syncConversation=true}={}){
  const group=profileNavigation().find(g=>g.items.some(([id])=>id===section));
  if(!group||!$('#profileContent'))return;
  if(matchMedia('(max-width: 900px)').matches){
@@ -1000,7 +1009,7 @@ function setProfileSection(section){
  $('#profileCurrent').textContent=group.items.find(([id])=>id===section)[1];
  loadProfileSection();
  renderProfileContent();
- if(section==='messages'&&state.dmUid)syncOpenDm()?.catch(()=>{});
+ if(section==='messages'&&syncConversation)syncOpenDm({afterCurrent:true})?.catch(()=>{});
 }
 function renderProfileContent(){
  const box=$('#profileContent'),u=state.me?.user;if(!box||!u)return;
@@ -1534,7 +1543,7 @@ app.addEventListener('click',async e=>{const b=e.target.closest('[data-action]')
   if(action==='tab-login'||action==='tab-register'){state.tab=action==='tab-login'?'login':'register';renderAuth()}
   if(action==='toggle-legacy-login'){state.legacyLogin=!state.legacyLogin;renderAuth()}
   if(action==='copy-uid'){if(!b.dataset.uid)throw new Error('UID 不可用');await navigator.clipboard.writeText(b.dataset.uid);toast('UID 已复制')}
-  if(action==='dm-open'){setProfileSection('messages');await openDm(b.dataset.uid);}
+  if(action==='dm-open'){setProfileSection('messages',{syncConversation:false});await openDm(b.dataset.uid);}
   if(action==='dm-close'){clearDmState();renderDmPanel();}
   if(action==='dm-older')await loadOlderDm(b.dataset.uid);
   if(action==='friend-accept'||action==='friend-reject'||action==='friend-withdraw'){

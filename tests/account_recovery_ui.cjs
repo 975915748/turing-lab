@@ -239,6 +239,217 @@ async function cachedSocialWithoutSocket(browser, a, b, page, uidA, uidB) {
   }finally{releaseRoutedDm();}
 }
 
+async function holdNextDmHistory(page, uid, {fail=false}={}) {
+  let captured, release;
+  const pending = new Promise(resolve => { captured=resolve; });
+  const gate = new Promise(resolve => { release=resolve; });
+  await page.route('**/api/messages/'+uid, async route => {
+    const response = !fail && await route.fetch();
+    captured(response ? await response.json() : null);
+    await gate;
+    if(response)await route.fulfill({response});
+    else await route.abort('failed');
+  },{times:1});
+  return {pending,release};
+}
+
+async function dmNavigationWithoutSocket(browser, a, b, page, uidA, uidB) {
+  const firstPath='/api/messages/'+uidB;
+  const historyRequests=[];
+  const reads=[];
+  page.on('request',request=>{
+    const path=new URL(request.url()).pathname;
+    if(request.method()==='GET'&&path===firstPath)historyRequests.push(request);
+    if(request.method()==='POST'&&path===firstPath+'/read')reads.push(request);
+  });
+  const section=id=>page.locator('[data-profile-section="'+id+'"]').click();
+  const dmFrom=(list,uid)=>page.locator('#'+list+' [data-action="dm-open"][data-uid="'+uid+'"]');
+  const getUnread=async()=> (await (await a.request.get(site+'/api/me/social')).json())
+    .conversations.find(row=>row.uid===uidB).unread_count;
+  const sendB=async text=>send(b,'/api/messages/'+uidA,{text,client_message_id:'nav-'+text});
+  const draft=page.locator('#dmMessageInput');
+  const feed=page.locator('#dmFeed');
+  const idle=()=>page.waitForFunction(()=>!state.dmSync);
+  const first=await holdNextDmHistory(page,uidB);
+  let next;
+  await profile(page,'friends');
+  await page.waitForFunction(()=>state.social&&!state.socialLoad);
+  await page.routeWebSocket('**/ws/messages?*',ws=>ws.close({code:1001,reason:'test blocks account WS'}));
+  await dropConnection(page);
+  try{
+    await dmFrom('socialFriends',uidB).click();
+    assert.deepEqual((await first.pending).messages,[]);
+    await section('friends');
+    await sendB('导航期间到达的私信');
+    assert.equal(await getUnread(),1);
+
+    // Observe the actual navigation callers' completion without causing a refresh.
+    await page.evaluate(()=>{
+      const original=syncOpenDm;
+      syncOpenDm=(...args)=>{
+        const result=original(...args);
+        if(result){
+          window.navigationDmResult=result;
+          window.navigationDmSettled=false;
+          result.then(()=>{
+            if(window.navigationDmResult===result)window.navigationDmSettled=true;
+          },()=>{});
+        }
+        return result;
+      };
+    });
+    // Multiple real entries queue one newer snapshot rather than parallel GETs.
+    await section('messages');
+    await page.locator('#socialConversations').getByText('1 未读',{exact:true}).waitFor();
+    await feed.getByText('暂无消息',{exact:true}).waitFor();
+    await section('requests');
+    await section('messages');
+    await draft.fill('保留未发出的草稿');
+    await draft.evaluate(el=>{
+      el.focus();el.setSelectionRange(2,5,'backward');window.navigationDmDraft=el;
+      Object.defineProperty(document,'visibilityState',{configurable:true,get:()=> 'hidden'});
+      Object.defineProperty(document,'hidden',{configurable:true,get:()=>true});
+    });
+    assert.equal(historyRequests.length,1);
+    next=await holdNextDmHistory(page,uidB);
+    const navigated=await page.evaluateHandle(()=>({promise:window.navigationDmResult}));
+    const followup=page.waitForRequest(request=>request.method()==='GET'&&request.url()===site+firstPath,{timeout:4000});
+    first.release();
+    await followup;
+    assert((await next.pending).messages.some(m=>m.text==='导航期间到达的私信'));
+    assert.equal(await page.evaluate(()=>window.navigationDmSettled),false);
+    next.release();
+    await navigated.evaluate(({promise})=>promise);
+    await navigated.dispose();
+    await feed.getByText('导航期间到达的私信',{exact:true}).waitFor();
+    await page.waitForFunction(()=>window.navigationDmSettled);
+    await idle();
+    assert.equal(historyRequests.length,2);
+    assert.equal(reads.length,0,'a hidden tab must not mark recovered messages read');
+    assert.equal(await getUnread(),1);
+    assert.equal(await draft.inputValue(),'保留未发出的草稿');
+    assert.deepEqual(await draft.evaluate(el=>[
+      el===window.navigationDmDraft,el===document.activeElement,el.selectionStart,el.selectionEnd,el.selectionDirection
+    ]),[true,true,2,5,'backward']);
+    const artifacts=path.resolve(__dirname,'../artifacts');
+    fs.mkdirSync(artifacts,{recursive:true});
+    await page.screenshot({path:path.join(artifacts,'dm-navigation-http-recovery.png'),fullPage:true,animations:'disabled'});
+  }finally{
+    first.release();next?.release();
+  }
+
+  await page.evaluate(()=>{
+    delete document.visibilityState;delete document.hidden;
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await page.locator('[data-profile-badge="messages"]').waitFor({state:'hidden'});
+  assert.equal(await getUnread(),0);
+  assert.equal(reads.length,1);
+  await idle();
+
+  // A failed old request still rejects its original waiter; the queued
+  // navigation gets its own attempt rather than stalling on the failed one.
+  await section('friends');
+  const failed=await holdNextDmHistory(page,uidB,{fail:true});
+  const beforeFailure=historyRequests.length;
+  try{
+    await section('messages');
+    await failed.pending;
+    await page.evaluate(()=>{
+      window.oldDmRequestFailed=state.dmSync.promise.then(()=>false,error=>error.networkFailure===true);
+    });
+    await section('friends');
+    await sendB('旧请求失败后的新私信');
+    await section('messages');
+    failed.release();
+    assert.equal(await page.evaluate(()=>window.oldDmRequestFailed),true);
+    await feed.getByText('旧请求失败后的新私信',{exact:true}).waitFor();
+    await idle();
+    assert.equal(historyRequests.length,beforeFailure+2);
+  }finally{failed.release();}
+
+  await section('friends');
+  const older=await holdNextDmHistory(page,uidB);
+  const beforeFollowupFailure=historyRequests.length;
+  let failedFollowup;
+  try{
+    await section('messages');
+    await older.pending;
+    await section('friends');
+    await section('messages');
+    await page.evaluate(()=>{
+      window.followupDmFailed=window.navigationDmResult.then(()=>false,error=>error.networkFailure===true);
+    });
+    failedFollowup=await holdNextDmHistory(page,uidB,{fail:true});
+    older.release();
+    await failedFollowup.pending;
+    failedFollowup.release();
+    assert.equal(await page.evaluate(()=>window.followupDmFailed),true);
+    await idle();
+    assert.equal(historyRequests.length,beforeFollowupFailure+2,'a failed follow-up does not retry itself');
+    await section('friends');
+    await sendB('下一次进入仍可补拉');
+    await section('messages');
+    await feed.getByText('下一次进入仍可补拉',{exact:true}).waitFor();
+    await idle();
+  }finally{older.release();failedFollowup?.release();}
+
+  const c=await browser.newContext();
+  const uidC=await register(c,'私信导航测试 C');
+  await befriend(c,a,uidA);
+  await befriend(c,b,uidB);
+  await send(c,'/api/messages/'+uidA,{text:'A 与 C 的独立私信',client_message_id:'nav-c-to-a'});
+  await send(b,'/api/messages/'+uidC,{text:'C 与 B 的独立私信',client_message_id:'nav-b-to-c'});
+  await section('friends');
+  await sendB('仅 A 与 B 的旧响应');
+  const stale=await holdNextDmHistory(page,uidB);
+  try{
+    await section('messages');
+    assert((await stale.pending).messages.some(m=>m.text==='仅 A 与 B 的旧响应'));
+    await section('friends');
+    await section('messages');
+    const displaced=await page.evaluateHandle(()=>({promise:window.navigationDmResult}));
+    await dmFrom('socialConversations',uidC).click();
+    await feed.getByText('A 与 C 的独立私信',{exact:true}).waitFor();
+    const beforeSwitch=historyRequests.length;
+    stale.release();
+    await displaced.evaluate(({promise})=>promise);
+    await displaced.dispose();
+    assert.equal(historyRequests.length,beforeSwitch,'switching conversations cancels queued work for the old conversation');
+    assert.equal(await feed.getByText('仅 A 与 B 的旧响应',{exact:true}).count(),0);
+    assert(await feed.getByText('A 与 C 的独立私信',{exact:true}).isVisible());
+    assert.equal(await getUnread(),1);
+  }finally{stale.release();}
+
+  const signedOut=await holdNextDmHistory(page,uidB);
+  try{
+    await dmFrom('socialConversations',uidB).click();
+    assert((await signedOut.pending).messages.some(m=>m.text==='仅 A 与 B 的旧响应'));
+    await section('friends');
+    await section('messages');
+    const previousAccount=await page.evaluateHandle(()=>({promise:window.navigationDmResult}));
+    await page.locator('#logoutBtn').click();
+    const form=page.locator('[data-form="login"]');
+    await form.locator('[name=uid]').fill(uidC);
+    await form.locator('[name=password]').fill('test-only-password');
+    await form.locator('[type=submit]').click();
+    await page.locator('[data-action="personal-center"]').click();
+    await section('friends');
+    await dmFrom('socialFriends',uidB).click();
+    await feed.getByText('C 与 B 的独立私信',{exact:true}).waitFor();
+    await idle();
+    const beforeSwitch=historyRequests.length,readsBeforeSwitch=reads.length;
+    signedOut.release();
+    await previousAccount.evaluate(({promise})=>promise);
+    await previousAccount.dispose();
+    assert.equal(historyRequests.length,beforeSwitch,'sign-out cancels queued work even when the new account opens the same UID');
+    assert.equal(await feed.getByText('仅 A 与 B 的旧响应',{exact:true}).count(),0);
+    assert(await feed.getByText('C 与 B 的独立私信',{exact:true}).isVisible());
+    assert.equal(reads.length,readsBeforeSwitch,'late responses cannot mark an old account message read');
+    assert.equal(await getUnread(),0);
+  }finally{signedOut.release();}
+}
+
 (async () => {
   const options={headless:true};
   if(process.env.PLAYWRIGHT_CHANNEL!=='default')options.channel=process.env.PLAYWRIGHT_CHANNEL||'msedge';
@@ -252,7 +463,9 @@ async function cachedSocialWithoutSocket(browser, a, b, page, uidA, uidB) {
     const uidA = await register(a, '恢复测试 A');
     const uidB = await register(b, '恢复测试 B');
     await befriend(a,b,uidB);
-    if(scenario==='cached-social'){
+    if(scenario==='dm-navigation'){
+      await dmNavigationWithoutSocket(browser,a,b,page,uidA,uidB);
+    } else if(scenario==='cached-social'){
       await cachedSocialWithoutSocket(browser,a,b,page,uidA,uidB);
     } else if (scenario==='account') {
       const c = await browser.newContext();
