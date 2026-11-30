@@ -158,6 +158,32 @@ async function logout(page) {
         await page.locator('#socialRequests').getByText('没有收到的申请').waitFor();
         await page.locator('#friendSearchResult').getByText('已经是好友',{exact:true}).waitFor();
       }finally{await other.close();}
+      await page.setViewportSize({width:1440,height:1000});
+      await page.routeWebSocket('**/ws/messages?*',ws=>ws.close());
+      await page.evaluate(()=>{stopAccountSocket();});
+      await page.locator('[data-profile-section="friends"]').click();
+      await page.waitForFunction(()=>!state.socialLoad);
+      let releaseSummary, summaryCaptured;
+      const summaryGate=new Promise(resolve=>{releaseSummary=resolve;});
+      const captured=new Promise(resolve=>{summaryCaptured=resolve;});
+      await page.route('**/api/me/social',async route=>{
+        const response=await route.fetch();summaryCaptured();
+        await summaryGate;await route.fulfill({response});
+      },{times:1});
+      await page.locator('[data-profile-section="requests"]').click();await captured;
+      const third=await browser.newContext();
+      try{
+        const registration=await third.request.post(site+'/api/register',{data:{username:'晚于摘要的申请',password:'browser-password'}});
+        const thirdUid=(await registration.json()).uid;
+        const user=(await (await third.request.get(site+'/api/me')).json()).user;
+        const response=await third.request.post(site+'/api/friends/requests',{data:{uid:'TL00000002'},headers:{'X-CSRF-Token':user.csrf}});
+        assert.equal(response.status(),200);
+        await search.locator('[name="uid"]').fill(thirdUid);await clickSubmit(page,'friend-search');
+        await page.locator('#friendSearchResult').getByText('对方已向你发送申请，请处理收到的申请').waitFor();
+        releaseSummary();await page.waitForFunction(()=>!state.socialLoad);
+        await page.locator('#friendSearchResult').getByText('对方已向你发送申请，请处理收到的申请').waitFor();
+        await page.locator('#socialRequests [data-action="friend-accept"]').waitFor();
+      }finally{releaseSummary();await third.close();}
       await page.goto(site+'/#profile?section=search');
       await visible(search);await visible(page.locator('#socialRequests'));
       assert.equal(await page.locator('[data-profile-section="requests"]').getAttribute('aria-current'),'page');

@@ -459,7 +459,7 @@ function loadSocial({afterCurrent=false}={}){
    job.again=false;
    const version=++state.socialEpoch,data=await api('/api/me/social');
    if(!isCurrentPersonalModelAccountContext(context)||state.socialEpoch!==version)return null;
-   state.social=data;
+  state.social=data;state.socialAppliedEpoch=version;
   }while(job.again);
   return state.social;
  })().finally(()=>{if(state.socialLoad===job)state.socialLoad=null;});
@@ -638,7 +638,8 @@ function refreshSocialPanel(){
  if(currentRegion)updateSocialRegion(currentRegion,renderSocialSection(state.profileSection));
   if(state.profileSection==='requests'&&state.social){
    const result=state.friendSearchResult;
-   if(result)result.status=state.social.friends.some(f=>f.uid===result.uid)?'friend':
+   // An older in-flight summary must not downgrade a newer search result.
+   if(result&&state.socialAppliedEpoch>result.socialEpoch)result.status=state.social.friends.some(f=>f.uid===result.uid)?'friend':
     state.social.incoming.some(f=>f.uid===result.uid)?'incoming':state.social.outgoing.some(f=>f.uid===result.uid)?'outgoing':'none';
    renderFriendSearchResult();
   }
@@ -1558,7 +1559,7 @@ app.addEventListener('click',async e=>{const b=e.target.closest('[data-action]')
   if(action==='dm-older')await loadOlderDm(b.dataset.uid);
   if(action==='friend-accept'||action==='friend-reject'||action==='friend-withdraw'){
    const id=Number(b.dataset.id),suffix=action==='friend-accept'?'accept':action==='friend-reject'?'reject':'withdraw';
-   await api('/api/friends/requests/'+id+'/'+suffix,{method:'POST'});if(accountCurrent())await refreshSocialUi();if(accountCurrent())toast('好友申请状态已更新');
+   await api('/api/friends/requests/'+id+'/'+suffix,{method:'POST'});if(accountCurrent())await refreshSocialUi({afterCurrent:true});if(accountCurrent())toast('好友申请状态已更新');
   }
   if(action==='friend-delete'){
    const uid=b.dataset.uid;if(confirm('删除好友关系？双方原有私信仍可查看。')){await api('/api/friends/'+encodeURIComponent(uid),{method:'DELETE',body:{confirm:true}});if(accountCurrent())await refreshSocialUi();}
@@ -1576,8 +1577,8 @@ app.addEventListener('click',async e=>{const b=e.target.closest('[data-action]')
   if(action==='friend-add'){
    await api('/api/friends/requests',{method:'POST',body:{uid:b.dataset.uid}});
    if(!accountCurrent())return;
-   if(state.friendSearchResult?.uid===b.dataset.uid){state.friendSearchResult.status='outgoing';renderFriendSearchResult();}
-   await refreshSocialUi();if(accountCurrent())toast('好友申请已发送');
+   if(state.friendSearchResult?.uid===b.dataset.uid){state.friendSearchResult.status='outgoing';state.friendSearchResult.socialEpoch=state.socialEpoch;renderFriendSearchResult();}
+   await refreshSocialUi({afterCurrent:true});if(accountCurrent())toast('好友申请已发送');
   }
   if(action==='friend-from-room'){
    const uid=b.dataset.uid,result=await api('/api/users/search?uid='+encodeURIComponent(uid));
@@ -1842,7 +1843,8 @@ app.addEventListener('submit',async e=>{const form=e.target.closest('form[data-f
    state.friendSearchResult=null;renderFriendSearchResult();
    const result=await api('/api/users/search?uid='+encodeURIComponent(data.uid.trim()));
    if(!accountCurrent()||!formCurrent())return;
-   state.friendSearchResult=result;renderFriendSearchResult();
+   state.friendSearchResult={...result,socialEpoch:state.socialEpoch};renderFriendSearchResult();
+   refreshSocialUi({afterCurrent:true}).catch(()=>{});
    return;
   }
   if(type==='dm-send'){
