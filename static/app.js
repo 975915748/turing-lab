@@ -415,7 +415,11 @@ function writeProfileHash(){
 }
 function stopAccountSocket(){
  if(state.dmReconnect)clearTimeout(state.dmReconnect);state.dmReconnect=null;
- if(state.dmSocket){const ws=state.dmSocket;state.dmSocket=null;ws.onclose=null;try{ws.close();}catch{}}
+ if(state.dmSocket){
+  const ws=state.dmSocket;state.dmSocket=null;ws.onclose=null;
+  if(ws.__pendingAccountEvents)ws.__pendingAccountEvents.length=0;
+  try{ws.close();}catch{}
+ }
 }
 function clearDmState(){
  state.dmUid=null;state.dmMessages=[];state.dmBeforeId=null;state.dmHasMore=false;state.dmHistoryLoaded=false;
@@ -514,7 +518,7 @@ function syncOpenDm(){
   state.dmCatchupVersion===catchupVersion&&state.dmUid===uid;
  if(state.dmSync?.uid===uid&&state.dmSync?.version===version&&state.dmSync?.catchupVersion===catchupVersion)return state.dmSync.promise;
  const job={uid,version,catchupVersion},path='/api/messages/'+encodeURIComponent(uid);
- const boundary=state.dmSyncedThrough;
+ const boundary=state.dmHistoryLoaded?state.dmSyncedThrough:null;
  state.dmSync=job;
  job.promise=(async()=>{
   const latest=await api(path);
@@ -522,18 +526,19 @@ function syncOpenDm(){
   let earliest=latest;
   const pages=[latest.messages];
   // A recent WebSocket message is not proof that earlier messages arrived.
-  // Walk the server's pages back to the last contiguous HTTP snapshot.
-  while(boundary&&earliest.has_more&&Number(earliest.next_before_id)>boundary){
+  // A null boundary means first open (load one page); zero is a
+  // confirmed empty history and must be fully caught up on recovery.
+  while(boundary!==null&&earliest.has_more&&Number(earliest.next_before_id)>boundary){
    earliest=await api(path+'?before_id='+encodeURIComponent(earliest.next_before_id));
    if(!current())return;
    pages.push(earliest.messages);
   }
   state.dmOtherName=latest.other_name;state.dmCanSend=!!latest.can_send;
-  if(!state.dmHistoryLoaded||Number(earliest.messages[0]?.id)<Number(state.dmMessages[0]?.id)){
+  if(boundary===null||!state.dmMessages.length||Number(earliest.messages[0]?.id)<Number(state.dmMessages[0]?.id)){
    state.dmBeforeId=earliest.next_before_id;state.dmHasMore=!!earliest.has_more;
   }
   state.dmHistoryLoaded=true;
-  state.dmSyncedThrough=Math.max(boundary,Number(latest.messages.at(-1)?.id||0));
+  state.dmSyncedThrough=Math.max(boundary??0,Number(latest.messages.at(-1)?.id||0));
   state.dmCatchupNeeded=false;
   state.dmMessages=mergeMessages(...pages,state.dmMessages);
   renderDmPanel();
@@ -616,20 +621,10 @@ function connectDmWs(){
  const ws=new WebSocket(`${proto}//${location.host}/ws/messages?uid=${encodeURIComponent(uid)}`);state.dmSocket=ws;
  ws.__accountUid=uid;ws.__accountCsrf=csrf;ws.__accountEpoch=epoch;
  const current=()=>state.dmSocket===ws&&state.me?.user?.uid===uid&&state.me?.user?.csrf===csrf&&state.personalModelEpoch===epoch;
- ws.onmessage=async event=>{
+ const pending=ws.__pendingAccountEvents=[];
+ let confirming=false;
+ async function deliver(message){
   if(!current())return;
-  let message;try{message=JSON.parse(event.data)}catch{return;}
-  if(message.type==='connected'){
-   try{
-    if(!await confirmAccountSession()||!current())return;
-   }catch{if(current())ws.close();return;}
-   ws.__sessionReady=true;
-   refreshSocialUi().catch(()=>{});
-   syncOpenDm()?.catch(()=>{});
-   if(typeof loadRoomInvites==='function')loadRoomInvites().catch(()=>{});
-   return;
-  }
-  if(!ws.__sessionReady)return;
   if(message.type==='social_updated'){
    const request=message.friend_request;
    if(request&&receiveOnce(state.friendEventIds,request.id+':'+request.created_at))toast('收到新的好友申请。');
@@ -675,8 +670,30 @@ function connectDmWs(){
    }
    if(current())await refreshSocialUi({afterCurrent:true}).catch(()=>{});
   }
+ }
+ ws.onmessage=async event=>{
+  if(!current())return;
+  let message;try{message=JSON.parse(event.data)}catch{return;}
+  if(message.type!=='connected'){
+   if(ws.__sessionReady)await deliver(message);
+   else pending.push(message);
+   return;
+  }
+  if(confirming)return;
+  confirming=true;
+  try{
+   if(!await confirmAccountSession()||!current())return;
+  }catch{if(current())ws.close();return;}
+  ws.__sessionReady=true;
+  refreshSocialUi().catch(()=>{});
+  syncOpenDm()?.catch(()=>{});
+  if(typeof loadRoomInvites==='function')loadRoomInvites().catch(()=>{});
+  // Replay only after the cookie is verified, through the same visibility
+  // and deduplication path as notifications received on a ready socket.
+  while(current()&&pending.length)await deliver(pending.shift());
  };
  ws.onclose=async event=>{
+  pending.length=0;
   if(state.dmSocket!==ws)return;
   const context=capturePersonalCenterContext();state.dmSocket=null;
   state.dmCatchupNeeded=true;state.dmCatchupVersion++;

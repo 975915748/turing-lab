@@ -39,6 +39,41 @@ async function inConversation(page, otherUid) {
   await page.locator('#socialFriends [data-action="dm-open"][data-uid="' + otherUid + '"]').click();
   await page.locator('[data-form="dm-send"]').waitFor();
 }
+async function pauseAccountSocketCheck(page) {
+  let release, requested;
+  const gate = new Promise(resolve => { release=resolve; });
+  const received = new Promise(resolve => { requested=resolve; });
+  const frames = [];
+  page.on('websocket', socket => {
+    if (!socket.url().includes('/ws/messages?')) return;
+    socket.on('framereceived', ({payload}) => frames.push(JSON.parse(payload)));
+  });
+  await page.evaluate(() => {
+    window.accountNotices=[];
+    const original=toast;
+    toast=message=>{window.accountNotices.push(message);original(message);};
+  });
+  await page.route('**/api/me', async route => {
+    requested();
+    await gate;
+    await route.continue();
+  },{times:1});
+  await page.evaluate(() => connectDmWs());
+  await received;
+  await page.waitForFunction(() => state.dmSocket?.readyState===WebSocket.OPEN&&!state.dmSocket.__sessionReady);
+  return {frames, release};
+}
+
+async function sendDuringSocketCheck(b,third,uidA,frameProbe) {
+  await send(b,'/api/messages/'+uidA,{text:'会话核验期间的私信',client_message_id:'during-session-check'});
+  await send(third,'/api/friends/requests',{uid:uidA});
+  const deadline=Date.now()+5000;
+  while(!frameProbe.frames.some(m=>m.type==='dm_message')||!frameProbe.frames.some(m=>m.friend_request)){
+    if(Date.now()>deadline)throw new Error('The account socket did not actually receive both notifications');
+    await new Promise(resolve=>setTimeout(resolve,25));
+  }
+}
+
 (async () => {
   const options={headless:true};
   if(process.env.PLAYWRIGHT_CHANNEL!=='default')options.channel=process.env.PLAYWRIGHT_CHANNEL||'msedge';
@@ -88,11 +123,47 @@ async function inConversation(page, otherUid) {
       assert.equal(await page.locator('[data-form="change-password"]').count(),0);
       await profile(page,'friends');
       await page.locator('#socialFriends').getByText('只有 C 好友可见',{exact:true}).first().waitFor();
-    } else if (scenario==='gap' || scenario==='gap-before') {
-      const seeded = scenario==='gap-before'?52:1;
+    } else if (scenario==='pending-events' || scenario==='pending-account') {
+      const third=await browser.newContext();
+      const uidC=await register(third,'会话核验测试 C');
+      const otherTab=scenario==='pending-account'?await a.newPage():null;
+      if(otherTab){watchError(otherTab,errors);await otherTab.goto(site);}
+      await profile(page,'basic');
+      await dropConnection(page);
+      const probe=await pauseAccountSocketCheck(page);
+      try{
+        await sendDuringSocketCheck(b,third,uidA,probe);
+        assert.deepEqual(await page.evaluate(()=>window.accountNotices),[]);
+        if(otherTab){
+          await otherTab.locator('#logoutBtn').click();
+          const form=otherTab.locator('[data-form="login"]');
+          await form.locator('[name=uid]').fill(uidC);
+          await form.locator('[name=password]').fill('test-only-password');
+          await form.locator('[type=submit]').click();
+          await otherTab.waitForFunction(uid=>document.querySelector('#accountUid')?.textContent===uid,uidC);
+          probe.release();
+          await page.waitForFunction(uid=>document.querySelector('#accountUid')?.textContent===uid,uidC);
+          await page.waitForFunction(()=>state.dmSocket?.__sessionReady&&state.social);
+          assert.deepEqual(await page.evaluate(()=>window.accountNotices),[]);
+          assert.deepEqual(await page.evaluate(()=>state.social.incoming),[]);
+        }else{
+          const alerts=probe.frames.filter(message=>message.type==='dm_message'||message.friend_request);
+          // Replay both acknowledged wire messages before releasing verification.
+          await page.evaluate(events=>{
+            for(const data of events)state.dmSocket.onmessage({data:JSON.stringify(data)});
+          },alerts);
+          probe.release();
+          await page.waitForFunction(()=>window.accountNotices.length>=2);
+          await page.locator('[data-profile-badge="requests"]').filter({hasText:'1 待处理'}).waitFor();
+          await page.locator('[data-profile-badge="messages"]').filter({hasText:'1 未读'}).waitFor();
+          assert.deepEqual((await page.evaluate(()=>window.accountNotices)).sort(),['收到新的好友申请。','收到新的私信。'].sort());
+        }
+      }finally{probe.release();}
+    } else if (['gap','gap-before','gap-empty'].includes(scenario)) {
+      const seeded = scenario==='gap-before'?52:scenario==='gap-empty'?0:1;
       // Alternate senders for the longer test so each stays below 60/min.
       for(let i=1;i<=seeded;i++){
-        const fromB=seeded===1||i%2===1;
+        const fromB=seeded<=1||i%2===1;
         await send(fromB?b:a,'/api/messages/'+(fromB?uidA:uidB),{
           text:'恢复消息 '+i,client_message_id:'seed-'+i,
         });
@@ -106,7 +177,10 @@ async function inConversation(page, otherUid) {
       };
       if(seeded===52)await page.route(dmPath,shortPage);
       await inConversation(page,uidB);
-      await page.getByText('恢复消息 '+seeded,{exact:true}).waitFor();
+      if(seeded===0){
+        await page.locator('#dmFeed').getByText('暂无消息',{exact:true}).waitFor();
+        await page.waitForFunction(()=>state.dmHistoryLoaded&&state.dmSyncedThrough===0);
+      }else await page.getByText('恢复消息 '+seeded,{exact:true}).waitFor();
       if(seeded===52){
         await page.locator('[data-action="dm-older"]').click();
         await page.getByText('恢复消息 13',{exact:true}).waitFor();
@@ -123,7 +197,7 @@ async function inConversation(page, otherUid) {
       });
       const newest=seeded+51;
       for(let i=seeded+1;i<=newest;i++){
-        const fromB=seeded===1||i%2===1;
+        const fromB=seeded<=1||i%2===1;
         await send(fromB?b:a,'/api/messages/'+(fromB?uidA:uidB),{
           text:'恢复消息 '+i,client_message_id:'offline-'+i,
         });
