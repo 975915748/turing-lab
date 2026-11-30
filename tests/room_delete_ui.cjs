@@ -20,6 +20,7 @@ async function revealLobbyAction(page, action, id) {
     }
   }
   const button = page.locator(`[data-action="${action}"][data-id="${id}"]`);
+  await button.waitFor({ state: 'attached' });
   const row = button.locator('xpath=ancestor::article[contains(@class,"lobby-room-row")]');
   const more = row.locator('details.lobby-more');
   if (await more.count() && !(await more.evaluate(el => el.open))) await more.locator('summary').click();
