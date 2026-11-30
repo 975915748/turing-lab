@@ -806,7 +806,7 @@ def register_social_routes(
                     (user["id"], recipient_id, now, now),
                 )
                 request_id = int(cur.lastrowid)
-        await hub.notify_account(recipient_id, {"type": "social_updated"})
+        await hub.notify_account(recipient_id, {"type": "social_updated", "friend_request": {"id": request_id, "created_at": now}})
         return {"ok": True, "request_id": request_id}
 
     @app.post("/api/friends/requests/{request_id}/accept")
@@ -1051,6 +1051,7 @@ def register_social_routes(
                 raise HTTPException(404, "账号不存在。")
             conv = conversation_row(db, user["id"], other_id)
             client_id = norm_text(body.client_message_id, 128)
+            message_text = norm_text(body.text, 2000)
             existing = db.execute(
                 "SELECT * FROM dm_messages WHERE sender_user_id=? AND client_message_id=?",
                 (user["id"], client_id),
@@ -1066,7 +1067,6 @@ def register_social_routes(
                 if not conv:
                     raise HTTPException(404, "好友会话不存在，请刷新好友列表。")
                 _rate_limit(db, user["id"], "direct_message", 60, 60)
-                message_text = norm_text(body.text, 2000)
                 created = utcnow()
                 cur = db.execute(
                     """INSERT INTO dm_messages(
@@ -1177,6 +1177,9 @@ def register_social_routes(
         try:
             with connection() as db:
                 user = auth(db, websocket.cookies.get(cookie))
+                expected_uid = websocket.query_params.get("uid")
+                if expected_uid is not None and expected_uid != user["uid"]:
+                    raise HTTPException(403, "登录账号已变更。")
         except HTTPException:
             await websocket.close(code=1008)
             return

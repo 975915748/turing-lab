@@ -399,14 +399,16 @@ button.danger:hover:not(:disabled) {
   background: var(--danger);
 }
 
-.room-view-menu button.room-view-link.active:hover:not(:disabled) {
+.room-view-menu button.room-view-link.active:hover:not(:disabled),
+.profile-nav button.room-view-link.active:hover:not(:disabled) {
   color: var(--buttontext);
   border-color: var(--cobalt);
   background: var(--cobalt);
   box-shadow: none;
 }
 
-.room-view-menu button.room-view-link.active:hover:not(:disabled) span {
+.room-view-menu button.room-view-link.active:hover:not(:disabled) span,
+.profile-nav button.room-view-link.active:hover:not(:disabled) span {
   color: var(--buttontext);
 }
 
@@ -443,6 +445,11 @@ select:focus {
   border-color: var(--cobalt);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--cobalt) 10%, transparent);
   background: var(--paper-bright);
+}
+
+input[type="text"].model-base-url[aria-invalid="true"],
+input[type="text"].model-base-url[aria-invalid="true"]:focus {
+  border-color: var(--danger);
 }
 
 input::placeholder,
@@ -747,59 +754,6 @@ body[data-view="login"] .dimension-scene {
   stroke-dasharray: 7 11;
 }
 
-.dimension-constellation {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  overflow: visible;
-  opacity: .26;
-  pointer-events: none;
-}
-
-.dimension-spiral-guide,
-.dimension-spiral-track {
-  fill: none;
-  vector-effect: non-scaling-stroke;
-}
-
-.dimension-spiral-guide {
-  stroke: var(--ink);
-  stroke-width: 1;
-  stroke-opacity: .22;
-  stroke-dasharray: 2 10;
-}
-
-.dimension-spiral-track {
-  stroke: var(--cobalt);
-  stroke-width: 1.15;
-  stroke-linecap: round;
-  stroke-dasharray: 1;
-  stroke-dashoffset: 1;
-  opacity: .72;
-  animation: dimension-path-draw 1.8s var(--dimension-ease) .15s forwards;
-}
-
-.dimension-constellation .constellation-node {
-  fill: var(--paper-bright);
-  stroke: var(--cobalt);
-  stroke-width: 2;
-  opacity: .46;
-  transform-box: fill-box;
-  transform-origin: center;
-  transition: transform .28s var(--dimension-ease), opacity .28s, fill .28s;
-}
-
-.dimension-constellation .constellation-node.is-active {
-  fill: var(--cobalt);
-  opacity: 1;
-  transform: scale(1.55);
-}
-
-@keyframes dimension-path-draw {
-  to { stroke-dashoffset: 0; }
-}
-
 .dimension-blueprint .orbit-spin {
   transform-origin: 830px 300px;
   animation: dimension-orbit-spin 44s linear infinite;
@@ -903,23 +857,57 @@ body[data-view="login"] .dimension-scene {
   text-transform: uppercase;
 }
 
-.dimension-index {
+.dimension-constellation {
   position: absolute;
-  left: 4.5vw;
-  top: 10vh;
-  color: var(--ink);
-  font: 11px/1.8 Georgia, serif;
-  letter-spacing: .25em;
-  opacity: .48;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  opacity: .26;
+  pointer-events: none;
 }
 
-.dimension-index::after {
-  content: "";
-  display: block;
-  width: 1px;
-  height: 80px;
-  margin: 12px 0 0 5px;
-  background: linear-gradient(var(--cobalt), transparent);
+.dimension-spiral-guide,
+.dimension-spiral-track {
+  fill: none;
+  vector-effect: non-scaling-stroke;
+}
+
+.dimension-spiral-guide {
+  stroke: var(--ink);
+  stroke-width: 1;
+  stroke-opacity: .22;
+  stroke-dasharray: 2 10;
+}
+
+.dimension-spiral-track {
+  stroke: var(--cobalt);
+  stroke-width: 1.15;
+  stroke-linecap: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  opacity: .72;
+  animation: dimension-path-draw 1.8s var(--dimension-ease) .15s forwards;
+}
+
+.dimension-constellation .constellation-node {
+  fill: var(--paper-bright);
+  stroke: var(--cobalt);
+  stroke-width: 2;
+  opacity: .46;
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: transform .28s var(--dimension-ease), opacity .28s, fill .28s;
+}
+
+.dimension-constellation .constellation-node.is-active {
+  fill: var(--cobalt);
+  opacity: 1;
+  transform: scale(1.55);
+}
+
+@keyframes dimension-path-draw {
+  to { stroke-dashoffset: 0; }
 }
 
 .dimension-flight {
@@ -929,12 +917,11 @@ body[data-view="login"] .dimension-scene {
   fill: var(--cobalt);
   transform: translate3d(var(--mx-reverse), var(--my-reverse), 0);
   transition: transform 1.25s var(--dimension-ease);
-
 }
 
 .dimension-flight.flight-a { left: 54%; top: 21%; }
-.dimension-flight.flight-b { left: 61%; top: 32%; width: 42px;  }
-.dimension-flight.flight-c { left: 28%; bottom: 15%; width: 34px;  }
+.dimension-flight.flight-b { left: 61%; top: 32%; width: 42px; }
+.dimension-flight.flight-c { left: 28%; bottom: 15%; width: 34px; }
 
 body[data-view="room"] .dimension-disc {
   top: 61vh;
@@ -995,7 +982,6 @@ body[data-page-hidden="true"] .dimension-scene * {
   .dimension-constellation { opacity: .12; }
   .dimension-spiral-track { animation: none; stroke-dashoffset: 0; }
   .dimension-caption,
-  .dimension-index,
   .dimension-flight { display: none; }
 }
 
@@ -1025,3 +1011,5 @@ body[data-page-hidden="true"] .dimension-scene * {
   .card,
   .card:hover { transform: none !important; will-change: auto; }
 }
+
+.personal-layout .card{transform:none;will-change:auto}

@@ -1,27 +1,78 @@
 'use strict';
 const $ = (selector) => document.querySelector(selector);
 const app = $('#app');
-const state = {me:null,room:null,roomId:null,selectedRound:null,ws:null,reconnect:null,tab:'login',legacyLogin:false,roomView:'match',drafts:{},typing:{},lastTyping:null,accounts:[],packetPanels:{},chat:[],chatDraft:'',personalModels:[],modelApiEnabled:true,personalReturn:null,personalModelExpanded:{},personalModelDrafts:{},modelTestResults:{},personalModelTestVersions:{},personalModelTestPending:{},personalModelSavePending:{},social:null,dmMessages:[],dmBeforeId:null,dmHasMore:false,dmSocket:null,personalModelEpoch:0,modelOperationRecords:[],modelOperationStats:{},modelOperationProfileOptions:[],modelOperationTotal:0,modelOperationOffset:0,modelOperationFilters:{profile_id:'',purpose:'',status:''},modelOperationsExpanded:false,modelOperationRequestVersion:0,modelOperationHistoryPanels:{},personaDrafts:{},personaEditorOpen:{},serverTimeOffset:0,dmUid:null,dmOtherName:'',dmCanSend:false,dmPending:null,dmDraft:'',dmReconnect:null,dmLoadVersion:0,socialEpoch:0,pointsLedgerEntries:[],pointsLedgerBeforeId:null,pointsLedgerHasMore:false,pointsLedgerLoaded:false,roomContextEpoch:0,roomRefreshVersion:0,personalModelListRequestVersion:0,pendingIdempotencyKeys:{}};
+const state = {me:null,room:null,roomId:null,selectedRound:null,ws:null,reconnect:null,tab:'login',legacyLogin:false,roomView:'match',roomScene:'round',drafts:{},typing:{},lastTyping:null,accounts:[],profileSection:'basic',profileDrafts:{},profileLoads:{},profileMeVersion:0,dmDrafts:{},dmPendings:{},dmReadPositions:{},dmCatchupVersion:0,dmEventIds:new Set(),friendEventIds:new Set(),packetPanels:{},chat:[],chatDraft:'',personalModels:[],modelApiEnabled:true,personalReturn:null,personalModelExpanded:{},personalModelDrafts:{},personalModelUrlErrors:{},modelTestResults:{},personalModelTestVersions:{},personalModelTestPending:{},personalModelSavePending:{},social:null,dmMessages:[],dmBeforeId:null,dmHasMore:false,dmSocket:null,personalModelEpoch:0,modelOperationRecords:[],modelOperationStats:{},modelOperationProfileOptions:[],modelOperationTotal:0,modelOperationOffset:0,modelOperationFilters:{profile_id:'',purpose:'',status:''},modelOperationRequestVersion:0,modelOperationHistoryPanels:{},personaDrafts:{},personaEditorOpen:{},serverTimeOffset:0,dmUid:null,dmOtherName:'',dmCanSend:false,dmPending:null,dmDraft:'',dmReconnect:null,dmLoadVersion:0,socialEpoch:0,pointsLedgerEntries:[],pointsLedgerBeforeId:null,pointsLedgerHasMore:false,pointsLedgerLoaded:false,roomContextEpoch:0,roomRefreshVersion:0,personalModelListRequestVersion:0,pendingIdempotencyKeys:{}};
 ;
 const esc = (v) => String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const shortDate = s => s ? new Date(s).toLocaleString('zh-CN',{hour12:false}) : '';
 const val = (id) => document.getElementById(id)?.value??'';
 const D = (txt='暂无记录') => `<p class="muted hint">${esc(txt)}</p>`;
 let toastTimer;
+function formError(form,message=''){
+ if(!form.isConnected)return;
+ let error=form.querySelector('[data-form-error]');
+ if(!error&&message){
+  error=document.createElement('p');error.className='form-error';error.dataset.formError='';error.setAttribute('role','alert');
+  form.append(error);
+ }
+ if(error){error.textContent=message;error.hidden=!message;}
+}
+function requestErrorMessage(error){return error.networkFailure?'网络连接失败，请重试。':error.message;}
 function clearPersonalModelState(){
+ state.accountSessionCheck=null;state.accounts=[];state.accountsRequestVersion=(state.accountsRequestVersion||0)+1;state.profileSection='basic';state.profileDrafts={};state.profileLoads={};state.profileMeVersion++;
+ state.dmDrafts={};state.dmPendings={};state.dmReadPositions={};state.dmSync=null;state.dmEventIds.clear();state.friendEventIds.clear();state.friendSearchResult=null;state.socialLoad=null;
+ state.personalModels=[];state.personalModelsLoaded=false;state.modelApiEnabled=true;state.chatPending=null;state.revealIntent=null;
  stopAccountSocket();state.social=null;state.roomInvites={received:[],sent:[],pending_count:0};state.communityPublicRooms=[];state.communityPublicBeforeId=null;state.communityPublicHasMore=false;state.communityPublicLoading=false;state.dmUid=null;state.dmMessages=[];state.dmBeforeId=null;state.dmHasMore=false;state.dmOtherName='';state.dmCanSend=false;state.dmPending=null;state.dmDraft='';state.dmLoadVersion++;state.socialEpoch++;state.pointsLedgerEntries=[];state.pointsLedgerBeforeId=null;state.pointsLedgerHasMore=false;state.pointsLedgerLoaded=false;
  state.personalModelEpoch=(state.personalModelEpoch||0)+1;state.personalModelListRequestVersion=(state.personalModelListRequestVersion||0)+1;state.modelOperationRequestVersion=(state.modelOperationRequestVersion||0)+1;state.roomContextEpoch=(state.roomContextEpoch||0)+1;state.roomRefreshVersion=(state.roomRefreshVersion||0)+1;state.pendingIdempotencyKeys={};
- state.personalModelExpanded={};state.personalModelDrafts={};state.modelTestResults={};state.personalModelTestVersions={};state.personalModelTestPending={};state.personalModelSavePending={};state.modelOperationRecords=[];state.modelOperationStats={};state.modelOperationProfileOptions=[];state.modelOperationTotal=0;state.modelOperationOffset=0;state.modelOperationFilters={profile_id:'',purpose:'',status:''};state.modelOperationsExpanded=false;state.modelOperationHistoryPanels={};state.personaDrafts={};state.personaEditorOpen={};
+ state.personalModelExpanded={};state.personalModelDrafts={};state.personalModelUrlErrors={};state.modelTestResults={};state.personalModelTestVersions={};state.personalModelTestPending={};state.personalModelSavePending={};state.modelOperationRecords=[];state.modelOperationStats={};state.modelOperationProfileOptions=[];state.modelOperationTotal=0;state.modelOperationOffset=0;state.modelOperationFilters={profile_id:'',purpose:'',status:''};state.modelOperationHistoryPanels={};state.personaDrafts={};state.personaEditorOpen={};
 }
 function toast(message){const el=$('#toast');el.textContent=message;el.classList.add('visible');clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove('visible'),4200)}
 function setConnection(txt,online){const el=$('#connection');el.textContent=(online?'● ':'○ ')+txt;el.className='connection'+(online?' online':'')}
 function applyPrefs(){let theme=localStorage.getItem('turing_theme')||'light';document.body.dataset.theme=theme;$('#themeBtn').textContent=theme==='light'?'☾ 深色':'☀ 日间';let f=Number(localStorage.getItem('turing_font')||15);if(f<12||f>22)f=15;document.documentElement.style.setProperty('--font',f+'px');$('#fontSize').value=f;$('#fontValue').textContent=f;}
 $('#themeBtn').addEventListener('click',()=>{localStorage.setItem('turing_theme',document.body.dataset.theme==='light'?'dark':'light');applyPrefs()});
 $('#fontSize').addEventListener('input',e=>{localStorage.setItem('turing_font',e.target.value);applyPrefs()});
-$('#logoutBtn').addEventListener('click',async()=>{try{await api('/api/logout',{method:'POST'});}catch(e){toast(e.message)} state.me=null;state.room=null;state.roomId=null;state.personalModels=[];clearPersonalModelState();state.chat=[];state.chatDraft='';state.drafts={};state.personalReturn=null;state.tab='login';state.legacyLogin=false;stopWs();history.replaceState(null,'',location.pathname);await init()});
-async function api(path,{method='GET',body,raw=false,headers:extraHeaders={},matchNumber,roundNumber,idempotencyKey}={}){
- const requestAccountEpoch=state.personalModelEpoch??0,requestUid=state.me?.user?.uid??null,requestCsrf=state.me?.user?.csrf??null;
+function discardAccount(){
+ state.me=null;state.room=null;state.roomId=null;state.selectedRound=null;
+ clearPersonalModelState();stopWs();state.chat=[];state.chatDraft='';state.drafts={};state.typing={};state.packetPanels={};
+ state.personalReturn=null;state.tab='login';state.legacyLogin=false;$('#toast').classList.remove('visible');$('#toast').textContent='';
+ const dialog=$('#judgeNotice');if(dialog?.open)dialog.close();
+ history.replaceState(null,'',location.pathname);
+}
+function finishSignOut(){discardAccount();renderAuth();}
+async function readSession(){
+ const me=await api('/api/me',{unboundSession:true});
+ if(!me.user?.uid||!me.user?.csrf)throw new Error('无法读取账号资料，请重试。');
+ return me;
+}
+function confirmAccountSession(){
+ const context=capturePersonalCenterContext();
+ if(!context.uid)return Promise.resolve(false);
+ if(state.accountSessionCheck&&isCurrentPersonalModelAccountContext(state.accountSessionCheck.context))return state.accountSessionCheck.promise;
+ const profileVersion=state.profileMeVersion,check={context};
+ state.accountSessionCheck=check;
+ check.promise=readSession().then(me=>{
+  if(!isCurrentPersonalModelAccountContext(context))return false;
+  if(me.user.uid!==context.uid||me.user.csrf!==context.csrf){
+   discardAccount();state.me=me;renderLobby();connectDmWs();
+   return false;
+  }
+  if(state.profileMeVersion===profileVersion){state.me=me;updateProfileName();}
+  return true;
+ }).finally(()=>{if(state.accountSessionCheck===check)state.accountSessionCheck=null;});
+ return check.promise;
+}
+async function logout(){
+ if(state.loggingOut||!state.me)return;
+ const context=capturePersonalCenterContext();state.loggingOut=true;
+ try{await api('/api/logout',{method:'POST'});if(isCurrentPersonalModelAccountContext(context))finishSignOut();}
+ catch(error){if(isCurrentPersonalModelAccountContext(context))toast(requestErrorMessage(error));}
+ finally{state.loggingOut=false;}
+}
+$('#logoutBtn').addEventListener('click',logout);
+async function api(path,{method='GET',body,raw=false,headers:extraHeaders={},matchNumber,roundNumber,idempotencyKey,unboundSession=false}={}){
+ const requestAccount=capturePersonalCenterContext();
  const opts={method,headers:{...extraHeaders}};
+ if(requestAccount.csrf&&!unboundSession)opts.headers['X-Session-Guard']=requestAccount.csrf;
  if(body!==undefined){opts.headers['Content-Type']='application/json';opts.body=JSON.stringify(body)}
  if(method!=='GET'&&state.me?.user?.csrf)opts.headers['X-CSRF-Token']=state.me.user.csrf;
  if(method!=='GET'&&matchNumber!==undefined)opts.headers['X-Match-Number']=String(matchNumber);
@@ -29,11 +80,15 @@ async function api(path,{method='GET',body,raw=false,headers:extraHeaders={},mat
  if(method!=='GET'&&roundNumber!==undefined)opts.headers['X-Round-Number']=String(roundNumber);
  if(method!=='GET'&&idempotencyKey)opts.headers['Idempotency-Key']=idempotencyKey;
  let response;try{response=await fetch(path,opts)}catch(error){error.networkFailure=true;throw error}
+ if(state.me&&isCurrentPersonalModelAccountContext(requestAccount)){
+  if(response.status===401)finishSignOut();
+  if(response.headers.get('X-Session-Changed')==='1')await confirmAccountSession().catch(()=>{});
+ }
  if(raw){if(!response.ok){const error=new Error('下载失败');error.status=response.status;throw error;}return response.blob()}
  const data=await response.json().catch(()=>({detail:'网络连接错误'}));
  if(!response.ok){
-  if(response.status===401&&state.me&&state.personalModelEpoch===requestAccountEpoch&&state.me?.user?.uid===requestUid&&state.me?.user?.csrf===requestCsrf){state.me=null;state.room=null;state.roomId=null;state.personalModels=[];clearPersonalModelState();state.chat=[];state.chatDraft='';state.drafts={};stopWs();renderAuth();}
-  const error=new Error(typeof data.detail==='string'?data.detail:'请求失败');error.status=response.status;throw error;
+  const error=new Error(typeof data.detail==='string'?data.detail:'请求失败');
+  error.status=response.status;error.field=response.headers.get('X-Validation-Field');throw error;
  }
  return data;
 }
@@ -64,15 +119,15 @@ function isCurrentRoomContext(context,checkRound=true){
 function stopWs(){state.lastTyping=null;if(state.reconnect)clearTimeout(state.reconnect);state.reconnect=null; if(state.ws){const ws=state.ws;state.ws=null;ws.onclose=null;ws.close();}setConnection('未连接',false)}
 function connectWs(roomId){stopWs();if(state.roomId!==roomId)return;
  const proto=location.protocol==='https:'?'wss:':'ws:';
- const ws=new WebSocket(`${proto}//${location.host}/ws/rooms/${roomId}`);state.ws=ws;
+ const ws=new WebSocket(`${proto}//${location.host}/ws/rooms/${roomId}?uid=${encodeURIComponent(state.me?.user?.uid||'')}`);state.ws=ws;
  ws.onopen=()=>{setConnection('在线',true);sendTypingFromDraft();if(!state.room?.is_judge)loadRoomChat().catch(()=>{})};
- ws.onmessage=async e=>{if(state.exitingRoom)return;let m;try{m=JSON.parse(e.data)}catch{return}
+ ws.onmessage=async e=>{if(state.exitingRoom||state.ws!==ws)return;let m;try{m=JSON.parse(e.data)}catch{return}
  if(m.type==='room_updated' && state.roomId===roomId){
   if(m.reason==='room_closed'){await loadLobby();toast('房主已关闭房间，记录已保留。');return;}
   await refreshRoom();
  }
  if(m.type==='chat_message'&&state.roomId===roomId&&!state.room?.is_judge&&m.match_number===state.room?.match_number&&state.room?.status==='open'){addChatMessage(m.message)}
- if(m.type==='chat_cleared'&&state.roomId===roomId&&m.match_number===state.room?.match_number){state.chat=[];state.chatDraft='';renderRoom()}
+ if(m.type==='chat_cleared'&&state.roomId===roomId&&m.match_number===state.room?.match_number){state.chat=[];state.chatDraft='';if(!state.room?.revealed_at)renderRoom()}
  if(m.type==='typing_status'&&state.roomId===roomId){state.typing=m.round===state.room?.current_round&&m.match_number===state.room?.match_number?(m.states||{}):{};updateTypingBadges()}};
  ws.onclose=e=>{if(state.exitingRoom||state.roomId!==roomId||state.ws!==ws)return;if(e.code===1008){state.roomId=null;state.room=null;state.typing={};history.replaceState(null,'',location.pathname);loadLobby().then(()=>toast(e.reason==='房间已删除'?'房间已删除':'房间访问权限已失效或你已被移出')).catch(err=>toast(err.message));return;}setConnection('重连中',false);state.reconnect=setTimeout(()=>connectWs(roomId),3000)};
  ws.onerror=()=>setConnection('连接异常',false);
@@ -88,13 +143,21 @@ async function refreshRoom(expectedContext=null){
   if(!current())return false;
   state.serverTimeOffset=Date.parse(r.server_now||new Date().toISOString())-Date.now();
   if(!state.room||r.current_round!==state.room.current_round||r.match_number!==state.room.match_number){state.selectedRound=r.current_round;state.lastTyping=null;state.typing={};}
-  if(state.room&&(r.match_number!==state.room.match_number||(!state.room.records_deleted&&r.records_deleted))){for(const key of Object.keys(state.drafts))if(key.startsWith(`${r.id}:`))delete state.drafts[key];const dialog=$('#judgeNotice');if(dialog?.open)dialog.close();state.roomView='match';state.chat=[];state.chatDraft='';}
+  if(state.room&&(r.match_number!==state.room.match_number||(!state.room.records_deleted&&r.records_deleted))){for(const key of Object.keys(state.drafts))if(key.startsWith(`${r.id}:`))delete state.drafts[key];const dialog=$('#judgeNotice');if(dialog?.open)dialog.close();state.roomView='match';state.roomScene='round';state.chat=[];state.chatDraft='';}
+  if(r.revealed_at&&!state.room?.revealed_at){
+   state.roomView='match';state.roomScene='results';
+   const dialog=$('#judgeNotice');if(dialog?.open)dialog.close();
+  }
   state.room=r;
   if(r.is_judge||r.status==='finished'){state.chat=[];state.chatDraft='';}else await loadRoomChat().catch(()=>{});
   if(!current())return false;
-  if(r.can_manage)await loadPersonalModels().catch(()=>{});
+  if(r.can_manage&&!r.revealed_at)await loadPersonalModels().catch(()=>{});
   if(!current())return false;
-  renderRoom();maybeNotifyJudge();return true;
+  renderRoom();maybeNotifyJudge();
+  if(r.revealed_at&&state.revealIntent&&isCurrentRoomContext(state.revealIntent,false)){
+   state.revealIntent=null;focusMatchResults();
+  }
+  return true;
  }catch(e){
   if(!current())return false;
   if(/不属于这个房间|公共聊天/.test(e.message)){state.roomId=null;state.room=null;state.chat=[];await loadLobby();toast('你已不在该房间');}
@@ -102,7 +165,18 @@ async function refreshRoom(expectedContext=null){
   return false;
  }
 }
-async function init(){applyPrefs();try{const previousUid=state.me?.user?.uid,previousCsrf=state.me?.user?.csrf;state.me=await api('/api/me');if(previousUid&&(previousUid!==state.me?.user?.uid||previousCsrf!==state.me?.user?.csrf))clearPersonalModelState();connectDmWs();$('#logoutBtn').classList.remove('hide');const q=/^#room=(\d+)$/.exec(location.hash);if(location.hash.startsWith('#profile')){state.personalReturn=profileReturnFromHash();await openPersonalCenter({fromHash:true});}else if(q){await openRoom(Number(q[1]));}else renderLobby()}catch(e){state.me=null;state.roomId=null;state.personalModels=[];state.chat=[];$('#logoutBtn').classList.add('hide');renderAuth();}}
+async function enterSession(me){
+ state.me=me;connectDmWs();$('#logoutBtn').classList.remove('hide');
+ const route=roomRouteFromHash();
+ if(location.hash.startsWith('#profile'))openPersonalCenter({fromHash:true,refreshAccount:false});
+ else if(route)await openRoom(route.roomId,route);
+ else renderLobby();
+}
+async function init(){
+ applyPrefs();
+ try{await enterSession(await readSession());}
+ catch(error){state.me=null;state.roomId=null;renderAuth();}
+}
 function renderAuth(){
  clearDmState();state.social=null;state.roomInvites={received:[],sent:[],pending_count:0};state.communityPublicRooms=[];state.communityPublicBeforeId=null;state.communityPublicHasMore=false;stopAccountSocket();stopWs();$('#logoutBtn').classList.add('hide');setConnection('未登录',false);
  const reg=state.tab==='register',legacy=!!state.legacyLogin;
@@ -122,27 +196,25 @@ function renderLobby(){
  stopWs();state.roomId=null;state.room=null;state.roomView='match';state.typing={};$('#logoutBtn').classList.remove('hide');setConnection('大厅',false);
  const isAdmin=!!state.me?.user?.is_admin;
  const completed=state.me.finished_rooms||[];
- app.innerHTML=`<div class="pagehead"><div><div class="overline">比赛大厅 / MATCH LOBBY</div><h1>欢迎，${esc(state.me.user.display_name)}</h1><p class="muted">${isAdmin?'管理员账号 · 可管理所有房间及用户账号':'创建自己的房间，或加入其他人的比赛'}</p></div><div class="buttonrow"><button data-action="personal-center">个人中心</button><span class="pill">${isAdmin?'管理员':'人类玩家'}</span>${isAdmin?'<button data-action="manage-users">用户管理</button>':''}</div></div>
+ app.innerHTML=`<div class="pagehead"><div><div class="overline">比赛大厅 / MATCH LOBBY</div><h1>欢迎，${esc(state.me.user.display_name)}</h1><p class="muted">${isAdmin?'管理员账号 · 可管理所有房间及用户账号':'创建自己的房间，或加入其他人的比赛'}</p></div><div class="buttonrow"><button data-action="personal-center">个人中心</button></div></div>
  <section class="notice" style="margin-bottom:20px"><div class="label-line"><div><div class="tiny muted">你的登录 UID</div><strong class="code" id="accountUid">${esc(state.me.user.uid)}</strong></div><button class="small" data-action="copy-uid" data-uid="${esc(state.me.user.uid)}">复制 UID</button></div><p class="hint" style="margin:8px 0 0">请保存此 UID，下次使用它和密码登录。</p></section>
  <div class="grid2"><section class="card"><h2>加入已有房间</h2><form data-form="join"><label class="field">邀请码</label><input name="code" maxlength="20" required type="text" placeholder="例如 A1B2C3D4E5"><label class="field">加入身份</label><select name="role"><option value="player">参赛者</option>${isAdmin?"":'<option value="judge">真人裁判</option>'}</select><div class="form-actions"><button class="primary" type="submit">加入比赛 →</button></div></form></section>
  <section class="card"><h2>创建一场图灵测试</h2><form data-form="room"><label class="field">比赛名称</label><input type="text" name="title" maxlength="80" required placeholder="例如 人机辨识实验 #1"><label class="field">旧版手工转录裁判名（多裁判模式不使用）</label><input type="text" name="judge" maxlength="40" value="裁判" required><div class="form-actions"><button class="primary" type="submit">＋ 创建房间</button></div></form></section></div>
  <section class="spaced"><div class="label-line"><h2>${isAdmin?'全部房间':'我的房间'}</h2><span class="pill">${state.me.rooms.length} 个</span></div><div class="roomcards">${state.me.rooms.length?state.me.rooms.map(r=>`<div class="card flat room-card"><div class="overline">ROOM ${r.id}</div><h3>${esc(r.title)}</h3><div class="muted hint">${r.status==='closed'?'房间已关闭':r.status==='finished'?'比赛已结束':'第 '+r.current_round+' 轮进行中'}${r.role==='judge'?' · 裁判席':r.role==='owner'?' · 我是房主':''}</div><div class="buttonrow"><button data-action="open" data-id="${r.id}">进入房间 →</button>${r.can_manage?`<button class="small danger" data-action="delete-room" data-id="${r.id}" data-match="${r.match_number}">删除房间</button>`:''}</div></div>`).join(''):D('尚未加入任何房间，可以创建房间或输入邀请码。')}</div></section>
- ${completed.length?`<section class="spaced"><h2>已完赛房间记录</h2><p class="hint">任何已登录用户都可以清空这些房间的比赛记录。清空对所有人立即生效，房间本身保留。</p><div class="roomcards">${completed.map(r=>`<div class="card flat room-card"><div class="overline">ROOM ${r.id} · 第 ${r.match_number} 场</div><h3>${esc(r.title)}</h3><button class="danger small" data-action="delete-records" data-id="${r.id}" data-match="${r.match_number}">删除所有人的比赛记录</button></div>`).join('')}</div></section>`:''}`;
+ ${completed.length?`<section class="spaced"><h2>可管理的已完赛记录</h2><p class="hint">本房房主或系统管理员可清空记录。清空后房间保留，所有人都无法再查看原比赛记录。</p><div class="roomcards">${completed.map(r=>`<div class="card flat room-card"><div class="overline">ROOM ${r.id} · 第 ${r.match_number} 场</div><h3>${esc(r.title)}</h3><button class="danger small" data-action="delete-records" data-id="${r.id}" data-match="${r.match_number}">清空比赛记录</button></div>`).join('')}</div></section>`:''}`;
 }
 async function loadAccounts(){
- const epoch=++state.roomContextEpoch,uid=state.me?.user?.uid,csrf=state.me?.user?.csrf;
+ const context=capturePersonalCenterContext(),version=state.accountsRequestVersion=(state.accountsRequestVersion||0)+1;
  const data=await api('/api/admin/users');
- if(epoch!==state.roomContextEpoch||state.me?.user?.uid!==uid||state.me?.user?.csrf!==csrf)return;
- state.roomRefreshVersion=(state.roomRefreshVersion||0)+1;state.accounts=data.users;stopWs();state.roomId=null;state.room=null;state.chat=[];state.chatDraft='';state.personalReturn=null;history.replaceState(null,'',location.pathname);setConnection('用户管理',false);renderAccounts();
+ if(isCurrentPersonalModelAccountContext(context)&&version===state.accountsRequestVersion)state.accounts=data.users;
 }
 function renderAccounts(){
- app.innerHTML=`<div class="pagehead"><div><div class="overline">ADMIN / ACCOUNTS</div><h1>用户管理</h1><p class="muted">按唯一 UID 管理账号；修改密码后，该账号的所有登录会话立即失效。</p></div><div class="buttonrow"><button data-action="personal-center">个人中心</button><button data-action="back">← 返回大厅</button></div></div>
- <div class="roomcards">${state.accounts.map(u=>`<section class="card flat" data-account-uid="${esc(u.uid)}"><div class="label-line"><h2>${esc(u.display_name)}</h2><span class="pill">${u.is_admin?'管理员':'用户'}</span></div><div class="code">${esc(u.uid)}</div><p class="hint">用户名：${esc(u.username)}</p><div class="buttonrow"><button class="small" data-action="toggle-password-reset" data-uid="${esc(u.uid)}">修改密码</button><button class="small danger" data-action="delete-account" data-uid="${esc(u.uid)}">删除账号</button></div>
+ return `<section class="card"><h2>用户管理</h2><p class="hint">按 UID 管理账号。修改密码或删除账号后，其原有登录会话立即失效。</p></section><div class="roomcards">${state.accounts.map(u=>`<section class="card flat" data-account-uid="${esc(u.uid)}"><div class="label-line"><h2>${esc(u.display_name)}</h2><span class="pill">${u.is_admin?'管理员':'用户'}</span></div><div class="code">${esc(u.uid)}</div><p class="hint">用户名：${esc(u.username)}</p><div class="buttonrow"><button class="small" data-action="toggle-password-reset" data-uid="${esc(u.uid)}">修改密码</button><button class="small danger" data-action="delete-account" data-uid="${esc(u.uid)}">删除账号</button></div>
  <form data-form="reset-password" data-uid="${esc(u.uid)}" class="hide spaced"><label class="field" for="password-${u.id}">新密码（至少 8 位）</label><input id="password-${u.id}" type="password" name="password" required minlength="8" maxlength="200" autocomplete="new-password"><div class="form-actions"><button type="submit">确认修改密码</button></div></form></section>`).join('')}</div>`;
 }
 function finishedActions(r){
- if(r.status!=='finished')return '';
- return `<div class="buttonrow spaced" style="margin-bottom:20px">${r.can_manage?'<button class="primary" data-action="restart-match">再次开赛</button>':''}${r.records_deleted?'':`<button class="danger" data-action="delete-records" data-id="${r.id}" data-match="${r.match_number}">删除所有人的比赛记录</button>`}</div>`;
+ if(r.status!=='finished'||!r.can_manage)return '';
+ return `<div class="buttonrow spaced" style="margin-bottom:20px"><button class="primary" data-action="restart-match">再次开赛</button>${r.records_deleted?'':`<button class="danger" data-action="delete-records" data-id="${r.id}" data-match="${r.match_number}">清空比赛记录</button>`}</div>`;
 }
 function renderMyPointsResult(r){
  const x=r.my_points_result;if(!x)return '';
@@ -171,15 +243,41 @@ function renderClosedRoom(r){
 function renderReadyRoom(r){
  app.innerHTML=`<div class="pagehead"><div><div class="overline">ROOM ${r.id} · 第 ${r.match_number} 场</div><h1>${esc(r.title)}</h1></div><div class="buttonrow"><button data-action="personal-center">个人中心</button><button data-action="back">← 返回大厅</button></div></div>${renderMyPointsResult(r)}<section class="card"><h2>${r.can_manage?'开始下一场比赛':'等待再次开赛'}</h2>${finishedActions(r)}</section>`;
 }
+function normalizeRoomView(view){return view==='ai-judges'?'ai':view;}
+function roomRouteFromHash(){
+ if(!/^#room=\d+(?:&|$)/.test(location.hash))return null;
+ const params=new URLSearchParams(location.hash.slice(1));
+ const roomId=Number(params.get('room'));
+ return {roomId,view:normalizeRoomView(params.get('view')||'match'),scene:params.get('scene'),
+  round:Number(params.get('round'))||null,matchNumber:Number(params.get('match'))||null};
+}
+function writeRoomHash(){
+ const r=state.room;if(!r||!location.hash.startsWith('#room='))return;
+ const params=new URLSearchParams({room:r.id});
+ if(state.roomView!=='match')params.set('view',state.roomView);
+ if(state.roomScene!==(r.revealed_at?'results':'round'))params.set('scene',state.roomScene);
+ if(state.selectedRound!==r.current_round)params.set('round',state.selectedRound);
+ if(params.size>1)params.set('match',r.match_number);
+ const next='#'+params.toString();
+ if(location.hash!==next)history.replaceState(null,'',next);
+}
+function hasRevealedPersonas(r){return !!(r.personas_revealed&&r.seat_personas?.length);}
+function focusMatchResults(){
+ const title=$('#match-results-title');
+ if(title){title.focus({preventScroll:true});title.scrollIntoView({block:'start',behavior:'instant'});}
+}
 async function openRoom(id,options={}){
  clearDmState();const epoch=++state.roomContextEpoch,accountEpoch=state.personalModelEpoch,uid=state.me?.user?.uid,csrf=state.me?.user?.csrf;
- state.roomRefreshVersion=(state.roomRefreshVersion||0)+1;state.roomId=id;state.room=null;state.selectedRound=options.round||null;state.roomView=options.view||'match';state.chat=[];state.chatDraft='';
+ state.roomRefreshVersion=(state.roomRefreshVersion||0)+1;state.roomId=id;state.room=null;state.selectedRound=options.round||null;state.roomView=normalizeRoomView(options.view||'match');state.chat=[];state.chatDraft='';
  const current=()=>state.roomContextEpoch===epoch&&state.personalModelEpoch===accountEpoch&&state.roomId===id&&state.me?.user?.uid===uid&&state.me?.user?.csrf===csrf;
  try{
   const r=await api(`/api/rooms/${id}`);if(!current())return;
   state.serverTimeOffset=Date.parse(r.server_now||new Date().toISOString())-Date.now();state.room=r;state.typing={};
-  state.selectedRound=options.round&&r.rounds.some(x=>x.number===options.round)?options.round:r.current_round;history.replaceState(null,'',`#room=${id}`);
-  await loadPersonalModels().catch(()=>{});if(!current())return;
+  const sameMatch=!options.matchNumber||options.matchNumber===r.match_number;
+  if(!sameMatch)state.roomView='match';
+  state.roomScene=(sameMatch&&options.scene)||(r.revealed_at?'results':'round');
+  state.selectedRound=options.round&&(!options.matchNumber||options.matchNumber===r.match_number)&&r.rounds.some(x=>x.number===options.round)?options.round:r.current_round;history.replaceState(null,'',`#room=${id}`);
+  if(r.can_manage&&!r.revealed_at)await loadPersonalModels().catch(()=>{});if(!current())return;
   if(!r.is_judge&&r.status!=='finished')await loadRoomChat().catch(()=>{});if(!current())return;
   renderRoom();connectWs(id);maybeNotifyJudge();
  }catch(e){if(!current())return;state.roomId=null;state.room=null;state.chat=[];history.replaceState(null,'',location.pathname);toast(e.message);await loadLobby();}
@@ -211,7 +309,7 @@ async function loadPersonalModels(){
   const current=next.find(p=>Number(p.id)===Number(id));
   if(!current||result.profileSnapshot!==personalModelTestFingerprint(current))invalidatePersonalModelTest(Number(id));
  }
- state.personalModels=next;state.modelApiEnabled=data.model_api_enabled!==false;return state.personalModels;
+ state.personalModels=next;state.personalModelsLoaded=true;state.modelApiEnabled=data.model_api_enabled!==false;return state.personalModels;
 }
 
 async function loadModelOperationRecords(){
@@ -230,21 +328,44 @@ async function loadModelOperationRecords(){
 }
 async function loadRoomChat(){
  const r=state.room;if(!r||r.is_judge||r.status==='finished'){state.chat=[];return;}
+ const context=captureRoomOperationContext();
  const data=await api(`/api/rooms/${r.id}/chat?match_number=${r.match_number}`);
- if(state.roomId===r.id&&state.room?.match_number===data.match_number&&state.room?.status!=='finished'&&!state.room?.is_judge)state.chat=data.messages||[];
+ if(isCurrentRoomContext(context,false)&&state.room.match_number===data.match_number&&state.room.status!=='finished'&&!state.room.is_judge){
+  // Messages broadcast while the snapshot was in flight may already be on screen.
+  state.chat=mergeMessages(data.messages,state.chat);
+ }
 }
 function chatMessageHtml(m){return `<article class="chat-message"><div class="chat-meta"><strong>${esc(m.sender_name)}</strong><span class="chat-uid">${esc(m.sender_uid)}</span><time>${esc(shortDate(m.created_at))}</time></div><div class="chat-body">${esc(m.text)}</div></article>`;}
 function addChatMessage(message){
  if(!message||state.chat.some(x=>x.id===message.id))return;
  state.chat.push(message);state.chat.sort((a,b)=>a.id-b.id);
- const list=$('#chatMessages');if(list){list.innerHTML=state.chat.map(chatMessageHtml).join('')||D('暂无聊天消息');list.scrollTop=list.scrollHeight;}
+ const list=$('#chatMessages');
+ if(list){list.innerHTML=state.chat.map(chatMessageHtml).join('')||D('暂无聊天消息');list.scrollTop=list.scrollHeight;}
+ const count=$('#chatMessageCount');if(count)count.textContent=state.chat.length+' 条消息';
+}
+const messageLength=text=>Array.from(text).length;
+function messageValidation(text){
+ return messageLength(text)>2000?'消息不能超过 2000 字':/^[\p{White_Space}\u001c-\u001f]*$/u.test(text)?'请输入消息，不能只包含空白。':'';
+}
+function messageComposer(type,id,text,placeholder,extra=''){
+ const count=messageLength(text);
+ return `<form data-form="${type}"${extra} class="chat-compose"><label class="field" for="${id}">${type==='chat'?'发送消息':'私信内容'}</label><textarea id="${id}" name="text" ${type==='chat'?'data-chat-draft':''} placeholder="${placeholder}" aria-describedby="${id}Count">
+${esc(text)}</textarea><div class="form-actions"><span id="${id}Count" class="hint message-length" data-message-length>${count} / 2000 字</span><button class="primary" type="submit">发送</button></div>${count>2000?'<p class="form-error" data-form-error role="alert">消息不能超过 2000 字</p>':''}</form>`;
+}
+function updateMessageLength(form){
+ if(!form)return;
+ const length=form.querySelector('[data-message-length]');
+ if(!length)return;
+ const count=messageLength(form.elements.text.value);
+ length.textContent=count+' / 2000 字';
+ formError(form,count>2000?'消息不能超过 2000 字':'');
 }
 function renderPublicChat(r){
  const messages=state.chat||[];
- return `<section class="card chat-card"><div class="label-line"><div><div class="overline">ROOM CHAT / MATCH ${r.match_number}</div><h2>公共聊天</h2></div><span class="pill">${messages.length} 条消息</span></div>
+ return `<section class="card chat-card"><div class="label-line"><div><div class="overline">ROOM CHAT / MATCH ${r.match_number}</div><h2>公共聊天</h2></div><span class="pill" id="chatMessageCount">${messages.length} 条消息</span></div>
  
  <div id="chatMessages" class="chat-list" aria-live="polite" aria-relevant="additions text">${messages.map(chatMessageHtml).join('')||D('暂无聊天消息')}</div>
- ${r.status==='open'?`<form data-form="chat" class="chat-compose"><label class="field" for="roomChatInput">发送消息</label><textarea id="roomChatInput" name="text" data-chat-draft maxlength="2000" required placeholder="输入纯文本消息（最多 2000 字）">${esc(state.chatDraft)}</textarea><div class="form-actions"><span class="hint">纯文本 · 2000 字以内</span><button class="primary" type="submit">发送</button></div></form>`:'<p class="hint spaced">'+(r.status==='closed'?'房间已关闭，聊天记录保留。':'本场比赛已完赛，公共聊天已关闭。')+'</p>'}
+ ${r.status==='open'?messageComposer('chat','roomChatInput',state.chatDraft,'输入公共聊天消息'):'<p class="hint spaced">'+(r.status==='closed'?'房间已关闭，聊天记录保留。':'本场比赛已完赛，公共聊天已关闭。')+'</p>'}
  </section>`;
 }
 const myDraft=(name,defaultText='')=>esc(state.drafts[`${state.roomId}:${state.room?.match_number}:${state.selectedRound}:${name}`]??defaultText);
@@ -276,9 +397,8 @@ function updateTypingBadges(){
 function maybeNotifyJudge(){
  const r=state.room;
  // 真人裁判可直接查看匿名回复；AI 裁判需主持人代录，因此主持人也要收到提醒。
- if(!r || r.records_deleted || (!r.is_judge && !r.can_manage))return;
+ if(!r||r.records_deleted||r.revealed_at||(!r.is_judge&&!r.can_manage))return;
  const rd=r.rounds?.find(x=>x.number===r.current_round);
- // 不依赖比赛是否结束：最后一轮已提交、随后结算也不能漏掉提醒。
  if(!rd || rd.status!=='revealed')return;
  const key=`judge-ready-v1.5-${r.id}-${r.match_number}-${rd.number}-${state.me?.user?.id||0}-${r.is_judge?'human-judge':'host'}`;
  if(sessionStorage.getItem(key))return;
@@ -301,29 +421,51 @@ function makeRoster(r){
  const people=[...r.humans.map(h=>({...h,role:'人类',label:h.name})),...r.ais.map(a=>({...a,role:'AI',label:a.name}))].sort((a,b)=>a.alias.localeCompare(b.alias));
  return people.map(p=>`<div class="roster-person"><div class="person-left"><span class="alias">${esc(p.alias)}</span><div style="min-width:0"><span class="person-name" title="${esc(p.label)}">${esc(p.label)}</span><span class="roster-role">${p.role==='人类'?'人类 · '+esc(p.uid):'AI 参赛位'}${p.alias===r.mine?' · 我':''}</span></div></div><span class="pill ${submitted.has(p.alias)?'ok':''}" ${p.role==='人类'&&p.alias===r.mine?`data-typing-alias="${esc(p.alias)}"`:''} title="本轮提交状态">${submitted.has(p.alias)?'√':p.role==='人类'&&p.alias===r.mine?(state.selectedRound===r.current_round&&state.typing[p.alias]?'....':'X'):'—'}</span>${p.role==='人类'&&p.alias!==r.mine?`<button class="small" data-action="friend-from-room" data-uid="${esc(p.uid)}">加好友</button>`:''}</div>`).join('')||D('等待人类玩家加入');
 }
-function profileReturnFromHash(){const m=/^#profile\?room=(\d+)&view=([^&]+)&round=(\d+)(?:&match=(\d+))?$/.exec(location.hash);return m?{roomId:Number(m[1]),view:decodeURIComponent(m[2]),round:Number(m[3]),matchNumber:m[4]?Number(m[4]):null}:null;}
+function profileHashParams(){return new URLSearchParams(location.hash.split('?')[1]||'');}
+function profileReturnFromHash(){
+ const params=profileHashParams(),roomId=Number(params.get('room'));
+ return Number.isSafeInteger(roomId)&&roomId>0?{roomId,view:normalizeRoomView(params.get('view')||'match'),scene:params.get('scene'),
+  round:Number(params.get('round'))||1,matchNumber:Number(params.get('match'))||null}:null;
+}
+function writeProfileHash(){
+ const params=new URLSearchParams(),back=state.personalReturn;
+ if(back?.roomId){params.set('room',back.roomId);params.set('view',back.view);if(back.scene)params.set('scene',back.scene);params.set('round',back.round||1);if(back.matchNumber)params.set('match',back.matchNumber);}
+ if(state.profileSection!=='basic')params.set('section',state.profileSection);
+ history.replaceState(null,'','#profile'+(params.size?'?'+params:''));
+}
 function stopAccountSocket(){
  if(state.dmReconnect)clearTimeout(state.dmReconnect);state.dmReconnect=null;
- if(state.dmSocket){const ws=state.dmSocket;state.dmSocket=null;ws.onclose=null;try{ws.close();}catch{}}
+ if(state.dmSocket){
+  const ws=state.dmSocket;state.dmSocket=null;ws.onclose=null;
+  if(ws.__pendingAccountEvents)ws.__pendingAccountEvents.length=0;
+  try{ws.close();}catch{}
+ }
 }
-function stopDmWs(){stopAccountSocket();}
 function clearDmState(){
- state.dmUid=null;state.dmMessages=[];state.dmBeforeId=null;state.dmHasMore=false;
+ state.dmUid=null;state.dmMessages=[];state.dmBeforeId=null;state.dmHasMore=false;state.dmHistoryLoaded=false;
+ state.dmSyncedThrough=0;state.dmCatchupNeeded=false;state.dmSync=null;
  state.dmOtherName='';state.dmCanSend=false;state.dmPending=null;state.dmDraft='';state.dmLoadVersion++;
 }
-async function loadSocial(){
- const uid=state.me?.user?.uid,csrf=state.me?.user?.csrf,epoch=state.personalModelEpoch,version=++state.socialEpoch;
- const data=await api('/api/me/social');
- if(state.socialEpoch!==version||state.personalModelEpoch!==epoch||state.me?.user?.uid!==uid||state.me?.user?.csrf!==csrf)return state.social;
- state.social=data;
- if(state.dmUid){
-  const conv=state.social.conversations?.find(x=>x.uid===state.dmUid);
-  if(conv){state.dmCanSend=!!conv.can_send;if(conv.display_name)state.dmOtherName=conv.display_name;if(!conv.can_send){state.dmPending=null;state.dmDraft='';}}
-  else {state.dmCanSend=false;state.dmPending=null;state.dmDraft='';}
+function loadSocial({afterCurrent=false}={}){
+ if(!state.me)return Promise.resolve(null);
+ if(state.socialLoad){
+  if(afterCurrent)state.socialLoad.again=true;
+  return state.socialLoad.promise;
  }
- return state.social;
+ const context=capturePersonalCenterContext(),job={again:false};
+ state.socialLoad=job;
+ job.promise=(async()=>{
+  do{
+   job.again=false;
+   const version=++state.socialEpoch,data=await api('/api/me/social');
+   if(!isCurrentPersonalModelAccountContext(context)||state.socialEpoch!==version)return null;
+   state.social=data;
+  }while(job.again);
+  return state.social;
+ })().finally(()=>{if(state.socialLoad===job)state.socialLoad=null;});
+ return job.promise;
 }
-function mergeDmMessages(...groups){
+function mergeMessages(...groups){
  const map=new Map();for(const group of groups)for(const message of group||[])map.set(Number(message.id),message);
  return [...map.values()].sort((a,b)=>Number(a.id)-Number(b.id));
 }
@@ -331,52 +473,113 @@ function mergeLedgerEntries(...groups){
  const map=new Map();for(const group of groups)for(const entry of group||[])map.set(Number(entry.id),entry);
  return [...map.values()].sort((a,b)=>Number(b.id)-Number(a.id));
 }
-function captureDmDraft(){
- const form=$('#dmPanel form[data-form="dm-send"]');
- if(form&&form.dataset.uid===state.dmUid){
-  const textarea=form.querySelector('textarea[name="text"]');
-  if(textarea)state.dmDraft=textarea.value;
- }
-}
 function dmMessageHtml(m){
- return `<div class="feed-item dm-message ${m.mine?'mine':''}"><strong>${m.mine?'我':esc(m.sender_name)}</strong><div class="feed-text">${esc(m.text)}</div><div class="tiny muted">${esc(shortDate(m.created_at))}</div></div>`;
+ return `<div class="feed-item dm-message ${m.mine?'mine':''}" data-message-id="${esc(m.id)}"><strong>${m.mine?'我':esc(m.sender_name)}</strong><div class="feed-text">${esc(m.text)}</div><div class="tiny muted">${esc(shortDate(m.created_at))}</div></div>`;
 }
 function renderDmPanel(){
  const box=$('#dmPanel');if(!box)return;
- captureDmDraft();
- const uid=state.dmUid;if(!uid){box.innerHTML='';return;}
+ const uid=state.dmUid;
+ if(!uid){box.replaceChildren();delete box.dataset.uid;return;}
+ if(box.dataset.uid!==uid){
+  box.dataset.uid=uid;
+  box.innerHTML='<div class="divider"></div><div class="label-line"><h3 id="dmTitle"></h3><button class="small" data-action="dm-close">收起</button></div>'+
+   '<div class="feed" id="dmFeed" aria-live="polite" aria-relevant="additions"></div><div id="dmOlder"></div><div id="dmCompose"></div>';
+ }
  const friend=state.social?.friends?.find(x=>x.uid===uid);
  const conv=state.social?.conversations?.find(x=>x.uid===uid);
- const title=friend?.note||conv?.note||state.dmOtherName||uid;
- const canSend=conv?!!conv.can_send:state.dmCanSend;
- box.innerHTML=`<div class="divider"></div><div class="label-line"><h3>与 ${esc(title)}（${esc(uid)}）私信</h3><button class="small" data-action="dm-close">收起</button></div><div class="feed" id="dmFeed" aria-live="polite">${state.dmMessages.map(dmMessageHtml).join('')||D('暂无消息')}</div>${state.dmHasMore?`<button class="small" data-action="dm-older" data-uid="${esc(uid)}">加载更早消息</button>`:''}${canSend?`<form data-form="dm-send" data-uid="${esc(uid)}"><textarea name="text" maxlength="2000" required placeholder="输入私信">${esc(state.dmDraft||'')}</textarea><div class="form-actions"><span class="hint">纯文本 · 最多 2000 字</span><button class="primary" type="submit">发送</button></div></form>`:D('好友关系已解除，只能查看历史消息。')}`;
- const feed=$('#dmFeed');if(feed)feed.scrollTop=feed.scrollHeight;
+ const title=(friend?.note||conv?.note||state.dmOtherName||uid);
+ const heading=$('#dmTitle'),text='与 '+title+'（'+uid+'）私信';if(heading.textContent!==text)heading.textContent=text;
+ const feed=$('#dmFeed'),follow=feed.scrollHeight-feed.clientHeight-feed.scrollTop<20;
+ reconcileDmFeed(feed);
+ if(follow)feed.scrollTop=feed.scrollHeight;
+ updateSocialRegion('#dmOlder',state.dmHasMore?`<button class="small" data-action="dm-older" data-uid="${esc(uid)}">加载更早消息</button>`:'');
+ const compose=$('#dmCompose'),canSend=conv?!!conv.can_send:state.dmCanSend;
+ if(canSend&&!compose.querySelector('form')){
+  compose.innerHTML=messageComposer('dm-send','dmMessageInput',state.dmDraft,'输入私信',` data-uid="${esc(uid)}"`);
+ }else if(!canSend&&(compose.querySelector('form')||!compose.querySelector('.hint'))){
+  compose.innerHTML=state.dmOtherName||conv?D('好友关系已解除，只能查看历史消息。'):'';
+ }
 }
-async function markDmRead(uid,messageId,{refresh=true,accountUid=state.me?.user?.uid}={}){
- if(!messageId)return;
- const accountCsrf=state.me?.user?.csrf,accountEpoch=state.personalModelEpoch;
+function reconcileDmFeed(feed){
+ const existing=new Map([...feed.querySelectorAll('[data-message-id]')].map(el=>[Number(el.dataset.messageId),el]));
+ if(!state.dmMessages.length){if(!feed.firstChild)feed.innerHTML=D('暂无消息');return;}
+ feed.querySelector('.hint')?.remove();
+ let previous=null;
+ for(const entry of state.dmMessages){
+  const id=Number(entry.id);let node=existing.get(id);
+  if(!node){const template=document.createElement('template');template.innerHTML=dmMessageHtml(entry);node=template.content.firstElementChild;}
+  const expected=previous?previous.nextElementSibling:feed.firstElementChild;
+  if(node!==expected)feed.insertBefore(node,expected);
+  existing.delete(id);previous=node;
+ }
+ for(const node of existing.values())node.remove();
+}
+function isDmOpen(uid){
+ return location.hash.startsWith('#profile')&&state.profileSection==='messages'&&state.dmUid===uid&&$('#dmPanel')?.dataset.uid===uid;
+}
+function isDmVisible(uid){return isDmOpen(uid)&&document.visibilityState==='visible';}
+async function markDmRead(uid,messageId){
+ if(!isDmVisible(uid)||!messageId||messageId<=(state.dmReadPositions[uid]||0))return;
+ const context=capturePersonalCenterContext();
  await api('/api/messages/'+encodeURIComponent(uid)+'/read',{method:'POST',body:{last_read_message_id:Number(messageId)}});
- if(state.me?.user?.uid!==accountUid||state.me?.user?.csrf!==accountCsrf||state.personalModelEpoch!==accountEpoch)return;
- if(refresh){
-  await loadSocial();
-  if(location.hash.startsWith('#profile')&&state.me?.user?.uid===accountUid&&state.me?.user?.csrf===accountCsrf&&state.personalModelEpoch===accountEpoch)refreshSocialPanel();
+ if(isCurrentPersonalModelAccountContext(context)){
+  state.dmReadPositions[uid]=Math.max(Number(messageId),state.dmReadPositions[uid]||0);
+  // The read was committed even when the account socket cannot deliver its update.
+  refreshSocialUi({afterCurrent:true}).catch(()=>{});
  }
 }
 async function openDm(uid){
- const version=++state.dmLoadVersion,accountUid=state.me?.user?.uid,accountCsrf=state.me?.user?.csrf,accountEpoch=state.personalModelEpoch;
- if(state.dmUid!==uid)state.dmDraft='';
- state.dmUid=uid;state.dmMessages=[];state.dmBeforeId=null;state.dmHasMore=false;
- renderDmPanel();
- const data=await api('/api/messages/'+encodeURIComponent(uid));
- if(version!==state.dmLoadVersion||state.dmUid!==uid||state.me?.user?.uid!==accountUid||state.me?.user?.csrf!==accountCsrf||state.personalModelEpoch!==accountEpoch)return null;
- state.dmOtherName=data.other_name;state.dmCanSend=!!data.can_send;
- state.dmMessages=mergeDmMessages(data.messages,state.dmMessages);
- state.dmBeforeId=data.next_before_id;state.dmHasMore=!!data.has_more;
- renderDmPanel();
- if(data.last_received_message_id)await markDmRead(uid,data.last_received_message_id,{refresh:false,accountUid}).catch(()=>{});
- await loadSocial();
- if(location.hash.startsWith('#profile')&&state.me?.user?.uid===accountUid&&state.me?.user?.csrf===accountCsrf&&state.personalModelEpoch===accountEpoch&&state.dmLoadVersion===version&&state.dmUid===uid)refreshSocialPanel();
- return state.dmLoadVersion===version&&state.dmUid===uid?version:null;
+ if(state.dmUid!==uid){
+  clearDmState();state.dmUid=uid;state.dmDraft=state.dmDrafts[uid]||'';state.dmPending=state.dmPendings[uid]||null;
+ }
+ renderDmPanel();await syncOpenDm({afterCurrent:true});
+}
+function syncOpenDm({afterCurrent=false}={}){
+ const uid=state.dmUid;
+ if(!uid||!isDmOpen(uid))return;
+ const version=state.dmLoadVersion,catchupVersion=state.dmCatchupVersion,context=capturePersonalCenterContext();
+ const active=state.dmSync;
+ const sameConversation=()=>isCurrentPersonalModelAccountContext(context)&&state.dmLoadVersion===version&&state.dmUid===uid;
+ if(active?.uid===uid&&active.version===version&&(afterCurrent||active.catchupVersion===catchupVersion)){
+  if(afterCurrent&&!active.followup){
+   // The in-flight snapshot can predate this navigation. Multiple entries share
+   // one follow-up and its result, even if the earlier caller's request failed.
+   const continueSync=()=>{if(sameConversation()&&isDmOpen(uid))return syncOpenDm();};
+   active.followup=active.promise.then(continueSync,continueSync);
+  }
+  return active.followup||active.promise;
+ }
+ const job={uid,version,catchupVersion},path='/api/messages/'+encodeURIComponent(uid);
+ const current=()=>sameConversation()&&state.dmSync===job;
+ const boundary=state.dmHistoryLoaded?state.dmSyncedThrough:null;
+ state.dmSync=job;
+ job.promise=(async()=>{
+  const latest=await api(path);
+  if(!current())return;
+  let earliest=latest;
+  const pages=[latest.messages];
+  // A recent WebSocket message is not proof that earlier messages arrived.
+  // A null boundary means first open (load one page); zero is a
+  // confirmed empty history and must be fully caught up on recovery.
+  while(boundary!==null&&earliest.has_more&&Number(earliest.next_before_id)>boundary){
+   earliest=await api(path+'?before_id='+encodeURIComponent(earliest.next_before_id));
+   if(!current())return;
+   pages.push(earliest.messages);
+  }
+  state.dmOtherName=latest.other_name;state.dmCanSend=!!latest.can_send;
+  if(boundary===null||!state.dmMessages.length||Number(earliest.messages[0]?.id)<Number(state.dmMessages[0]?.id)){
+   state.dmBeforeId=earliest.next_before_id;state.dmHasMore=!!earliest.has_more;
+  }
+  state.dmHistoryLoaded=true;
+  state.dmSyncedThrough=Math.max(boundary??0,Number(latest.messages.at(-1)?.id||0));
+  // A socket closing cannot invalidate an otherwise current HTTP response,
+  // but the next subscription still needs to catch up since that close.
+  if(state.dmCatchupVersion===catchupVersion)state.dmCatchupNeeded=false;
+  state.dmMessages=mergeMessages(...pages,state.dmMessages);
+  renderDmPanel();
+  await markDmRead(uid,latest.last_received_message_id);
+ })().finally(()=>{if(state.dmSync===job)state.dmSync=null;});
+ return job.promise;
 }
 async function loadOlderDm(uid){
  if(uid!==state.dmUid||!state.dmBeforeId)return;
@@ -385,16 +588,16 @@ async function loadOlderDm(uid){
  const feed=$('#dmFeed'),oldHeight=feed?.scrollHeight||0,oldTop=feed?.scrollTop||0;
  const page=await api('/api/messages/'+encodeURIComponent(uid)+'?before_id='+encodeURIComponent(state.dmBeforeId));
  if(uid!==state.dmUid||state.me?.user?.uid!==accountUid||state.me?.user?.csrf!==accountCsrf||state.personalModelEpoch!==accountEpoch||state.dmLoadVersion!==version)return;
- state.dmMessages=mergeDmMessages(page.messages,state.dmMessages);
+ state.dmMessages=mergeMessages(page.messages,state.dmMessages);
  state.dmBeforeId=page.next_before_id;state.dmHasMore=!!page.has_more;
  renderDmPanel();
  const next=$('#dmFeed');if(next)next.scrollTop=next.scrollHeight-oldHeight+oldTop;
 }
 async function loadPointsLedger({reset=false}={}){
- const accountUid=state.me?.user?.uid,before=reset?null:state.pointsLedgerBeforeId;
+ const context=capturePersonalCenterContext(),before=reset?null:state.pointsLedgerBeforeId;
  const params=new URLSearchParams({limit:'20'});if(before)params.set('before_id',String(before));
  const data=await api('/api/me/points/ledger?'+params.toString());
- if(state.me?.user?.uid!==accountUid)return;
+ if(!isCurrentPersonalModelAccountContext(context))return;
  state.pointsLedgerEntries=reset?data.entries:mergeLedgerEntries(state.pointsLedgerEntries,data.entries);
  state.pointsLedgerBeforeId=data.next_before_id;state.pointsLedgerHasMore=!!data.has_more;state.pointsLedgerLoaded=true;
  renderPointsLedger();
@@ -408,20 +611,41 @@ function renderPointsLedger(){
  }).join('')||D('暂无积分流水');
  el.innerHTML=rows+(state.pointsLedgerHasMore?'<button class="small spaced" data-action="points-ledger-more">加载更多</button>':'');
 }
-function refreshSocialPanel(){
- const panel=$('#socialPanel');if(!panel)return;
- captureDmDraft();
- const holder=document.createElement('div');
- holder.innerHTML=renderSocialPanel();
- const next=holder.firstElementChild;
- if(next)panel.replaceWith(next);
- renderDmPanel();renderPointsLedger();
+function updateSocialRegion(selector,html){
+ const target=$(selector);if(!target||target.dataset.rendered===html)return;
+ const active=target.contains(document.activeElement)?document.activeElement.dataset:null,scroll=target.scrollTop;
+ const focusAction=active?.action,focusKey=active?.uid||active?.id;
+ target.innerHTML=html;target.dataset.rendered=html;target.scrollTop=scroll;
+ if(focusAction){
+  [...target.querySelectorAll('[data-action]')].find(el=>el.dataset.action===focusAction&&(el.dataset.uid||el.dataset.id)===focusKey)?.focus({preventScroll:true});
+ }
 }
-async function refreshSocialUi(){
- const accountUid=state.me?.user?.uid,accountCsrf=state.me?.user?.csrf,accountEpoch=state.personalModelEpoch;
- await loadSocial();
- if(state.me?.user?.uid!==accountUid||state.me?.user?.csrf!==accountCsrf||state.personalModelEpoch!==accountEpoch)return;
- if(location.hash.startsWith('#profile'))refreshSocialPanel();
+function refreshSocialPanel(){
+ if(!$('#profileContent'))return;
+ const requests=state.social?.incoming?.length||0;
+ const unread=(state.social?.conversations||[]).reduce((sum,c)=>sum+Number(c.unread_count||0),0);
+ app.querySelectorAll('[data-profile-badge]').forEach(b=>{
+  const friendly=b.dataset.profileBadge==='requests',group=b.dataset.profileBadge==='social';
+  const count=friendly?requests:group?unread+requests:unread;
+  const text=friendly?requests+' 待处理':group?[unread?unread+' 未读':'',requests?requests+' 待处理':''].filter(Boolean).join(' · '):unread+' 未读';
+  b.hidden=!count;if(b.textContent!==text)b.textContent=text;
+ });
+ if(state.social&&profileSectionResources[state.profileSection]==='social'&&$('#profileContent [data-profile-load]')){
+  renderProfileContent();return;
+ }
+ const regions={friends:'#socialFriends',requests:'#socialRequests',messages:'#socialConversations',points:'#socialPoints'};
+ const currentRegion=regions[state.profileSection];
+ if(currentRegion)updateSocialRegion(currentRegion,renderSocialSection(state.profileSection));
+ if(state.profileSection==='messages')renderDmPanel();
+}
+async function refreshSocialUi(options={}){
+ const context=capturePersonalCenterContext();
+ await loadSocial(options);
+ if(isCurrentPersonalModelAccountContext(context))refreshSocialPanel();
+}
+function receiveOnce(seen,id){
+ if(seen.has(id))return false;
+ seen.add(id);return true;
 }
 function connectDmWs(){
  const uid=state.me?.user?.uid,csrf=state.me?.user?.csrf,epoch=state.personalModelEpoch;
@@ -429,24 +653,17 @@ function connectDmWs(){
  if(state.dmSocket&&state.dmSocket.__accountUid===uid&&state.dmSocket.__accountCsrf===csrf&&state.dmSocket.__accountEpoch===epoch&&state.dmSocket.readyState!==WebSocket.CLOSED)return;
  stopAccountSocket();
  const proto=location.protocol==='https:'?'wss:':'ws:';
- const ws=new WebSocket(`${proto}//${location.host}/ws/messages`);state.dmSocket=ws;
+ const ws=new WebSocket(`${proto}//${location.host}/ws/messages?uid=${encodeURIComponent(uid)}`);state.dmSocket=ws;
  ws.__accountUid=uid;ws.__accountCsrf=csrf;ws.__accountEpoch=epoch;
  const current=()=>state.dmSocket===ws&&state.me?.user?.uid===uid&&state.me?.user?.csrf===csrf&&state.personalModelEpoch===epoch;
- ws.onopen=async()=>{
+ const pending=ws.__pendingAccountEvents=[];
+ let confirming=false;
+ async function deliver(message){
   if(!current())return;
-  try{await loadSocial();}catch{}
-  if(!current())return;
-  try{if(typeof loadRoomInvites==='function')await loadRoomInvites();}catch{}
-  if(!current())return;
-  if(location.hash.startsWith('#profile')){
-   try{if(state.dmUid)await openDm(state.dmUid);else refreshSocialPanel();}catch{}
-  }
- };
- ws.onmessage=async event=>{
-  if(!current())return;
-  let message;try{message=JSON.parse(event.data)}catch{return;}
   if(message.type==='social_updated'){
-   await refreshSocialUi();
+   const request=message.friend_request;
+   if(request&&receiveOnce(state.friendEventIds,request.id+':'+request.created_at))toast('收到新的好友申请。');
+   await refreshSocialUi({afterCurrent:true}).catch(()=>{});
    if(!current())return;
    if(typeof loadRoomInvites==='function')await loadRoomInvites().catch(()=>{});
    if(!current())return;
@@ -462,43 +679,68 @@ function connectDmWs(){
    return;
   }
   if(message.type==='points_updated'){
-   await refreshSocialUi();
+   await refreshSocialUi({afterCurrent:true}).catch(()=>{});
    if(!current())return;
-   if(state.pointsLedgerLoaded)await loadPointsLedger({reset:true});
+   if(state.pointsLedgerLoaded)await loadPointsLedger({reset:true}).catch(()=>{});
    return;
   }
   if(message.type==='name_lock_updated'){
-   const pageContext=capturePersonalCenterContext();
-   if(!isCurrentPersonalCenterContext(pageContext))return;
-   try{
-    const refreshedMe=await api('/api/me');
-    if(!current()||!isCurrentPersonalCenterContext(pageContext)||refreshedMe.user?.uid!==uid)return;
-    state.me=refreshedMe;
-    renderPersonalCenter();
-   }catch{}
+   if($('#profileContent'))await refreshProfileAccount();
    return;
   }
   if(message.type==='dm_message'){
-   const otherUid=message.other_uid,entry=message.message;if(!otherUid||!entry)return;
-   if(location.hash.startsWith('#profile')&&state.dmUid===otherUid){
-    state.dmMessages=mergeDmMessages(state.dmMessages,[entry]);renderDmPanel();
-    if(!entry.mine)await markDmRead(otherUid,entry.id,{refresh:false,accountUid:uid}).catch(()=>{});
-    if(!current())return;
+   const otherUid=message.other_uid,entry=message.message;
+   if(!otherUid||!entry||!receiveOnce(state.dmEventIds,entry.id))return;
+   const visible=isDmVisible(otherUid);
+   if(state.dmUid===otherUid){
+    state.dmMessages=mergeMessages(state.dmMessages,[entry]);renderDmPanel();
    }
-   await refreshSocialUi();
-   if(!current())return;
+   if(!entry.mine){
+    if(visible){
+     try{
+      if(!state.dmHistoryLoaded||state.dmCatchupNeeded||state.dmSync)await syncOpenDm();
+      if(current()&&!state.dmCatchupNeeded)await markDmRead(otherUid,entry.id);
+     }catch{}
+    }else toast('收到新的私信。');
+   }
+   if(current())await refreshSocialUi({afterCurrent:true}).catch(()=>{});
   }
- };
- ws.onclose=async event=>{
-  if(state.dmSocket!==ws)return;
-  const context=capturePersonalCenterContext();state.dmSocket=null;
-  if(context.uid!==uid||state.me?.user?.uid!==uid||state.me?.user?.csrf!==csrf||state.personalModelEpoch!==epoch)return;
-  if(event.code===1008){
-   try{const currentMe=await api('/api/me');if(state.me?.user?.uid!==uid||state.personalModelEpoch!==epoch)return;if(currentMe.user?.uid!==uid){state.me=currentMe;clearPersonalModelState();await init();}else{state.me=currentMe;state.dmReconnect=setTimeout(()=>{if(state.me?.user?.uid===uid&&state.personalModelEpoch===epoch)connectDmWs();},1000);}}
-   catch{if(state.me?.user?.uid!==uid||state.personalModelEpoch!==epoch)return;state.me=null;clearPersonalModelState();renderAuth();}
+ }
+ ws.onmessage=async event=>{
+  if(!current())return;
+  let message;try{message=JSON.parse(event.data)}catch{return;}
+  if(message.type!=='connected'){
+   if(ws.__sessionReady)await deliver(message);
+   else pending.push(message);
    return;
   }
-  state.dmReconnect=setTimeout(()=>{if(state.me?.user?.uid===uid&&state.me?.user?.csrf===csrf&&state.personalModelEpoch===epoch)connectDmWs();},3000);
+  if(confirming)return;
+  confirming=true;
+  try{
+   if(!await confirmAccountSession()||!current())return;
+  }catch{if(current())ws.close();return;}
+  ws.__sessionReady=true;
+  refreshSocialUi().catch(()=>{});
+  syncOpenDm()?.catch(()=>{});
+  if(typeof loadRoomInvites==='function')loadRoomInvites().catch(()=>{});
+  // Replay only after the cookie is verified, through the same visibility
+  // and deduplication path as notifications received on a ready socket.
+  while(current()&&pending.length)await deliver(pending.shift());
+ };
+ ws.onclose=async event=>{
+  pending.length=0;
+  if(state.dmSocket!==ws)return;
+  const context=capturePersonalCenterContext();state.dmSocket=null;
+  state.dmCatchupNeeded=true;state.dmCatchupVersion++;
+  if(event.code===1008){
+   try{if(!await confirmAccountSession())return;}
+   catch{if(!isCurrentPersonalModelAccountContext(context))return;}
+  }
+  if(!isCurrentPersonalModelAccountContext(context)||state.dmSocket)return;
+  state.dmReconnect=setTimeout(async()=>{
+   try{if(await confirmAccountSession()&&isCurrentPersonalModelAccountContext(context))connectDmWs();}
+   catch{if(isCurrentPersonalModelAccountContext(context))connectDmWs();}
+  },3000);
  };
  ws.onerror=()=>{};
 }
@@ -514,48 +756,54 @@ function isCurrentPersonalCenterContext(context){
  return isCurrentPersonalModelAccountContext(context)&&
   state.roomContextEpoch===context.pageEpoch&&location.hash.startsWith('#profile');
 }
-function capturePersonalSessionContext(socket=state.dmSocket){
- return {...capturePersonalCenterContext(),socket};
-}
-function isCurrentPersonalSessionContext(context){
- return isCurrentPersonalCenterContext(context)&&state.dmSocket===context.socket;
-}
-async function openPersonalCenter(options={}){
- const epoch=++state.roomContextEpoch,uid=state.me?.user?.uid,csrf=state.me?.user?.csrf;
- state.roomRefreshVersion=(state.roomRefreshVersion||0)+1;
- if(!options.fromHash){state.personalReturn=state.roomId&&state.room?{roomId:state.roomId,view:state.roomView,round:state.selectedRound,matchNumber:state.room.match_number}:null;}
- else if(!state.personalReturn)state.personalReturn=profileReturnFromHash();
- stopWs();const back=state.personalReturn;const hash=back?.roomId?`#profile?room=${back.roomId}&view=${encodeURIComponent(back.view)}&round=${back.round||1}${back.matchNumber?'&match='+back.matchNumber:''}`:'#profile';history.replaceState(null,'',hash);
- const context={accountEpoch:state.personalModelEpoch,pageEpoch:epoch,uid,csrf};
+async function refreshProfileAccount(){
+ const context=capturePersonalCenterContext(),version=++state.profileMeVersion;
+ const current=()=>isCurrentPersonalCenterContext(context)&&version===state.profileMeVersion;
  try{
-  const refreshedMe=await api('/api/me');if(!isCurrentPersonalCenterContext(context))return;state.me=refreshedMe;
-  await loadPersonalModels();if(!isCurrentPersonalCenterContext(context))return;
-  await loadModelOperationRecords();if(!isCurrentPersonalCenterContext(context))return;
-  await loadSocial();if(!isCurrentPersonalCenterContext(context))return;
-  renderPersonalCenter();connectDmWs();
- }catch(error){if(!isCurrentPersonalCenterContext(context))return;throw error;}
+  const me=await api('/api/me');if(!current()||me.user?.uid!==context.uid||me.user?.csrf!==context.csrf)return;
+  state.me=me;updateProfileName();
+  const status=$('#profileAccountRefresh');if(status)status.hidden=true;
+ }catch(error){
+  if(!current())return;
+  const status=$('#profileAccountRefresh');if(status){status.hidden=false;status.querySelector('span').textContent=requestErrorMessage(error);}
+ }
+}
+function openPersonalCenter(options={}){
+ if(!state.me)return;
+ ++state.roomContextEpoch;++state.roomRefreshVersion;
+ state.personalReturn=options.fromHash?profileReturnFromHash():state.roomId&&state.room?{
+  roomId:state.roomId,view:state.roomView,scene:state.roomScene,round:state.selectedRound,matchNumber:state.room.match_number}:null;
+ const requested=options.fromHash?profileHashParams().get('section'):options.section;
+ state.profileSection=profileNavigation().some(g=>g.items.some(([id])=>id===requested))?requested:'basic';
+ stopWs();writeProfileHash();loadProfileSection({enteringProfile:true});renderPersonalCenter();connectDmWs();
+ if(state.profileSection==='messages')syncOpenDm({afterCurrent:true})?.catch(()=>{});
+ if(options.refreshAccount!==false)refreshProfileAccount();
 }
 async function returnFromPersonalCenter(){
  const back=state.personalReturn;state.personalReturn=null;clearDmState();
- if(back?.roomId){await openRoom(back.roomId,{view:back.view,round:back.round});return;}
+ if(back?.roomId){await openRoom(back.roomId,{view:back.view,scene:back.scene,round:back.round,matchNumber:back.matchNumber});return;}
  history.replaceState(null,'',location.pathname);state.roomId=null;state.room=null;await loadLobby();
 }
 function credentialStatusLabel(p){if(!state.modelApiEnabled)return '模型 API 暂不可用，请联系管理员。';return ({ok:'API Key 已保存（可解密）',missing:'缺少 API Key',needs_repair:'需要重新录入 API Key',key_unavailable:'服务器密钥不可用',owner_unavailable:'配置所属账号不可用'})[p.credential_status]||'状态未知';}
 function personalModelDraftKey(form){return form.dataset.form==='personal-model-create'?'create':'model:'+Number(form.dataset.id);}
-function capturePersonalModelDrafts(skipKey=null){
- app.querySelectorAll('form[data-form^="personal-model-"]').forEach(form=>{
-  const key=personalModelDraftKey(form);
-  if(key===skipKey){delete state.personalModelDrafts[key];return;}
-  state.personalModelDrafts[key]=Object.fromEntries(new FormData(form));
- });
+function setModelBaseUrlError(form,message=''){
+ const field=form.elements.base_url,error=form.querySelector('[data-base-url-error]');
+ error.textContent=message?'未保存：'+message:'';
+ error.hidden=!message;
+ if(message)field.setAttribute('aria-invalid','true');else field.removeAttribute('aria-invalid');
 }
 function personalModelFields(p={},draft={}){
  const field=(name,fallback)=>Object.prototype.hasOwnProperty.call(draft,name)?draft[name]:fallback;
  const status=p.credential_status||'missing',editing=!!p.id,repair=editing&&status!=='ok';
  const keyLabel=!editing?'API Key':status==='needs_repair'?'API Key（无法解密，必须重新录入）':status==='key_unavailable'?'API Key（服务器密钥不可用）':status==='missing'?'API Key（缺少密钥）':p.has_api_key?'API Key（已保存，留空保持不变）':'API Key';
  const keyRequired=!editing||repair||!p.has_api_key;
- return '<label class="field">配置名称</label><input name="name" type="text" maxlength="60" required value="'+esc(field('name',p.name||''))+'" placeholder="例如 DeepSeek 主力">'+
- '<label class="field">Base URL</label><input name="base_url" type="text" maxlength="500" required value="'+esc(field('base_url',p.base_url||'https://api.openai.com/v1'))+'" placeholder="https://api.openai.com/v1">'+
+ const baseId=editing?'modelBaseUrl-'+p.id:'modelBaseUrlCreate';
+ const baseError=state.personalModelUrlErrors[editing?'model:'+p.id:'create'];
+ return (editing?'<p class="hint" data-model-edit-draft '+(Object.keys(draft).length?'':'hidden')+'>以下是未保存的修改。测试连接仍使用已保存的配置。</p>':'')+
+ '<label class="field">配置名称</label><input name="name" type="text" maxlength="60" required value="'+esc(field('name',p.name||''))+'" placeholder="例如 DeepSeek 主力">'+
+ '<label class="field" for="'+baseId+'">Base URL</label><input class="model-base-url" id="'+baseId+'" name="base_url" type="text" maxlength="500" required value="'+esc(field('base_url',p.base_url||'https://api.openai.com/v1'))+'" placeholder="https://api.openai.com/v1" aria-describedby="'+baseId+'Hint '+baseId+'Error" '+(baseError?'aria-invalid="true"':'')+'>'+
+ '<p class="hint" id="'+baseId+'Hint">仅支持公网 HTTPS 地址，不支持本机或局域网地址。</p>'+
+ '<p class="form-error" id="'+baseId+'Error" data-base-url-error role="alert" '+(baseError?'':'hidden')+'>'+(baseError?'未保存：'+esc(baseError):'')+'</p>'+
  '<label class="field">模型名称</label><input name="model" type="text" maxlength="120" required value="'+esc(field('model',p.model||''))+'" placeholder="例如 gpt-4.1-mini">'+
  '<label class="field">'+keyLabel+'</label><input name="api_key" type="password" maxlength="2000" autocomplete="new-password" '+(keyRequired?'required':'')+' value="'+esc(field('api_key',''))+'" placeholder="'+(editing&&p.has_api_key&&status==='ok'?'不修改时留空':'填写 API Key')+'">'+
  '<div class="grid2"><div><label class="field">采样温度</label><input name="temperature" type="number" min="0" max="2" step="0.1" value="'+esc(field('temperature',p.temperature??0.7))+'" required></div><div><label class="field">最大输出 Token</label><input name="max_tokens" type="number" min="64" max="8192" step="1" value="'+esc(field('max_tokens',p.max_tokens??2048))+'" required></div></div>'+
@@ -623,11 +871,10 @@ function updateModelTestResult(id,result,request){
   node.className='model-test-result '+(stored.ok?'success':'failed');}
  return true;
 }
-function renderPersonalModelManager(){
+function renderPersonalModelManager(section){
  if(!state.modelApiEnabled)return '<section class="notice"><strong>模型 API 暂不可用，请联系管理员。</strong></section>';
- let html='<p class="hint">配置归当前账号所有，可在自己管理的多个房间中复用。</p><div class="label-line"><h3>新增模型配置</h3><span class="pill">'+state.personalModels.length+' 个配置</span></div>';
- html+='<form data-form="personal-model-create" class="model-form">'+personalModelFields({},state.personalModelDrafts.create||{})+'<div class="form-actions"><button class="primary" type="submit">保存配置</button></div></form>';
- html+='<div class="divider"></div><h3>已有配置</h3>';
+ if(section==='model-create')return '<p class="hint">配置归当前账号所有，可在自己管理的多个房间中复用。</p><form data-form="personal-model-create" class="model-form">'+personalModelFields({},state.personalModelDrafts.create||{})+'<div class="form-actions"><button class="primary" type="submit">保存配置</button></div></form>';
+ let html='<p class="hint">配置归当前账号所有，可在自己管理的多个房间中复用。</p><div class="label-line"><h3>已有配置</h3><span class="pill">'+state.personalModels.length+' 个配置</span></div>';
  if(!state.personalModels.length)return html+D('尚无个人模型配置。');
  html+=state.personalModels.map(p=>{
   const storedTest=state.modelTestResults[p.id];
@@ -637,7 +884,7 @@ function renderPersonalModelManager(){
   const expanded=!!state.personalModelExpanded[p.id];
   let card='<details class="personal-model-card" data-model-config data-id="'+p.id+'" '+(expanded?'open':'')+'><summary class="model-config-summary"><strong>'+esc(p.name)+'</strong><span class="model-config-chevron" aria-hidden="true"></span></summary><div class="model-config-details">'+
    '<div class="label-line"><span class="pill '+(p.credential_status==='ok'?'ok':'warn')+'">'+credentialStatusLabel(p)+'</span></div>'+
-   '<div class="tiny muted">模型标识：'+esc(p.model)+'<br>Base URL：'+esc(p.base_url)+'</div>';
+   '<div class="tiny muted">模型标识：'+esc(p.model)+'<br><span>已保存的 Base URL：'+esc(p.base_url)+'</span></div>';
   if(p.credential_status==='needs_repair')card+='<p class="hint">此配置无法解密，请重新录入服务商 API Key 并保存。</p>';
   if(p.credential_status==='missing')card+='<p class="hint">此配置缺少 API Key，请重新录入后保存。</p>';
   card+='<form data-form="personal-model-edit" data-id="'+p.id+'" class="spaced">'+personalModelFields(p,state.personalModelDrafts['model:'+p.id]||{})+'<div class="form-actions"><button type="submit">保存修改</button></div></form>'+
@@ -682,35 +929,143 @@ function renderModelOperationRecords(){
    (r.error_message?'<p class="operation-error">'+esc(r.error_message)+'</p>':'')+'</article>';
  }).join('');
  const pages=Math.max(1,Math.ceil(state.modelOperationTotal/20)),page=Math.floor(state.modelOperationOffset/20)+1;
- return '<section class="card"><details data-model-operations-panel '+(state.modelOperationsExpanded?'open':'')+'><summary class="label-line"><strong>模型调用记录</strong><span class="pill">'+state.modelOperationTotal+' 条</span></summary><div class="model-operations-body">'+
+ return '<section class="card" data-model-operations-panel><div class="label-line"><h2>模型调用记录</h2><span class="pill">'+state.modelOperationTotal+' 条</span></div><div class="model-operations-body">'+
   '<div class="stat-row operation-stats"><div class="stat">任务尝试 <strong>'+Number(stats.task_attempts||0)+'</strong></div><div class="stat">已发起请求 <strong>'+Number(stats.request_attempts||0)+'</strong></div><div class="stat">请求成功 <strong>'+Number(stats.request_successes||0)+'</strong></div><div class="stat">失败 <strong>'+Number(stats.failures||0)+'</strong></div><div class="stat">结果已应用 <strong>'+Number(stats.applied_results||0)+'</strong></div></div>'+
   '<p class="hint">当前保留记录的用量。已知 Token 合计：'+(known?operationTokens(stats.total_tokens)+'（'+known+' 条记录有用量）':'服务商未返回可汇总的 Token 用量')+'；清理比赛记录后，相应用量会同步清除。</p>'+
   '<form data-form="model-operation-filters" class="operation-filters"><select name="profile_id"><option value="">全部模型配置</option>'+profileOptions+'</select><select name="purpose"><option value="">全部用途</option>'+purposeOptions+'</select><select name="status"><option value="">全部状态</option>'+stateOptions+'</select><button class="small" type="submit">筛选</button></form>'+
   '<div class="operation-list">'+(recordHtml||D('没有符合筛选条件的调用记录。'))+'</div>'+
   '<div class="label-line operation-pagination"><span class="tiny muted">第 '+page+' / '+pages+' 页</span><div class="buttonrow"><button class="small" data-action="model-operations-page" data-direction="prev" '+(state.modelOperationOffset<=0?'disabled':'')+'>上一页</button><button class="small" data-action="model-operations-page" data-direction="next" '+(state.modelOperationOffset+20>=state.modelOperationTotal?'disabled':'')+'>下一页</button></div></div>'+
-  '</div></details></section>';
+  '</div></section>';
 }
-function renderSocialPanel(){
+function renderSocialSection(section){
  const x=state.social||{friends:[],incoming:[],outgoing:[],conversations:[],points:{total_points:'0',current_streak:'0'}};
- const friendRows=x.friends.map(f=>`<div class="feed-item"><strong>${esc(f.note)}</strong> <span class="code">${esc(f.uid)}</span><div class="hint">${esc(f.display_name)} · 积分 ${esc(f.total_points)} · 连胜 ${esc(f.current_streak)}</div><div class="buttonrow"><button class="small" data-action="dm-open" data-uid="${esc(f.uid)}">私信</button><button class="small" data-action="friend-note" data-uid="${esc(f.uid)}">修改备注</button><button class="small" data-action="friend-reset-note" data-uid="${esc(f.uid)}">恢复默认</button><button class="small danger" data-action="friend-delete" data-uid="${esc(f.uid)}">删除好友</button></div></div>`).join('')||D('暂无好友');
- const incoming=x.incoming.map(f=>`<div class="feed-item">${esc(f.display_name)} · ${esc(f.uid)} <button class="small" data-action="friend-accept" data-id="${f.id}">接受</button> <button class="small" data-action="friend-reject" data-id="${f.id}">拒绝</button></div>`).join('')||D('没有收到的申请');
- const outgoing=x.outgoing.map(f=>`<div class="feed-item">${esc(f.display_name)} · ${esc(f.uid)} <button class="small" data-action="friend-withdraw" data-id="${f.id}">撤回</button></div>`).join('')||D('没有发出的申请');
- const conversations=x.conversations.map(c=>`<button class="room-view-link" data-action="dm-open" data-uid="${esc(c.uid)}"><strong>${esc(c.note||c.display_name)}</strong> · ${esc(c.uid)} ${c.unread_count?`<span class="pill">${c.unread_count} 未读</span>`:''}</button>`).join('')||D('暂无私信会话');
- return `<div id="socialPanel" class="stack"><section class="card"><h2>账号积分</h2><div class="stat-row"><div class="stat">总积分 <strong>${esc(x.points.total_points)}</strong></div><div class="stat">当前连胜 <strong>${esc(x.points.current_streak)}</strong></div></div><div id="pointsLedger" class="feed spaced"></div><button class="small" data-action="points-ledger">${state.pointsLedgerLoaded?'刷新积分流水':'查看积分流水'}</button></section>
- <section class="card"><h2>好友与私信</h2><form data-form="friend-search"><label class="field">通过 UID 搜索</label><input name="uid" maxlength="40" required placeholder="TL00000001"><div class="form-actions"><button class="primary" type="submit">搜索</button></div></form><div id="friendSearchResult"></div><h3 class="spaced">好友</h3>${friendRows}<h3 class="spaced">收到的申请</h3>${incoming}<h3 class="spaced">发出的申请</h3>${outgoing}<h3 class="spaced">私信会话</h3>${conversations}<div id="dmPanel"></div></section></div>`;
+ if(section==='friends')return x.friends.map(f=>`<div class="feed-item"><strong>${esc(f.note)}</strong> <span class="code">${esc(f.uid)}</span><div class="hint">${esc(f.display_name)} · 积分 ${esc(f.total_points)} · 连胜 ${esc(f.current_streak)}</div><div class="buttonrow"><button class="small" data-action="dm-open" data-uid="${esc(f.uid)}">私信</button><button class="small" data-action="friend-note" data-uid="${esc(f.uid)}">修改备注</button><button class="small" data-action="friend-reset-note" data-uid="${esc(f.uid)}">恢复默认</button><button class="small danger" data-action="friend-delete" data-uid="${esc(f.uid)}">删除好友</button></div></div>`).join('')||D('暂无好友');
+ if(section==='requests'){
+  const incoming=x.incoming.map(f=>`<div class="feed-item">${esc(f.display_name)} · ${esc(f.uid)} <button class="small" data-action="friend-accept" data-id="${f.id}">接受</button> <button class="small" data-action="friend-reject" data-id="${f.id}">拒绝</button></div>`).join('')||D('没有收到的申请');
+  const outgoing=x.outgoing.map(f=>`<div class="feed-item">${esc(f.display_name)} · ${esc(f.uid)} <button class="small" data-action="friend-withdraw" data-id="${f.id}">撤回</button></div>`).join('')||D('没有发出的申请');
+  return '<h3>收到的申请</h3>'+incoming+'<h3 class="spaced">发出的申请</h3>'+outgoing;
+ }
+ if(section==='messages')return x.conversations.map(c=>`<button class="room-view-link" data-action="dm-open" data-uid="${esc(c.uid)}"><strong>${esc(c.note||c.display_name)}</strong> · ${esc(c.uid)} ${c.unread_count?`<span class="pill">${c.unread_count} 未读</span>`:''}</button>`).join('')||D('暂无私信会话');
+
+ return '<div class="stat">总积分 <strong>'+esc(x.points.total_points)+'</strong></div><div class="stat">当前连胜 <strong>'+esc(x.points.current_streak)+'</strong></div>';
 }
-function renderPersonalCenter({skipModelDraftKey=null}={}){
- const u=state.me?.user;if(!u){clearPersonalModelState();renderAuth();return;}
- captureDmDraft();
- capturePersonalModelDrafts(skipModelDraftKey);
- if(skipModelDraftKey)delete state.personalModelDrafts[skipModelDraftKey];
- stopWs();
- app.innerHTML='<div class="pagehead"><div><div class="overline">ACCOUNT / PERSONAL CENTER</div><h1>个人中心</h1><p class="muted">管理当前账号的基本资料、登录密码和个人模型 API 配置。</p></div><div class="buttonrow"><button data-action="personal-back">← 返回'+(state.personalReturn?.roomId?'房间':'大厅')+'</button></div></div>'+
- '<div class="personal-layout"><div class="stack">'+
- '<section class="card"><h2>基本资料</h2><div class="uid-row"><div><label class="field">UID（不可修改）</label><div class="code"> '+esc(u.uid)+'</div></div><button class="small" data-action="copy-uid" data-uid="'+esc(u.uid)+'">复制 UID</button></div><form data-form="profile-name" class="spaced"><label class="field">名字</label><input name="display_name" type="text" maxlength="40" required value="'+esc(u.display_name)+'"'+(u.name_change_locked?' disabled':'')+'><div class="form-actions"><button class="primary" type="submit"'+(u.name_change_locked?' disabled':'')+'>保存名字</button></div>'+(u.name_change_locked?'<p class="hint">比赛进行中，暂不能修改名字</p>':'')+'</form></section>'+
- renderSocialPanel()+ '<section class="card"><h2>修改密码</h2><p class="hint">修改成功后，当前账号的所有登录会话都会退出，需要使用新密码重新登录。</p><form data-form="change-password"><label class="field">当前密码</label><input name="current_password" type="password" autocomplete="current-password" maxlength="200" required><label class="field">新密码（8～200 位）</label><input name="new_password" type="password" autocomplete="new-password" minlength="8" maxlength="200" required><label class="field">确认新密码</label><input name="confirm_password" type="password" autocomplete="new-password" minlength="8" maxlength="200" required><div class="form-actions"><button class="primary" type="submit">修改密码并退出登录</button></div></form></section>'+
- '</div><div class="stack"><section class="card"><h2>个人模型 API</h2>'+renderPersonalModelManager()+'</section>'+renderModelOperationRecords()+'</div></div>';
- renderDmPanel();renderPointsLedger();
+function profileNavigation(){
+ return [
+  ...(state.me?.user?.is_admin?[{label:'用户管理',items:[['users','用户列表']]}]:[]),
+  {label:'账号',items:[['basic','基本资料'],['password','修改密码'],['points','积分与流水'],['signout','退出登录']]},
+  {label:'模型 API',items:[['models','已有配置'],['model-create','新增配置'],['operations','调用记录']]},
+  {label:'好友与消息',badge:'social',items:[['friends','好友列表'],['search','UID 搜索'],['requests','好友申请'],['messages','私信']]},
+ ];
+}
+const profileSectionResources={users:'users',models:'models','model-create':'models',operations:'operations',
+ points:'social',friends:'social',requests:'social',messages:'social'};
+function profileResourceReady(key){
+ return key==='social'?!!state.social:key==='models'?!!state.personalModelsLoaded:state.profileLoads[key]?.status==='ready';
+}
+function profileSectionRefreshes(section){return ['users','models','operations'].includes(section);}
+function loadProfileSection({retry=false,enteringProfile=false}={}){
+ const key=profileSectionResources[state.profileSection];
+ if(state.social&&(key==='social'||enteringProfile)){
+  // Keep the cached content mounted; merge the new summary into its regions.
+  // If an earlier refresh is in flight, it may predate this navigation.
+  const refreshed=refreshSocialUi({afterCurrent:true}).catch(()=>{});
+  if(key==='social')return refreshed;
+ }
+ if(!key)return;
+ const existing=state.profileLoads[key];
+ if(existing?.status==='loading')return existing.promise;
+ if(!retry&&(existing?.status==='error'||(!profileSectionRefreshes(state.profileSection)&&profileResourceReady(key))))return;
+ const context=capturePersonalCenterContext(),job={status:'loading'};
+ const loader={users:loadAccounts,models:loadPersonalModels,operations:loadModelOperationRecords,social:loadSocial}[key];
+ state.profileLoads[key]=job;
+ job.promise=loader().then(()=>{job.status='ready';},error=>{job.status='error';job.error=requestErrorMessage(error);}).finally(()=>{
+  if(!isCurrentPersonalModelAccountContext(context)||state.profileLoads[key]!==job)return;
+  if(location.hash.startsWith('#profile')&&profileSectionResources[state.profileSection]===key&&$('#profileContent [data-profile-load]'))renderProfileContent();
+  refreshSocialPanel();
+ });
+ return job.promise;
+}
+async function retryProfileSection(){
+ const pending=loadProfileSection({retry:true});renderProfileContent();
+ if(pending)await pending;
+}
+function toggleProfileNavigation(open){
+ const toggle=$('[data-action="profile-menu"]');
+ if(toggle)toggle.setAttribute('aria-expanded',String(open??toggle.getAttribute('aria-expanded')!=='true'));
+}
+function setProfileSection(section,{syncConversation=true}={}){
+ const group=profileNavigation().find(g=>g.items.some(([id])=>id===section));
+ if(!group||!$('#profileContent'))return;
+ if(matchMedia('(max-width: 900px)').matches){
+  toggleProfileNavigation(false);$('[data-action="profile-menu"]')?.focus({preventScroll:true});
+ }
+ if(section===state.profileSection)return;
+ state.profileSection=section;writeProfileHash();
+ const active=app.querySelector('[data-profile-section].active');
+ if(active){active.classList.remove('active');active.removeAttribute('aria-current');}
+ const next=app.querySelector('[data-profile-section="'+section+'"]');
+ next?.classList.add('active');next?.setAttribute('aria-current','page');
+ if(next)next.closest('details').open=true;
+ $('#profileCurrent').textContent=group.items.find(([id])=>id===section)[1];
+ loadProfileSection();
+ renderProfileContent();
+ if(section==='messages'&&syncConversation)syncOpenDm({afterCurrent:true})?.catch(()=>{});
+}
+function renderProfileContent(){
+ const box=$('#profileContent'),u=state.me?.user;if(!box||!u)return;
+ box.dataset.section=state.profileSection;
+ const section=state.profileSection,key=profileSectionResources[section],job=state.profileLoads[key];
+ const ready=profileResourceReady(key);
+ if(key&&!(key==='social'&&ready)&&(!ready||job?.status==='error'||(job?.status==='loading'&&profileSectionRefreshes(section)))){
+  box.innerHTML='<section class="card" data-profile-load><h2>'+esc(profileNavigation().flatMap(g=>g.items).find(([id])=>id===section)?.[1])+'</h2>'+
+    (job?.status==='error'?'<p role="alert" class="form-error">'+esc(job.error)+'</p><button class="small spaced" data-action="retry-profile-section">重试</button>':'<p class="hint" role="status">正在加载…</p>')+'</section>';
+  return;
+ }
+ const full=html=>'<section class="card">'+html+'</section>';
+ const d=state.profileDrafts;
+ const views={
+  basic:()=>full('<h2>基本资料</h2><div class="uid-row"><div><div class="field">UID（不可修改）</div><div class="code">'+esc(u.uid)+'</div></div><button class="small" data-action="copy-uid" data-uid="'+esc(u.uid)+'">复制 UID</button></div><form data-form="profile-name" class="spaced"><label class="field" for="profileDisplayName">名字</label><input id="profileDisplayName" name="display_name" type="text" maxlength="40" required value="'+esc(d.display_name??u.display_name)+'"><div class="form-actions"><button class="primary" type="submit">保存名字</button></div><p class="hint" id="profileNameLocked" hidden>比赛进行中，暂不能修改名字</p></form>'),
+  password:()=>full('<h2>修改密码</h2><p class="hint">修改成功后，当前账号的所有登录会话都会退出，需要用新密码登录。</p><form data-form="change-password">'+
+    [['current_password','当前密码','current-password'],['new_password','新密码（8～200 位）','new-password'],['confirm_password','确认新密码','new-password']]
+      .map(([name,label,autocomplete])=>'<label class="field" for="profile-'+name+'">'+label+'</label><input id="profile-'+name+'" name="'+name+'" type="password" autocomplete="'+autocomplete+'" maxlength="200" '+(autocomplete==='new-password'?'minlength="8" ':'')+'required value="'+esc(d[name]??'')+'">').join('')+
+    '<div class="form-actions"><button class="primary" type="submit">修改密码并退出登录</button></div></form>'),
+  points:()=>full('<h2>积分与流水</h2><div id="socialPoints" class="stat-row"></div><div id="pointsLedger" class="feed spaced"></div><button class="small" data-action="points-ledger">查看 / 刷新积分流水</button>'),
+  signout:()=>full('<h2>退出登录</h2><p class="hint">退出后，需要用 UID 和密码重新登录。在此页面未提交的草稿会清除。</p><button class="danger spaced" data-action="profile-logout">退出登录</button>'),
+  users:renderAccounts,
+  models:()=>full('<h2>个人模型 API</h2>'+renderPersonalModelManager(section)),
+  'model-create':()=>full('<h2>新增模型配置</h2>'+renderPersonalModelManager(section)),
+  operations:renderModelOperationRecords,
+  friends:()=>full('<h2>好友列表</h2><div id="socialFriends" class="feed"></div>'),
+  search:()=>full('<h2>UID 搜索</h2><form data-form="friend-search"><label class="field" for="friendSearchUid">好友的 UID</label><input id="friendSearchUid" name="uid" maxlength="40" required value="'+esc(d.friendUid??'')+'" placeholder="TL00000001"><div class="form-actions"><button class="primary" type="submit">搜索</button></div></form><div id="friendSearchResult"></div>'),
+  requests:()=>full('<h2>好友申请</h2><div id="socialRequests" class="feed"></div>'),
+  messages:()=>full('<h2>私信</h2><div id="socialConversations" class="feed"></div><div id="dmPanel"></div>')
+ };
+ box.innerHTML=views[section]();
+ updateProfileName();renderFriendSearchResult();refreshSocialPanel();renderPointsLedger();
+}
+function renderPersonalCenter(){
+ if(!state.me?.user)return;
+ const current=profileNavigation().flatMap(g=>g.items).find(([id])=>id===state.profileSection)?.[1]||'基本资料';
+  app.innerHTML='<div class="pagehead"><div><div class="overline">ACCOUNT / PERSONAL CENTER</div><h1>个人中心</h1></div><div class="buttonrow"><button data-action="personal-back">← 返回'+(state.personalReturn?.roomId?'房间':'大厅')+'</button></div></div>'+
+   '<div id="profileAccountRefresh" class="notice spaced" hidden><span></span> <button class="small" data-action="retry-profile-account">重试刷新账号</button></div>'+
+   '<div class="personal-layout"><nav class="card flat profile-nav" aria-label="个人中心菜单"><button type="button" class="profile-nav-toggle" data-action="profile-menu" aria-controls="profile-nav-groups" aria-expanded="false"><strong>个人中心菜单</strong><span id="profileCurrent">'+esc(current)+'</span><span data-profile-badge="social" class="pill" hidden></span></button><div class="profile-nav-groups" id="profile-nav-groups">'+
+   profileNavigation().map(g=>'<details class="profile-nav-group" open><summary>'+g.label+(g.badge?'<span data-profile-badge="'+g.badge+'" class="pill" hidden></span>':'')+'</summary>'+
+    g.items.map(([id,label])=>'<button type="button" class="room-view-link '+(state.profileSection===id?'active':'')+'" data-action="profile-section" data-profile-section="'+id+'" '+(state.profileSection===id?'aria-current="page"':'')+'><span>'+label+'</span>'+(['messages','requests'].includes(id)?'<span data-profile-badge="'+id+'" class="pill" hidden></span>':'')+'</button>').join('')+'</details>').join('')+
+   '</div></nav><div id="profileContent" class="stack"></div></div>';
+ renderProfileContent();
+}
+function updateProfileName(){
+ const form=$('[data-form="profile-name"]'),u=state.me?.user;if(!form||!u)return;
+ const name=form.elements.display_name;
+ if(state.profileDrafts.display_name===undefined&&name.value!==u.display_name)name.value=u.display_name;
+ if(state.profileDrafts.display_name!==undefined&&name.value!==state.profileDrafts.display_name)name.value=state.profileDrafts.display_name;
+ name.disabled=!!u.name_change_locked;form.querySelector('[type=submit]').disabled=!!u.name_change_locked||form.dataset.submitting==='true';
+ $('#profileNameLocked').hidden=!u.name_change_locked;
+}
+function renderFriendSearchResult(){
+ const box=$('#friendSearchResult');if(!box)return;
+ const result=state.friendSearchResult;
+ box.innerHTML=result?`<div class="feed-item spaced"><strong>${esc(result.display_name)}</strong> · ${esc(result.uid)}<div class="hint">积分 ${esc(result.total_points)} · 连胜 ${esc(result.current_streak)}</div><div class="buttonrow">${result.status==='none'?'<button class="small primary" data-action="friend-add" data-uid="'+esc(result.uid)+'">发送好友申请</button>':result.status==='incoming'?'对方已向你发送申请，请处理收到的申请':result.status==='outgoing'?'申请已发送':'已经是好友'}</div></div>`:'';
 }
 function modelProfileOptions(r){
  const profiles=(state.personalModels||[]).filter(p=>p.credential_status==='ok');
@@ -813,7 +1168,7 @@ function judgeAdminPanel(r){
  const autoAwaiting=awaiting.filter(j=>usable(j));
  const aliases=[...r.humans,...r.ais].map(x=>x.alias).sort();
  const canEdit=r.status==='open'&&!r.verdict_locked&&!r.personas_frozen&&!judges.some(j=>j.locked);
- let html='<section class="card compact"><div class="label-line"><h2>AI 裁判管理</h2><span class="pill">'+judges.length+' 位 AI 裁判</span></div>'+
+ let html='<section class="card compact"><div class="label-line"><h2>AI 裁判</h2><span class="pill">'+judges.length+' 位 AI 裁判</span></div>'+
  '<p class="hint">AI 裁判可绑定你自己的个人模型配置自动出题和判断，也可手动转录。绑定后，本房间房主和全站管理员可通过比赛操作触发该配置的模型调用，服务商可能按实际调用量计费。绑定他人配置时，只能看到当前席位的必要摘要，不能读取或编辑对方的个人配置。</p>';
  if(judges.length){
   html+=judges.map(j=>'<div class="feed-item"><div class="label-line"><strong>'+esc(j.label)+'</strong><span class="pill '+(j.locked?'ok':'')+'">'+(j.locked?'✓ 已锁定':'未锁定')+'</span></div>'+
@@ -823,7 +1178,7 @@ function judgeAdminPanel(r){
     Number(r.model_request_count)>=Number(r.model_request_limit)){
   html+='<p class="hint">本场模型请求次数已达上限；可提高上限或手动转录。</p>';
  }
- if(autoPending.length){
+ if(r.status==='open'&&pendingRound?.status==='draft'&&autoPending.length){
   html+='<div class="divider"></div><p class="hint">'+autoPending.length+' 位模型 AI 裁判尚未提交第 '+r.current_round+' 轮问题。</p>';
   if(participantCount<2)html+='<p class="hint">当前仅有 '+participantCount+' 位参赛者；至少需要两名在场参赛者才能出题，请先让两位参赛者加入。</p><button class="primary" data-action="generate-ai-questions" disabled>让模型自动生成本轮问题</button>';
   else html+='<button class="primary" data-action="generate-ai-questions">让模型自动生成本轮问题</button>';
@@ -855,24 +1210,21 @@ function renderPersonaPreparationControl(r){
  if(!r.can_manage||!r.personas_frozen||r.match_started||r.current_round!==1)return '';
  return '<section class="card compact"><div class="label-line"><h2>人设配置已冻结</h2><span class="pill">首轮尚未开始</span></div><p class="hint">如需修改 AI 席位或人设，或因账号删除需要补位，先取消准备。旧 AI 裁判题目和在途任务会作废，真人裁判问题保留。</p><button class="small danger" data-action="reset-persona-preparation">取消准备并编辑人设</button></section>';
 }
-function renderRoundWorkflowPanel(r){
+function renderRoundRecovery(r){
  const wf=r.round_workflow;if(!wf)return '';
  const actions=[];
- if(wf.can_resume)actions.push('<button class="small primary" data-action="resume-round-workflow" data-id="'+wf.id+'">恢复工作流</button>');
- if(wf.can_cancel)actions.push('<button class="small danger" data-action="cancel-round-workflow" data-id="'+wf.id+'">取消准备</button>');
- return '<section class="card compact workflow-card"><div class="label-line"><h2>服务端比赛编排</h2><span class="pill">'+esc(workflowStateText(wf.state))+'</span></div>'+
-  '<p class="hint">任务由服务器持续推进；关闭网页、刷新或断线不会中断已授权的工作流。</p>'+
-  (wf.waiting_reason?'<p class="hint">'+esc(wf.waiting_reason)+'</p>':'')+
-  (wf.error_message?'<p class="operation-error">'+esc(wf.error_message)+'</p>':'')+
-  (actions.length?'<div class="buttonrow spaced">'+actions.join('')+'</div>':'')+
-  '</section>';
+ if(wf.can_resume)actions.push('<button class="small primary" data-action="resume-round-workflow" data-id="'+wf.id+'">继续准备或作答</button>');
+ if(wf.can_cancel)actions.push('<button class="small danger" data-action="cancel-round-workflow" data-id="'+wf.id+'">取消本轮准备</button>');
+ if(!actions.length)return '';
+ const message=wf.error_message||wf.waiting_reason;
+ return (message?'<p class="hint role-feedback">'+esc(message)+'</p>':'')+'<div class="buttonrow spaced">'+actions.join('')+'</div>';
 }
 function renderRoundTimerSettings(r){
  if(!r.can_manage||r.status!=='open')return '';
  const value=r.round_duration_seconds===null||r.round_duration_seconds===undefined?'':esc(r.round_duration_seconds);
  return '<section class="card compact"><div class="label-line"><h2>单轮答题限时</h2><span class="pill">'+(value?'已启用':'已关闭')+'</span></div>'+
   '<p class="hint">留空表示关闭；启用范围为 30～3600 秒。当前轮次开始后，修改只影响后续轮次。</p>'+
-  '<form data-form="round-timer" class="operation-limit-form"><input name="seconds" type="number" min="30" max="3600" step="1" value="'+value+'" placeholder="留空表示关闭">'+
+  '<form data-form="round-timer" class="operation-limit-form"><label class="field" for="roundDurationSeconds">作答时间（秒）</label><input id="roundDurationSeconds" name="seconds" type="number" min="30" max="3600" step="1" value="'+value+'" placeholder="关闭">'+
   '<button class="small" type="submit">保存限时</button></form></section>';
 }
 function serverNowMs(){return Date.now()+(Number(state.serverTimeOffset)||0)}
@@ -907,8 +1259,9 @@ function updateRoundCountdown(){
  }
 }
 function renderReadinessPanel(r){
- const workflowPanel=renderRoundWorkflowPanel(r);
- const x=r.readiness;if(!x||x.phase!=='draft')return workflowPanel;
+ const recovery=renderRoundRecovery(r);
+ const x=r.readiness;
+ if(!x||x.phase!=='draft')return '<section class="card compact"><h2>本轮准备</h2>'+D(x?.phase==='collecting'?'本轮已开始，参赛者正在作答。':'本轮回答已公开，可处理裁判判断或开启下一轮。')+recovery+'</section>';
  const limit=x.model_request_limit===null?'不限':x.model_request_limit;
  const blockers=(x.blockers||[]).map(message=>'<li>'+esc(message)+'</li>').join('');
  const notices=(x.notices||[]).map(message=>'<li>'+esc(message)+'</li>').join('');
@@ -916,28 +1269,35 @@ function renderReadinessPanel(r){
  const workflowBlocksNew=wf&&['queued','generating_questions','starting_round','generating_answers',
   'waiting_input','blocked','failed'].includes(wf.state);
  let actions='';
- if(workflowBlocksNew)actions+='<button class="primary" disabled>服务端工作流处理中</button>';
+ if(workflowBlocksNew)actions+='<button class="primary" disabled>正在准备本轮</button>';
  else if(x.can_generate_and_start)actions+='<button class="primary" data-action="start-round" data-generate-questions="true">生成问题并开始</button>';
  else if(x.can_start)actions+='<button data-action="start-round" data-generate-questions="false">按已提交问题开始</button>';
  else actions+='<button data-action="start-round" disabled>开始本轮</button>';
  if(!workflowBlocksNew&&!x.can_start&&!x.can_generate_and_start){
-  if(x.participant_count<2)actions+='<button class="small" data-action="room-view" data-view="admin">前往参赛者管理补足参赛者</button>';
+  if(x.participant_count<2)actions+='<button class="small" data-action="room-view" data-view="ai">前往 AI 管理补充 AI 参赛席</button>';
   if(x.manual_question_required)actions+='<button class="small" data-action="focus-manual-question">前往外部裁判问题录入</button>';
-  else if(x.participant_count>=2&&x.suggested_view&&x.suggested_view!=='admin')actions+='<button class="small" data-action="room-view" data-view="'+esc(x.suggested_view)+'">前往裁判管理</button>';
+  else if(x.participant_count>=2&&x.suggested_view&&x.suggested_view!=='admin')actions+='<button class="small" data-action="room-view" data-view="'+esc(normalizeRoomView(x.suggested_view))+'">'+(normalizeRoomView(x.suggested_view)==='ai'?'前往 AI 管理':'前往真人裁判管理')+'</button>';
  }
- return workflowPanel+'<section class="card compact readiness-card"><div class="label-line"><h2>本轮准备</h2><span class="pill">'+(x.can_start?'可以开始':'尚未就绪')+'</span></div>'+
+ return '<section class="card compact readiness-card"><div class="label-line"><h2>本轮准备</h2><span class="pill">'+(x.can_start?'可以开始':'尚未就绪')+'</span></div>'+
   '<div class="readiness-grid"><div><span class="tiny muted">参赛者</span><strong>'+x.participant_count+' 人已加入</strong></div>'+
   '<div><span class="tiny muted">裁判问题</span><strong>已提交 '+x.submitted_judges+' / '+x.total_judges+' 位裁判 · '+x.question_count+' 份</strong></div>'+
   '<div><span class="tiny muted">自动席位</span><strong>'+x.auto_pending+' 位可用模型 AI 裁判待出题'+(x.unavailable_ai_pending?' · '+x.unavailable_ai_pending+' 位配置不可用':'')+'</strong></div>'+
   '<div><span class="tiny muted">本场请求</span><strong>已尝试 '+x.model_request_count+' / '+limit+'</strong></div></div>'+
   (blockers?'<ul class="readiness-messages danger-text">'+blockers+'</ul>':'')+
   (notices?'<ul class="readiness-messages">'+notices+'</ul>':'')+
-  '<div class="buttonrow spaced">'+actions+'</div>'+
-  '<div class="divider"></div><div class="label-line"><div><strong>本场模型请求上限</strong><p class="hint">每个实际进入模型请求阶段的席位尝试计 1 次；失败和超时也计入。留空表示不限。</p></div></div>'+
-  '<form data-form="model-request-limit" class="operation-limit-form"><input name="limit" type="number" min="1" max="1000000" step="1" value="'+(x.model_request_limit===null?'':esc(x.model_request_limit))+'" placeholder="留空表示不限"><button class="small" type="submit">保存上限</button></form>'+
-  '</section>';
+  '<div class="buttonrow spaced">'+actions+'</div>'+recovery+'</section>';
 }
-function renderModelOperationPanel(r){
+function renderRoomSettings(r){
+ const manager=r.can_manage;
+ if(!manager)return '';
+ const limit=r.readiness?.model_request_limit??r.model_request_limit??null;
+ return '<section class="card compact" id="roomSettings"><h2>房间管理</h2>'+
+  (r.invite_code?`<div class="notice"><div class="muted tiny">房间邀请码（房主 / 管理员可见）</div><div class="label-line"><strong class="code">${esc(r.invite_code)}</strong><button class="small" data-action="copy-code">复制</button></div></div>`:'')+
+  '<div id="communityRoomSettings"></div></section>'+renderRoundTimerSettings(r)+
+  (r.status==='open'?'<section class="card compact"><h2>本场模型请求上限</h2><p class="hint">每个实际进入模型请求阶段的席位尝试计 1 次；失败和超时也计入。留空表示不限。</p>'+
+  '<form data-form="model-request-limit" class="operation-limit-form"><label class="field" for="modelRequestLimit">请求上限（次）</label><input id="modelRequestLimit" name="limit" type="number" min="1" max="1000000" step="1" value="'+(limit===null?'':esc(limit))+'" placeholder="不限"><button class="small" type="submit">保存上限</button></form></section>':'');
+}
+function renderModelOperationPanel(r,{allowRetry=false}={}){
  const tasks=r.model_operations||[],history=r.model_operation_history||[];
  const historyKey=String(r.id)+':'+String(r.match_number);
  const renderTask=(t,allowRetry)=>{
@@ -955,20 +1315,24 @@ function renderModelOperationPanel(r){
    (retryable?'<div class="buttonrow spaced"><button class="small" data-action="retry-model-operation" data-id="'+t.id+'">重试此席位</button></div>':'')+
    '</article>';
  };
- const currentHtml=tasks.length?'<section class="card compact"><div class="label-line"><h2>模型调用状态</h2><span class="pill">'+tasks.length+' 个任务</span></div><p class="hint">显示本场当前阶段的模型任务。</p><div class="operation-list">'+tasks.map(t=>renderTask(t,true)).join('')+'</div></section>':'';
+ const currentHtml=tasks.length?'<section class="card compact"><div class="label-line"><h2>模型调用状态</h2><span class="pill">'+tasks.length+' 个任务</span></div><p class="hint">显示本场当前阶段的模型任务。</p><div class="operation-list">'+tasks.map(t=>renderTask(t,allowRetry)).join('')+'</div></section>':'';
  const historyHtml=history.length?'<section class="card compact"><details class="operation-history" data-model-operation-history data-key="'+esc(historyKey)+'" '+(state.modelOperationHistoryPanels[historyKey]?'open':'')+'><summary class="label-line"><strong>历史模型调用</strong><span class="pill">'+history.length+' 条</span></summary><div class="operation-history-body"><p class="hint">本场此前阶段的调用记录；旧阶段任务不能在这里重试。</p><div class="operation-list">'+history.map(t=>renderTask(t,false)).join('')+'</div></div></details></section>':'';
  return currentHtml+historyHtml;
 }
-function renderJudgeWorkflowPanel(r){
- const judges=r.judges||[];
- const pending=r.rounds.find(x=>x.number===r.current_round);if(!judges.length&&!pending?.questions?.length)return '';
- const allDone=judges.every(j=>j.locked);
- const allRoundsDone=r.rounds.length>0&&r.rounds.every(x=>x.status==='revealed');
- let html='<section class="card compact"><div class="label-line"><h2>统一作答与揭晓</h2><span class="pill">'+judges.filter(j=>j.locked).length+'/'+judges.length+' 位裁判已锁定</span></div>';
- if(!r.revealed_at&&allDone&&allRoundsDone)html+='<button class="danger" data-action="reveal">正式揭晓</button>';
- return html+'</section>';
+function renderMatchCloseout(r){
+ if(r.revealed_at)return '<section class="notice match-closeout"><div><strong>比赛已正式揭晓</strong><div class="hint">查看裁判的判断、评分和依据。</div></div><button class="primary" data-action="match-results">查看比赛结果 ↓</button></section>';
+ if(!r.can_manage||r.status!=='open')return '';
+ const pendingRounds=r.rounds.filter(x=>x.status!=='revealed').length;
+ const judges=r.judges||[],pendingJudges=judges.length?judges.filter(j=>!j.locked).length:Number(!r.verdict_locked);
+ return '<section class="notice match-closeout"><div><strong>比赛收尾</strong><div class="hint">'+
+  (pendingRounds||pendingJudges?('待公开回答 '+pendingRounds+' 轮 · 待锁定判决 '+pendingJudges+' 位裁判'):'轮次与裁判判决均已完成。')+
+  '</div></div>'+(!pendingRounds&&!pendingJudges?'<button class="danger" data-action="reveal">正式揭晓</button>':'')+'</section>';
 }
 function renderJudgeRoom(r){
+ if(state.roomView==='ai'&&hasRevealedPersonas(r)){
+  app.innerHTML='<div class="pagehead"><div><div class="overline">ROOM '+r.id+'</div><h1>'+esc(r.title)+'</h1></div><div class="buttonrow"><button data-action="personal-center">个人中心</button><button data-action="room-view" data-view="match">← 返回我的裁判视图</button></div></div>'+renderRevealedSeatPersonas(r);
+  return;
+ }
  const n=state.selectedRound||r.current_round;
  const round=r.rounds.find(x=>x.number===n)||r.rounds[r.rounds.length-1];
  const active=n===r.current_round;
@@ -983,74 +1347,134 @@ function renderJudgeRoom(r){
  `<div class="notice">🔒 尚未全部提交：${round.submitted.length}/${aliases.length}。在所有回答统一公开前，裁判同样不能读取任何回答正文。</div>`;
  const buttons=r.rounds.map(x=>`<button class="small ${x.number===n?'active':''}" data-action="round" data-id="${x.number}">第 ${x.number} 轮 ${x.status==='revealed'?'✓':''}</button>`).join('');
  const form=canLock?`<form data-form="judge-verdict"><p class="hint">只根据匿名回答判断。所有预测只保存在你的独立记录中，其他裁判始终无法通过网站读取。</p>${aliases.map(a=>`<div class="label-line" style="margin:8px 0"><label>参与者 ${esc(a)}</label><select name="pred-${esc(a)}" required><option value="">选择</option><option value="Human">人类</option><option value="AI">AI</option></select></div>`).join('')}<label class="field">判断依据</label><textarea name="evidence" data-draft="judge-evidence" required maxlength="5000">${myDraft('judge-evidence')}</textarea><label class="field">置信度 (0-100)</label><input name="confidence" type="number" min="0" max="100" value="50" required><label class="field">最弱环节（可选）</label><textarea name="weakness" maxlength="5000"></textarea><label class="field">可能误判原因（可选）</label><textarea name="possible_error" maxlength="5000"></textarea><div class="form-actions"><button class="primary" type="submit">锁定我自己的判断</button></div></form>`:
- r.my_verdict?`<div class="locked">🔒 你的判决已锁定，不能修改。其他裁判的判断对你保密。</div><div class="answer-card"><strong>我的判断</strong><div class="answer-content">${aliases.map(a=>a+'：'+(r.my_verdict.predictions[a]==='Human'?'人类':'AI')).join('\n')}</div><div class="hint">依据：${esc(r.my_verdict.evidence)}</div></div>`:
+ r.my_verdict?`<div class="locked">🔒 你的判决已锁定，不能修改。其他裁判的判断对你保密。</div><div class="answer-card"><strong>我的判断</strong><div class="answer-content">${aliases.map(a=>a+'：'+predictionLabel(r.my_verdict.predictions?.[a])).join('\n')}</div><div class="hint">置信度 ${esc(r.my_verdict.confidence)}%</div><div class="question spaced">${esc(r.my_verdict.evidence)}</div>${renderVerdictNotes(r.my_verdict)}</div>`:
  '';
  app.innerHTML=`<div class="pagehead"><div><div class="overline">INDEPENDENT JUDGE / ROOM ${r.id}</div><h1>${esc(r.title)}</h1><div class="stat-row"><span class="pill">独立裁判 · ${esc(r.my_judge_label)}</span><span class="pill">${aliases.length} 位匿名参赛者</span><span class="pill">${finished?'比赛已结束':'匿名盲测中'}</span></div></div><div class="buttonrow"><button data-action="personal-center">个人中心</button><button data-action="back" class="ghost">← 返回大厅</button><button data-action="sync">↻ 刷新</button></div></div>
- ${finishedActions(r)}<div class="room-layout"><aside class="aside"><section class="card flat"><h2>匿名参赛者</h2><p class="hint">仅显示固定代号，隐藏所有账号、昵称和真实身份。即使比赛结束，此视图也不显示真实身份。</p>${aliases.map(a=>`<div class="roster-person"><span class="alias">${esc(a)}</span><span>匿名参赛者</span></div>`).join('')}</section><section class="card flat"><h2>比赛轮次</h2><div class="round-tags">${buttons}</div></section></aside>
+ ${finishedActions(r)}${hasRevealedPersonas(r)?'<div class="buttonrow spaced"><button data-action="room-view" data-view="ai">AI 管理</button></div>':''}<div class="room-layout"><aside class="aside"><section class="card flat"><h2>匿名参赛者</h2><p class="hint">仅显示固定代号，隐藏所有账号、昵称和真实身份。即使比赛结束，此视图也不显示真实身份。</p>${aliases.map(a=>`<div class="roster-person"><span class="alias">${esc(a)}</span><span>匿名参赛者</span></div>`).join('')}</section><section class="card flat"><h2>比赛轮次</h2><div class="round-tags">${buttons}</div></section></aside>
  <div class="stack"><section class="card"><div class="label-line"><h2>第 ${n} 轮问题</h2><span class="pill">${round.status==='draft'?'收集问题中':round.status==='collecting'?'等待答复':'回答已公开'}</span></div><div class="feed">${questions}</div>${round.question?`<div class="question spaced">${esc(round.question)}</div>${renderRoundTimer(r,round,active)}`:''}<div class="buttonrow spaced"><button data-action="download-log" class="small">↓ 下载匿名 Log</button>${finished?'<button data-action="download-full-log" class="small">↓ 下载整场匿名 Log</button>':''}</div></section>
  <section class="card"><h2>匿名回答</h2>${answers}</section></div>
- <div class="right-panel"><section class="card"><h2>我的裁判操作</h2>${active&&pending&&!questionSubmitted?`<form data-form="judge-question"><p class="hint">每位裁判每轮最多提交一个问题，房主统一开启本轮作答。</p><textarea name="text" data-draft="judge-question" maxlength="3000" required placeholder="输入你要向所有参赛者提出的问题…">${myDraft('judge-queion')}</textarea><div class="form-actions"><button class="primary" type="submit">提交并实时同步问题</button></div></form>`:pending?D('你已提交本轮问题，等待房主开启作答。'):D('本轮已经开始作答，不能再添加新问题。')}
- <div class="divider"></div><h3>独立身份判决</h3>${form}</section></div></div>${renderRevealedSeatPersonas(r)}`;
+ <div class="right-panel"><section class="card"><h2>我的裁判操作</h2>${active&&pending&&!questionSubmitted?`<form data-form="judge-question" data-round="${round.number}"><p class="hint">每位裁判每轮最多提交一个问题，房主统一开启本轮作答。</p><textarea name="text" data-draft="judge-question" maxlength="3000" required placeholder="输入你要向所有参赛者提出的问题…">
+${myDraft('judge-question')}</textarea><div class="form-actions"><button class="primary" type="submit">提交并实时同步问题</button></div></form>`:pending?D('你已提交本轮问题，等待房主开启作答。'):D('本轮已经开始作答，不能再添加新问题。')}
+ <div class="divider"></div><h3>独立身份判决</h3>${form}</section></div></div>`;
 }
 function renderRevealedSeatPersonas(r){
  if(!r.personas_revealed||!r.seat_personas?.length)return '';
  return `<section class="card"><h2>本场 AI 席位人设</h2><p class="hint">以下内容来自本场冻结快照，不是个人中心当前配置。</p>${r.seat_personas.map(p=>`<div class="answer-card"><strong>${esc(p.seat_key)} · ${esc(p.persona_name)}</strong><div class="hint">${p.seat_type==='participant'?'AI 参赛者':'AI 裁判'} · 输出：${esc(p.output_length)} · ${p.seat_type==='participant'?'回答历史轮数':'出题历史轮数'}：${p.history_rounds}${p.model_name?' · 模型：'+esc(p.model_name)+' · 采样温度：'+esc(p.model_temperature)+' · 模型上限：'+esc(p.model_max_tokens)+' · '+(p.seat_type==='participant'?'回答':'出题')+' Token 上限：'+esc(p.effective_output_max_tokens)+(p.seat_type==='judge'?' · 最终判断 JSON 上限：'+esc(p.verdict_max_tokens):'')+' · 超时：'+esc(p.model_timeout_seconds)+' 秒':' · 手动席位'}</div>${p.custom_system_prompt?`<div class="hint">自定义 System Prompt</div><div class="question spaced">${esc(p.custom_system_prompt)}</div>`:p.style_prompt?`<div class="hint">预设风格</div><div class="question spaced">${esc(p.style_prompt)}</div>`:''}</div>`).join('')}</section>`;
 }
-function renderMultiResults(r,roster){
- return `<section class="card"><div class="overline">MATCH ACCURACY / 比赛识别统计</div><h2>多裁判独立判决结果</h2><p class="hint">比赛结束后向人类参与者展示全部裁判判决及评分；各裁判登录时仍只能读取自己的判断。</p>${r.verdicts.map(v=>{const count=roster.filter(p=>v.predictions?.[p.alias]===(p.role==='AI'?'AI':'Human')).length;return `<div class="answer-card"><div class="label-line"><h3>${esc(v.judge)} <span class="tiny muted">${v.kind==='ai'?'AI 裁判':v.kind==='human'?'真人裁判':''}</span></h3><span class="pill ok">${count} / ${roster.length} 正确</span></div><div class="hint">置信度 ${v.confidence}%</div>${roster.map(p=>`<div class="hint">${esc(p.alias)} · ${p.role} · 判断：${v.predictions?.[p.alias]==='Human'?'人类':'AI'} ${v.predictions?.[p.alias]===(p.role==='AI'?'AI':'Human')?'✓':'✗'}</div>`).join('')}<div class="question spaced">${esc(v.evidence)}</div><p class="hint">最弱环节：${esc(v.weakness||'未填写')}</p><p class="hint">可能误判：${esc(v.possible_error||'未填写')}</p></div>`}).join('')}</section>`;
+function predictionLabel(value){return value==='Human'?'人类':value==='AI'?'AI':'未判定';}
+function renderVerdictNotes(v){
+ return (v.weakness?'<p class="hint">最弱环节：'+esc(v.weakness)+'</p>':'')+
+  (v.possible_error?'<p class="hint">可能误判：'+esc(v.possible_error)+'</p>':'');
 }
-function renderAdminRoomNav(r,finished){
- const views=[['match','比赛现场'],['human-judges','真人裁判管理'],['ai-judges','AI 裁判管理'],['admin','参赛者管理']];
- return '<nav class="card flat room-view-menu" aria-label="房间页面导航"><div class="overline">房间导航 / NAVIGATION</div><h2>操作页面</h2>'+
+function renderMultiResults(r,roster){
+ const verdicts=r.verdicts?.length?r.verdicts:r.verdict?[{...r.verdict,judge:r.judge,legacy:true}]:[];
+ const title=verdicts.some(v=>!v.legacy)?'多裁判独立判决结果':'最终判决与真实身份';
+ return `<section class="card" id="match-results"><div class="overline">MATCH ACCURACY / 比赛识别统计</div><h2 id="match-results-title" tabindex="-1">${title}</h2>${verdicts.map(v=>{
+  const correct=p=>v.predictions?.[p.alias]===(p.role==='AI'?'AI':'Human');
+  const count=roster.filter(correct).length;
+  return `<div class="answer-card"><div class="label-line"><h3>${esc(v.judge)} <span class="tiny muted">${v.kind==='ai'?'AI 裁判':v.kind==='human'?'真人裁判':''}</span></h3><span class="pill ok">${count} / ${roster.length} 正确</span></div><div class="hint">置信度 ${esc(v.confidence)}%</div>${roster.map(p=>`<div class="hint">${esc(p.alias)} · ${esc(p.label)} · 真实身份：${p.role} · 判断：${predictionLabel(v.predictions?.[p.alias])} ${correct(p)?'✓':'✗'}</div>`).join('')}<div class="question spaced">${esc(v.evidence)}</div>${renderVerdictNotes(v)}</div>`;
+ }).join('')||D('本场没有保存的裁判判决。')}</section>`;
+}
+function renderRoomNav(r,finished){
+ const views=r.can_manage?[['match','比赛现场'],['human-judges','真人裁判管理'],['ai','AI 管理'],['admin','参赛者管理']]:
+  [['match','比赛现场'],['ai','AI 管理']];
+ return '<nav class="card flat room-view-menu" aria-label="房间页面导航"><div class="overline">房间导航 / NAVIGATION</div><h2>'+ (r.can_manage?'操作页面':'赛后页面')+'</h2>'+
  views.map(([view,title])=>'<button type="button" class="room-view-link '+(state.roomView===view?'active':'')+'" data-action="room-view" data-view="'+view+'" '+(state.roomView===view?'aria-current="page"':'')+'><strong>'+title+'</strong></button>').join('')+
- 
  '<div class="room-view-hint">第 '+r.current_round+' 轮 · '+(finished?'比赛已结束':'比赛进行中')+'</div></nav>';
+}
+function matchScenes(r){
+ return [['round','本轮问答'],
+  ...(r.can_manage&&r.status==='open'?[['prepare','本轮准备']]:[]),
+  ...(r.can_manage?[['settings','房间管理']]:[]),
+  ...(r.revealed_at?[['results','赛后结果']]:[])];
+}
+function renderMatchSceneMenu(r){
+ const scenes=matchScenes(r);if(scenes.length===1)return '';
+ return '<nav class="card flat match-scene-menu" aria-label="比赛现场菜单">'+scenes.map(([id,title])=>
+  '<button type="button" class="small '+(state.roomScene===id?'active':'')+'" data-action="room-scene" data-scene="'+id+'" '+(state.roomScene===id?'aria-current="page"':'')+'>'+title+'</button>').join('')+'</nav>';
+}
+function setRoomScene(scene){
+ if(!state.room||!matchScenes(state.room).some(([id])=>id===scene))return false;
+ state.roomView='match';state.roomScene=scene;
+ if(scene==='prepare')state.selectedRound=state.room.current_round;
+ renderRoom();return true;
+}
+function restoreRoomFocus(selector,range,judgeRound){
+ if(!selector)return;
+ const restore=()=>{
+  const next=app.querySelector(selector);
+  if(!next||(judgeRound&&next.closest('form[data-form="judge-question"]')?.dataset.round!==judgeRound))return;
+  next.focus({preventScroll:true});
+  if(range)next.setSelectionRange(...range);
+ };
+ if(selector.startsWith('[data-community-'))queueMicrotask(restore);else restore();
+}
+function renderHumanRemoval(r,locked){
+ const reason=r.status!=='open'?'比赛已结束，不能移除参赛者。':locked?'裁判已锁定判断，不能移除参赛者。':
+  r.match_started&&r.humans.length+r.ais.length<=2?'开赛后须保留至少两名参赛者。':'';
+ return '<h3>人类参赛者</h3>'+(r.humans.length?r.humans.map(h=>{
+  const self=h.alias===r.mine;
+  return `<div class="feed-item member-management-row"><div><strong>${esc(h.alias)} · ${esc(h.name)}${self?' · 我':''}</strong><div class="tiny muted">${esc(h.uid)}</div></div>${self?'':`<button class="small danger" data-action="remove-human" data-id="${h.user_id}" ${reason?'disabled aria-describedby="roomRemovalReason"':''}>移出房间</button>`}</div>`;
+ }).join(''):D('当前没有人类参赛者。'))+
+  (reason?'<p class="hint" id="roomRemovalReason">'+esc(reason)+'</p>':'<p class="hint">移除后该账号本场无法重新加入；已有回答保留。</p>');
+}
+function renderSavedPackets(r){
+ if(!r.can_manage||!r.packets.length)return '';
+ return '<section class="card compact">'+(r.packets.length?`<details class="packet-panel" data-packet-panel data-key="${r.id}:${r.match_number}" ${state.packetPanels[`${r.id}:${r.match_number}`]?'open':''}><summary><strong>单轮裁判包快照</strong><span class="pill">${r.packets.length} 份</span></summary><div class="packet-panel-body"><p class="hint">每份快照仅包含该轮裁判问题和参赛者答复，生成后内容固定；修订回复后请重新生成快照。</p>${r.packets.slice(0,6).map(p=>`<div class="feed-item" style="margin-top:7px"><div class="label-line"><strong>仅第 ${p.through_round} 轮 · v${p.version}</strong><span class="pill ${p.sent_at?'ok':''}">${p.sent_at?'已确认发送':'待发送'}</span></div><div class="tiny muted">SHA256: ${esc(p.sha256.slice(0,16))}…</div><div class="buttonrow spaced"><button class="small" data-action="view-packet" data-id="${p.id}">查看 / 复制</button>${p.sent_at?'':`<button class="small" data-action="mark-sent" data-id="${p.id}">标记已发送</button>`}</div></div>`).join('')}</div></details>`:'')+'</section>';
 }
 function renderRoom(){
  const editing=document.activeElement;
- const editingDraft=editing?.dataset?.draft;
- const editingPos=typeof editing?.selectionStart==='number'?editing.selectionStart:null;
- const r=state.room;if(!r)return;if(r.status==='closed'){renderClosedRoom(r);return;}if(r.records_deleted){renderReadyRoom(r);return;}if(r.is_judge){renderJudgeRoom(r);return;}const n=state.selectedRound||r.current_round;const round=r.rounds.find(x=>x.number===n)||r.rounds[r.rounds.length-1];const active=n===r.current_round;const finished=r.status==='finished';const canManage=r.can_manage;const humans=r.humans.length,ais=r.ais.length;const submitted=new Set(round.submitted);const locked=!!r.verdict_locked||(r.judges||[]).some(j=>j.locked);
+ const editingDraft=editing?.dataset?.draft,resultFocused=editing?.id==='match-results-title';
+ const communityField=['question-search','question-category'].find(field=>editing?.hasAttribute('data-community-'+field));
+ const focused=editingDraft?`[data-draft="${editingDraft}"]`:communityField?`[data-community-${communityField}]`:null;
+ const editingRange=typeof editing?.selectionStart==='number'?[editing.selectionStart,editing.selectionEnd,editing.selectionDirection]:null;
+ const judgeRound=editing?.closest('form[data-form="judge-question"]')?.dataset.round;
+ const r=state.room;if(!r)return;
+ state.roomView=normalizeRoomView(state.roomView);
+ if(!['match','human-judges','ai','admin'].includes(state.roomView)||(!r.can_manage&&!(state.roomView==='ai'&&hasRevealedPersonas(r))))state.roomView='match';if(r.status==='closed'){renderClosedRoom(r);return;}if(r.records_deleted){renderReadyRoom(r);return;}if(r.is_judge){writeRoomHash();renderJudgeRoom(r);restoreRoomFocus(focused,editingRange,judgeRound);return;}
+ if(!matchScenes(r).some(([id])=>id===state.roomScene))state.roomScene='round';
+ writeRoomHash();const n=state.selectedRound||r.current_round;const round=r.rounds.find(x=>x.number===n)||r.rounds[r.rounds.length-1];const active=n===r.current_round;const finished=r.status==='finished';const canManage=r.can_manage;const humans=r.humans.length,ais=r.ais.length;const submitted=new Set(round.submitted);const locked=!!r.verdict_locked||(r.judges||[]).some(j=>j.locked);
+ const showNav=canManage||hasRevealedPersonas(r);
  const rtab=r.rounds.map(x=>`<button class="small ${x.number===n?'active':''}" data-action="round" data-id="${x.number}">第 ${x.number} 轮 ${x.status==='revealed'?'✓':''}</button>`).join('');
  const roster=[...r.humans.map(p=>({...p,role:'人类',label:p.name})),...r.ais.map(p=>({...p,role:'AI',label:p.name}))].sort((a,b)=>a.alias.localeCompare(b.alias));
  const answerView=round.status==='revealed'?roster.map(p=>`<div class="answer-card"><strong>${esc(p.alias)} · ${esc(p.label)}</strong><span class="pill" style="margin-left:7px">${p.role}</span>${round.timed_out?.includes(p.alias)?'<span class="pill">超时未提交</span>':''}<div class="tiny muted">${esc(shortDate(round.answers[p.alias]?.submitted_at))}</div>${round.answers[p.alias]?.edited_at?'<span class="pill">主持人已修订</span>':''}<div class="answer-content">${esc(round.answers[p.alias]?.text||(round.timed_out?.includes(p.alias)?'（超时未提交）':'（无回答）'))}</div></div>`).join(''):
    `<div class="notice">🔒 回答暂时隐藏。已提交 ${round.submitted.length} / ${roster.length}；全部参赛者（含 AI）提交后，服务器会自动向所有在线玩家公布。</div>${round.answers[r.mine]?.text?`<div class="answer-card"><strong>我已提交的回答</strong><div class="answer-content">${esc(round.answers[r.mine].text)}</div></div>`:''}`;
  const canAnswer=active&&!finished&&round.status==='collecting'&&r.mine&&!submitted.has(r.mine);
- const judgeBox= canManage?`<section class="card compact"><div class="label-line"><h2>参赛者管理</h2><span class="pill">${r.is_owner?'房主':'管理员'}</span></div>${renderRoundTimerSettings(r)}
- ${active&&round.status==='draft'&&!finished&&!round.questions?.length&&!(r.judges||[]).length?`<div class="divider"></div><form id="manual-question-form" data-form="question"><label class="field">录入裁判的第 ${n} 轮问题</label><textarea name="question" data-draft="question" maxlength="6000" required placeholder="从裁判聊天窗口复制原文…">${myDraft('question')}</textarea><div class="form-actions"><button class="primary" type="submit">向所有玩家发布问题</button></div></form>`:''}
+ const aiParticipantBox=canManage?`<section class="card compact"><div class="label-line"><h2>AI 参赛者</h2><span class="pill">${ais} 个席位</span></div>
  ${active&&round.status==='collecting'&&!finished&&r.ais.some(a=>a.model_profile_id&&a.model_profile?.credential_status==='ok'&&!submitted.has(a.alias))?`<div class="divider"></div><button class="primary" data-action="generate-ai-answers">自动生成模型 AI 回复</button>`:''}
-  ${active&&round.status==='collecting'&&!finished&&r.ais.some(a=>(!a.model_profile_id||a.model_profile?.credential_status!=='ok')&&!submitted.has(a.alias))?`<div class="divider"></div><form data-form="ai-answer"><label class="field">录入 AI 原始回答</label><select name="alias">${r.ais.filter(a=>(!a.model_profile_id||a.model_profile?.credential_status!=='ok')&&!submitted.has(a.alias)).map(a=>`<option value="${a.alias}">${a.alias} · ${esc(a.name)}</option>`).join('')}</select><label class="field">AI 回答（复制原文）</label><textarea name="answer" data-draft="ai-answer" maxlength="12000" required placeholder="请粘贴 AI 原样回答，不做修改…">${myDraft('ai-answer')}</textarea><div class="fom-actions"><button class="primary" type="submit">录入 AI 回答</button></div></form>`:''}
- ${r.invite_code?`<div class="notice"><div class="muted tiny">房间邀请码（房主 / 管理员可见）</div><div class="label-line"><strong class="code">${esc(r.invite_code)}</strong><button class="small" data-action="copy-code">复制</button></div></div>`:''}
- ${r.roster_recovery&&r.personas_frozen&&!r.match_started?'<p class="hint">首轮准备冻结后账号删除导致参赛人数不足。请先取消准备并重置配置，再添加补位 AI；旧 AI 裁判问题不会沿用。</p>':''}
+  ${active&&round.status==='collecting'&&!finished&&r.ais.some(a=>(!a.model_profile_id||a.model_profile?.credential_status!=='ok')&&!submitted.has(a.alias))?`<div class="divider"></div><form data-form="ai-answer"><label class="field">录入 AI 原始回答</label><select name="alias">${r.ais.filter(a=>(!a.model_profile_id||a.model_profile?.credential_status!=='ok')&&!submitted.has(a.alias)).map(a=>`<option value="${a.alias}">${a.alias} · ${esc(a.name)}</option>`).join('')}</select><label class="field">AI 回答（复制原文）</label><textarea name="answer" data-draft="ai-answer" maxlength="12000" required placeholder="请粘贴 AI 原样回答，不做修改…">${myDraft('ai-answer')}</textarea><div class="form-actions"><button class="primary" type="submit">录入 AI 回答</button></div></form>`:''}
  ${(r.rounds[0].status==='draft'||r.roster_recovery)&&active&&!finished&&(!r.personas_frozen||(r.roster_recovery&&r.match_started))?`<div class="divider"></div><label class="field">${r.roster_recovery?'补足本轮参赛者（至少 2 人）':'增加 AI 参赛位（最多总计 8 人）'}</label><form data-form="add-ai"><input name="name" maxlength="60" placeholder="AI 来源，如 GPT-6" required>${r.personas_frozen?'<p class="hint">比赛已经开始；账号删除导致人数不足时，只能补入使用默认人设的手动 AI 席位。</p>':'<label class="field">模型配置</label><select name="model_profile_id">'+modelProfileOptions(r)+'</select>'}<div class="form-actions"><button type="submit">＋ 添加 AI</button></div></form>${r.roster_recovery?'<p class="hint">账号退赛后人数不足，可补齐至 2 人再开启本轮；历史代号和回答保留。</p>':''}`:''}
+ ${renderAIBindingControls(r)}
+ ${active&&!finished&&!locked&&['collecting','revealed'].includes(round.status)&&r.ais.some(a=>submitted.has(a.alias))?`<div class="divider"></div><form data-form="edit-ai-answer"><h3>修订 AI 参赛者回复</h3><p class="hint">仅能修改当前轮、下一轮开始之前的 AI 回复。已公开的修改将实时通知裁判，历史修订保留供审计；已锁定判决时不可修改。</p><label class="field">AI 参赛者</label><select name="alias" data-ai-edit-select>${r.ais.filter(a=>submitted.has(a.alias)).map(a=>`<option value="${esc(a.alias)}">${esc(a.alias)} · ${esc(a.name)}</option>`).join('')}</select><label class="field">修改后的回复</label><textarea name="text" data-ai-edit-text maxlength="12000" required>${esc(r.ai_edits?.[r.ais.find(a=>submitted.has(a.alias))?.alias]||'')}</textarea><div class="form-actions"><button type="submit">保存修订并同步</button></div></form>`:''}</section>`:'';
+ const participantAdmin= canManage?`<section class="card compact"><div class="label-line"><h2>参赛者管理</h2><span class="pill">${r.is_owner?'房主':'管理员'}</span></div>
+ ${renderHumanRemoval(r,locked)}
  ${!r.mine&&(!r.self_withdrawn||!r.match_started)&&(r.rounds[0].status==='draft'||r.roster_recovery)&&(!r.personas_frozen||r.roster_recovery)&&!finished?`<button class="small" data-action="admin-join">作为人类玩家加入</button>`:''}
  ${r.mine&&!finished?'<div class="divider"></div><button class="danger" data-action="withdraw">退赛（保留管理权限）</button>':''}
- ${renderAIBindingControls(r)}
- ${active&&!finished&&!locked&&['collecting','revealed'].includes(round.status)&&r.ais.some(a=>submitted.has(a.alias))?`<div class="divider"></div><form data-form="edit-ai-answer"><h3>修订 AI 参赛者回复</h3><p class="hint">仅能修改当前轮、下一轮开始之前的 AI 回复。已公开的修改将实时通知裁判，历史修订保留供审计；已锁定判决时不可修改。</p><label class="field">AI 参赛者</label><select name="alias" data-ai-edit-select>${r.ais.filter(a=>submitted.has(a.alias)).map(a=>`<option value="${esc(a.alias)}">${esc(a.alias)} · ${esc(a.name)}</option>`).join('')}</select><label class="field">修改后的回复</label><textarea name="text" data-ai-edit-text maxlength="12000" required>${esc(r.ai_edits?.[r.ais.find(a=>submitted.has(a.alias))?.alias]||'')}</textarea><div class="form-actions"><button type="submit">保存修订并同步</button></div></form>`:''}
- ${active&&!finished&&!locked&&r.humans.length&&roster.length>2?`<div class="divider"></div><h3>移除人类参赛者</h3><p class="hint">移除后该账号无法重新加入房间；历史已提交回答仍保留。</p>${r.humans.map(h=>`<div class="label-line" style="gap:8px;margin:8px 0"><span>${esc(h.alias)} · ${esc(h.name)}</span><button class="small danger" data-action="remove-human" data-id="${h.user_id}">移出房间</button></div>`).join('')}`:''}
- ${active&&round.status==='revealed'&&!finished&&!locked?`<div class="divider"></div><div class="buttonrow"><button class="primary" data-action="next-round">＋ 开启下一轮</button><button data-action="packet">生成匿名裁判包</button></div>`:''}
- ${r.packets.length?`<div class="divider"></div><details class="packet-panel" data-packet-panel data-key="${r.id}:${r.match_number}" ${state.packetPanels[`${r.id}:${r.match_number}`]?'open':''}><summary><strong>单轮裁判包快照</strong><span class="pill">${r.packets.length} 份</span></summary><div class="packet-panel-body"><p class="hint">每份快照仅包含该轮裁判问题和参赛者答复，生成后内容固定；修订回复后请重新生成快照。</p>${r.packets.slice(0,6).map(p=>`<div class="feed-item" style="margin-top:7px"><div class="label-line"><strong>仅第 ${p.through_round} 轮 · v${p.version}</strong><span class="pill ${p.sent_at?'ok':''}">${p.sent_at?'已确认发送':'待发送'}</span></div><div class="tiny muted">SHA256: ${esc(p.sha256.slice(0,16))}…</div><div class="buttonrow spaced"><button class="small" data-action="view-packet" data-id="${p.id}">查看 / 复制</button>${p.sent_at?'':`<button class="small" data-action="mark-sent" data-id="${p.id}">标记已发送</button>`}</div></div>`).join('')}</div></details>`:''}
- ${!finished&&!(r.judges||[]).length?`<div class="divider"></div><h3>裁判最终判断</h3>${locked?`<p class="locked">🔒 结论已锁定，揭晓后所有玩家都能查看。</p><button class="danger" data-action="reveal">揭晓身份与计分</button>`: (r.rounds.every(x=>x.status==='revealed')?`<form data-form="verdict"><p class="hint">手动录入裁判的最终判断。锁定前不能修改身份判决；请勿提前公布真实身份。</p>${roster.map(p=>`<div class="label-line" style="margin:8px 0"><label for="pred-${p.alias}">参与者 ${p.alias}</label><select required style="max-width:120px" name="pred-${p.alias}" id="pred-${p.alias}"><option value="">选择</option><option value="Human">人类</option><option value="AI">AI</option></select></div>`).join('')}<label class="field">裁判主要依据（必填）</label><textarea name="evidence" data-draft="evidence" required maxlength="5000" placeholder="裁判的判断依据…">${myDraft('evidence')}</textarea><label class="field">置信度（0–100）</label><input type="text" name="confidence" inputmode="numeric" pattern="[0-9]{1,3}" value="50" required><label class="field">最弱环节（可选）</label><textarea name="weakness" data-draft="weakness" maxlength="5000">${myDraft('weakness')}</textarea><label class="field">如果判断错误可能错在哪（可选）</label><textarea name="possible_error" data-draft="possible_error" maxlength="5000">${myDraft('possible_error')}</textarea><div class="form-actions"><button class="primary" type="submit">锁定裁判结论</button></div></form>`:``)}`:''}</section>`:'';
- const scored=r.verdict&&finished?roster.filter(p=>r.verdict.predictions[p.alias]===(p.role==='AI'?'AI':'Human')).length:null;
+ </section>`:'';
+ const preparationControls=`
+ ${active&&round.status==='draft'&&!finished&&!round.questions?.length&&!(r.judges||[]).length?`<form id="manual-question-form" data-form="question"><label class="field">录入裁判的第 ${n} 轮问题</label><textarea name="question" data-draft="question" maxlength="6000" required placeholder="从裁判聊天窗口复制原文…">${myDraft('question')}</textarea><div class="form-actions"><button class="primary" type="submit">向所有玩家发布问题</button></div></form>`:''}
+ ${active&&round.status==='revealed'&&!finished&&!locked?`<div class="buttonrow"><button class="primary" data-action="next-round">＋ 开启下一轮</button><button data-action="packet">生成匿名裁判包</button></div>`:''}
+ ${!finished&&!(r.judges||[]).length&&(locked||r.rounds.every(x=>x.status==='revealed'))?`<div class="divider"></div><h3>裁判最终判断</h3>${locked?`<p class="locked">🔒 结论已锁定，揭晓后所有玩家都能查看。</p>`: (r.rounds.every(x=>x.status==='revealed')?`<form data-form="verdict"><p class="hint">手动录入裁判的最终判断。锁定前不能修改身份判决；请勿提前公布真实身份。</p>${roster.map(p=>`<div class="label-line" style="margin:8px 0"><label for="pred-${p.alias}">参与者 ${p.alias}</label><select required style="max-width:120px" name="pred-${p.alias}" id="pred-${p.alias}"><option value="">选择</option><option value="Human">人类</option><option value="AI">AI</option></select></div>`).join('')}<label class="field">裁判主要依据（必填）</label><textarea name="evidence" data-draft="evidence" required maxlength="5000" placeholder="裁判的判断依据…">${myDraft('evidence')}</textarea><label class="field">置信度（0–100）</label><input type="text" name="confidence" inputmode="numeric" pattern="[0-9]{1,3}" value="50" required><label class="field">最弱环节（可选）</label><textarea name="weakness" data-draft="weakness" maxlength="5000">${myDraft('weakness')}</textarea><label class="field">如果判断错误可能错在哪（可选）</label><textarea name="possible_error" data-draft="possible_error" maxlength="5000">${myDraft('possible_error')}</textarea><div class="form-actions"><button class="primary" type="submit">锁定裁判结论</button></div></form>`:``)}`:''}
+ `.trim();
+ const preparation=preparationControls?'<section class="card compact"><h2>问题与裁判流程</h2>'+preparationControls+'</section>':'';
  app.innerHTML=`<div class="pagehead"><div><div class="overline">ROOM ${r.id} / REAL-TIME MATCH</div><h1>${esc(r.title)}</h1><div class="stat-row"><span class="pill ${finished?'ok':'warn'}">${finished?'比赛已结束':'比赛进行中'}</span><span cass="pill">${humans} 位人类 · ${ais} 位 AI</span><span class="pill">${r.judges?.length?`${r.judges.length} 位裁判（真人 / AI）`:`外部裁判：${esc(r.judge)}`}</span></div></div><div class="buttonrow"><button data-action="personal-center">个人中心</button><button class="ghost" data-action="back">← 比赛大厅</button><button data-action="sync">↻ 刷新</button></div></div>
- ${finishedActions(r)}${renderMyPointsResult(r)}<div class="room-layout ${canManage?'admin-room-layout':''}"><aside class="aside"><section class="card flat"><h2>参赛者身份</h2><div class="roster">${makeRoster(r)}</div></section><section class="card flat"><h2>比赛轮次</h2><div class="round-tags">${rtab}</div></section></aside>
- <div class="stack">${canManage&&state.roomView==='human-judges'?renderHumanJudgeAdminPanel(r):canManage&&state.roomView==='ai-judges'?judgeAdminPanel(r)+renderModelOperationPanel(r):canManage&&state.roomView==='admin'?judgeBox+renderPersonaPreparationControl(r)+renderReadinessPanel(r)+renderJudgeWorkflowPanel(r)+renderModelOperationPanel(r):''}
- <div class="${canManage&&state.roomView!=='match'?'hide':'stack'}"><section class="card"><div class="label-line"><div><div class="overline">JUDGE / ROUND ${n}</div><h2 style="margin:5px 0 0">裁判问题</h2></div><span class="pill ${round.status==='revealed'?'ok':'warn'}">${round.status==='draft'?'等待发布':round.status==='collecting'?'正在收集回答':'本轮已揭晓'}</span></div><div class="question spaced">${esc(round.question||'管理员尚未开启本轮作答。')}</div>${renderRoundTimer(r,round,active)}${round.status==='draft'&&round.questions?.length?`<div class="feed spaced">${round.questions.map(q=>`<div class="feed-item"><strong>${esc(q.judge)}</strong><div class="feed-text">${esc(q.text)}</div></div>`).join('')}</div>`:''}<div class="buttonrow spaced"><button class="small" data-action="download-log">↓ 下载本轮 Log (.md)</button>${finished?'<button class="small" data-action="download-full-log">↓ 下载整场 Log (.md)</button>':''}</div></section>
+ ${finishedActions(r)}${renderMyPointsResult(r)}${(state.roomView==='match'||finished)?renderMatchCloseout(r):''}<div class="room-layout ${showNav?'admin-room-layout':''}"><aside class="aside"><section class="card flat"><h2>参赛者身份</h2><div class="roster">${makeRoster(r)}</div></section><section class="card flat"><h2>比赛轮次</h2><div class="round-tags">${rtab}</div></section></aside>
+ <div class="stack">${canManage&&state.roomView==='human-judges'?renderHumanJudgeAdminPanel(r):state.roomView==='ai'?(canManage?renderPersonaPreparationControl(r)+aiParticipantBox+judgeAdminPanel(r)+renderModelOperationPanel(r,{allowRetry:true}):'')+renderRevealedSeatPersonas(r):canManage&&state.roomView==='admin'?participantAdmin:''}
+ ${state.roomView==='match'?renderMatchSceneMenu(r):''}
+ ${state.roomView==='match'&&state.roomScene==='prepare'?renderReadinessPanel(r)+preparation+renderSavedPackets(r)+renderModelOperationPanel(r):''}
+ ${state.roomView==='match'&&state.roomScene==='settings'?renderRoomSettings(r):''}
+ ${state.roomView==='match'&&state.roomScene==='results'?renderMultiResults(r,roster)+renderSavedPackets(r):''}
+ ${state.roomView==='match'&&state.roomScene==='round'?`<div class="stack"><section class="card"><div class="label-line"><div><div class="overline">JUDGE / ROUND ${n}</div><h2 style="margin:5px 0 0">裁判问题</h2></div><span class="pill ${round.status==='revealed'?'ok':'warn'}">${round.status==='draft'?'等待发布':round.status==='collecting'?'正在收集回答':'本轮已揭晓'}</span></div><div class="question spaced">${esc(round.question||'管理员尚未开启本轮作答。')}</div>${renderRoundTimer(r,round,active)}${(round.status==='draft'||finished)&&round.questions?.length?`<div class="feed spaced">${round.questions.map(q=>`<div class="feed-item"><strong>${esc(q.judge)}</strong><div class="feed-text">${esc(q.text)}</div></div>`).join('')}</div>`:''}<div class="buttonrow spaced"><button class="small" data-action="download-log">↓ 下载本轮 Log (.md)</button>${finished?'<button class="small" data-action="download-full-log">↓ 下载整场 Log (.md)</button>':''}</div></section>
  <section class="card"><div class="label-line"><h2>参赛者回答</h2><span class="pill">${round.submitted.length}/${roster.length} 已提交</span></div>${answerView}
  ${canAnswer?`<form data-form="answer" class="spaced"><label class="field">我的本轮回答 · ${esc(r.mine)}</label><textarea name="answer" data-draft="answer" maxlength="12000" required placeholder="在这里回答裁判的问题。提交后不可修改，直到全员提交才统一公开。">${myDraft('answer')}</textarea><div class="form-actions"><button class="primary" type="submit">提交本轮回答</button></div></form>`:''}
  ${!r.mine&&!finished?D('在参赛者管理选择以人类身份加入。'):''}</section>
 ${renderPublicChat(r)}
- ${finished&&r.verdicts?.length?renderMultiResults(r,roster):''}
- ${finished&&!r.verdicts?.length?`<section class="card"><div class="overline">MATCH ACCURACY / 比赛识别统计</div><h2>最终判决与真实身份</h2><div class="score">${scored}/${roster.length}</div><p class="muted">裁判 ${esc(r.judge)} · 置信度 ${r.verdict?.confidence??'?'}%</p>${roster.map(p=>`<div class="answer-card"><strong>${p.alias} · ${esc(p.label)}</strong><div>真实身份：${p.role} / 裁判判断：${r.verdict?.predictions?.[p.alias]==='Human'?'人类':'AI'} ${r.verdict?.predictions?.[p.alias]===(p.role==='AI'?'AI':'Human')?'✓':'✗'}</div></div>`).join('')}<h3 class="spaced">判断依据</h3><div class="question">${esc(r.verdict?.evidence)}</div><p class="hint spaced">最弱环节：${esc(r.verdict?.weakness||'未填写')}</p><p class="hint">可能误判：${esc(r.verdict?.possible_error||'未填写')}</p></section>`:''}
- </div>
- ${renderRevealedSeatPersonas(r)}
- </div><div class="right-panel">${canManage?renderAdminRoomNav(r,finished):`<section class="card flat"><div class="overline">PARTICIPANT</div><h2>等待主持人推进比赛</h2><p class="hint">你的每次提交都会发送到服务器；全员提交完成后自动揭晓。若网络断开，请等待自动重连或手动刷新。</p></section>`}</div></div>`;
+ </div>`:''}
+ </div><div class="right-panel">${showNav?renderRoomNav(r,finished):`<section class="card flat"><div class="overline">PARTICIPANT</div><h2>等待主持人推进比赛</h2><p class="hint">你的每次提交都会发送到服务器；全员提交完成后自动揭晓。若网络断开，请等待自动重连或手动刷新。</p></section>`}</div></div>`;
  updateTypingBadges();
  updateRoundCountdown();
- if(editingDraft){
-   const next=app.querySelector(`[data-draft="${editingDraft}"]`);
-   if(next){next.focus();if(editingPos!==null)next.setSelectionRange(editingPos,editingPos)}
- }
+ if(resultFocused)$('#match-results-title')?.focus({preventScroll:true});
+ restoreRoomFocus(focused,editingRange,judgeRound);
 }
 setInterval(updateRoundCountdown,1000);
 async function downloadLog(){const id=state.roomId,n=state.selectedRound;const file=await api(`/api/rooms/${id}/rounds/${n}/log`,{raw:true});const href=URL.createObjectURL(file);const a=document.createElement('a');a.href=href;a.download=`room-${id}-round-${n}.md`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(href),1500)}
@@ -1059,16 +1483,31 @@ app.addEventListener('toggle',e=>{
  if(e.target.matches('details[data-packet-panel]'))state.packetPanels[e.target.dataset.key]=e.target.open;
  if(e.target.matches('details[data-persona-editor]'))state.personaEditorOpen[e.target.dataset.key]=e.target.open;
  if(e.target.matches('details[data-model-config]'))state.personalModelExpanded[Number(e.target.dataset.id)]=e.target.open;
- if(e.target.matches('[data-model-operations-panel]'))state.modelOperationsExpanded=!!e.target.open;
  if(e.target.matches('details[data-model-operation-history]'))state.modelOperationHistoryPanels[e.target.dataset.key]=e.target.open;
 },true);
 app.addEventListener('input',e=>{
+ const form=e.target.closest('form[data-form]');
+ if(form){
+  form.dataset.inputVersion=Number(form.dataset.inputVersion||0)+1;formError(form);
+  if(form.dataset.form==='profile-name'||form.dataset.form==='change-password')state.profileDrafts[e.target.name]=e.target.value;
+  if(form.dataset.form==='friend-search'){
+   state.profileDrafts.friendUid=e.target.value;state.friendSearchResult=null;renderFriendSearchResult();
+  }
+  if(form.dataset.form.startsWith('personal-model-')){
+   const key=personalModelDraftKey(form),draftNotice=form.querySelector('[data-model-edit-draft]');
+   state.personalModelDrafts[key]=Object.fromEntries(new FormData(form));
+   if(draftNotice)draftNotice.hidden=false;
+   if(e.target.name==='base_url'){
+    delete state.personalModelUrlErrors[key];setModelBaseUrlError(form);
+   }
+  }
+ }
  const dmInput=e.target.closest('form[data-form="dm-send"] textarea[name="text"]');
- if(dmInput){state.dmDraft=dmInput.value;return;}
+ if(dmInput){state.dmDraft=dmInput.value;state.dmDrafts[state.dmUid]=dmInput.value;updateMessageLength(form);return;}
  if(rememberSeatPersonaDraft(e.target))return;
  const modelForm=e.target.closest('form[data-form="personal-model-edit"]');
  if(modelForm)invalidatePersonalModelTest(Number(modelForm.dataset.id));
- if(e.target.dataset?.chatDraft!==undefined){state.chatDraft=e.target.value;return;}
+ if(e.target.dataset?.chatDraft!==undefined){state.chatDraft=e.target.value;updateMessageLength(form);return;}
  if(e.target.dataset?.draft&&state.roomId){
   state.drafts[`${state.roomId}:${state.room?.match_number}:${state.selectedRound}:${e.target.dataset.draft}`]=e.target.value;
   if(e.target.dataset.draft==='answer')sendTyping(e.target.value.trim().length>0);
@@ -1093,32 +1532,42 @@ app.addEventListener('change',e=>{
 });
 $('#judgeNoticeClose').addEventListener('click',()=>$('#judgeNotice').close());
 app.addEventListener('click',async e=>{const b=e.target.closest('[data-action]');if(!b)return;const action=b.dataset.action;let roomErrorGuard=null;
+ const accountContext=capturePersonalCenterContext(),accountCurrent=()=>isCurrentPersonalModelAccountContext(accountContext);
  try{
+  if(action==='profile-menu')toggleProfileNavigation();
+  if(action==='profile-section')setProfileSection(b.dataset.profileSection);
+  if(action==='profile-logout')await logout();
+  if(action==='retry-profile-account')await refreshProfileAccount();
+  if(action==='retry-profile-section')await retryProfileSection();
+
   if(action==='tab-login'||action==='tab-register'){state.tab=action==='tab-login'?'login':'register';renderAuth()}
   if(action==='toggle-legacy-login'){state.legacyLogin=!state.legacyLogin;renderAuth()}
   if(action==='copy-uid'){if(!b.dataset.uid)throw new Error('UID 不可用');await navigator.clipboard.writeText(b.dataset.uid);toast('UID 已复制')}
-  if(action==='dm-open')await openDm(b.dataset.uid);
-  if(action==='dm-close'){state.dmUid=null;state.dmMessages=[];state.dmBeforeId=null;state.dmHasMore=false;state.dmPending=null;state.dmDraft='';renderDmPanel();}
+  if(action==='dm-open'){setProfileSection('messages',{syncConversation:false});await openDm(b.dataset.uid);}
+  if(action==='dm-close'){clearDmState();renderDmPanel();}
   if(action==='dm-older')await loadOlderDm(b.dataset.uid);
   if(action==='friend-accept'||action==='friend-reject'||action==='friend-withdraw'){
    const id=Number(b.dataset.id),suffix=action==='friend-accept'?'accept':action==='friend-reject'?'reject':'withdraw';
-   await api('/api/friends/requests/'+id+'/'+suffix,{method:'POST'});await loadSocial();renderPersonalCenter();toast('好友申请状态已更新');
+   await api('/api/friends/requests/'+id+'/'+suffix,{method:'POST'});if(accountCurrent())await refreshSocialUi();if(accountCurrent())toast('好友申请状态已更新');
   }
   if(action==='friend-delete'){
-   const uid=b.dataset.uid;if(confirm('删除好友关系？双方原有私信仍可查看。')){await api('/api/friends/'+encodeURIComponent(uid),{method:'DELETE',body:{confirm:true}});await loadSocial();renderPersonalCenter();}
+   const uid=b.dataset.uid;if(confirm('删除好友关系？双方原有私信仍可查看。')){await api('/api/friends/'+encodeURIComponent(uid),{method:'DELETE',body:{confirm:true}});if(accountCurrent())await refreshSocialUi();}
   }
   if(action==='friend-note'){
    const uid=b.dataset.uid,current=state.social?.friends?.find(x=>x.uid===uid)?.note||'';const note=prompt('设置仅自己可见的好友备注（1～40 字）',current);
-   if(note!==null){await api('/api/friends/'+encodeURIComponent(uid)+'/note',{method:'PUT',body:{note}});await loadSocial();renderPersonalCenter();}
+   if(note!==null){await api('/api/friends/'+encodeURIComponent(uid)+'/note',{method:'PUT',body:{note}});if(accountCurrent())await refreshSocialUi();}
   }
   if(action==='friend-reset-note'){
    await api('/api/friends/'+encodeURIComponent(b.dataset.uid)+'/note',{method:'PUT',body:{reset_default:true}});
-   await loadSocial();renderPersonalCenter();toast('已恢复为对方当前名字');
+   if(accountCurrent())await refreshSocialUi();if(accountCurrent())toast('已恢复为对方当前名字');
   }
   if(action==='points-ledger')await loadPointsLedger({reset:true});
   if(action==='points-ledger-more')await loadPointsLedger();
   if(action==='friend-add'){
-   await api('/api/friends/requests',{method:'POST',body:{uid:b.dataset.uid}});await loadSocial();renderPersonalCenter();toast('好友申请已发送');
+   await api('/api/friends/requests',{method:'POST',body:{uid:b.dataset.uid}});
+   if(!accountCurrent())return;
+   if(state.friendSearchResult?.uid===b.dataset.uid){state.friendSearchResult.status='outgoing';renderFriendSearchResult();}
+   await refreshSocialUi();if(accountCurrent())toast('好友申请已发送');
   }
   if(action==='friend-from-room'){
    const uid=b.dataset.uid,result=await api('/api/users/search?uid='+encodeURIComponent(uid));
@@ -1131,13 +1580,15 @@ app.addEventListener('click',async e=>{const b=e.target.closest('[data-action]')
   if(action==='personal-back')await returnFromPersonalCenter();
   if(action==='back')await leaveCurrentRoom();
   if(action==='closed-round-log'){state.selectedRound=Number(b.dataset.round);await downloadLog();}
-  if(action==='manage-users')await loadAccounts();
   if(action==='toggle-password-reset'){const form=b.closest('[data-account-uid]').querySelector('form');form.classList.toggle('hide');if(!form.classList.contains('hide'))form.querySelector('input').focus();}
   if(action==='delete-account'){
    const uid=b.dataset.uid;
    if(confirm(`确定删除账号 ${uid}？该账号将立即退出登录且无法再使用，未完赛参与者将退赛；已有比赛历史署名保留。`)){
     const result=await api(`/api/admin/users/${uid}`,{method:'DELETE',body:{confirm:true}});
-    if(result.signed_out){state.me=null;state.room=null;state.roomId=null;clearPersonalModelState();renderAuth();}else await loadAccounts();toast('账号已删除');
+    if(!accountCurrent())return;
+    if(result.signed_out)finishSignOut();
+    else {await loadAccounts();if(isCurrentPersonalCenterContext(accountContext)&&state.profileSection==='users')renderProfileContent();}
+    if(result.signed_out||accountCurrent())toast('账号已删除');
    }
   }
   if(action==='delete-room'){
@@ -1160,13 +1611,15 @@ app.addEventListener('click',async e=>{const b=e.target.closest('[data-action]')
    }
   }
   if(action==='open')await openRoom(Number(b.dataset.id));
-  if(action==='round'){state.selectedRound=Number(b.dataset.id);if(state.room?.can_manage)state.roomView='match';renderRoom()}
+  if(action==='round'){state.selectedRound=Number(b.dataset.id);state.roomView='match';state.roomScene='round';renderRoom()}
+  if(action==='room-scene'){if(setRoomScene(b.dataset.scene))app.querySelector('[data-action="room-scene"][aria-current="page"]')?.focus();}
  if(action==='room-view'){
-    if(!state.room?.can_manage || state.room?.is_judge) return;
-    const view=b.dataset.view;
-    if(!['match','human-judges','ai-judges','admin'].includes(view)) return;
-    if(state.roomView!==view){state.roomView=view;if(view!=='match')state.selectedRound=state.room.current_round;renderRoom();window.scrollTo({top:0,behavior:'instant'});}
+    const r=state.room,view=normalizeRoomView(b.dataset.view);
+    if(!r||!['match','human-judges','ai','admin'].includes(view))return;
+    if(!r.can_manage&&view!=='match'&&!(view==='ai'&&hasRevealedPersonas(r)))return;
+    if(state.roomView!==view){state.roomView=view;if(view!=='match')state.selectedRound=r.current_round;renderRoom();window.scrollTo({top:0,behavior:'instant'});}
    }
+   if(action==='match-results'){if(setRoomScene('results'))focusMatchResults();}
    if(action==='sync')await refreshRoom();
   if(action==='reset-persona-preparation'){
    if(confirm('取消本场准备并编辑人设？在途任务和已生成的 AI 裁判问题会作废；真人裁判已提交的问题保留。')){
@@ -1206,10 +1659,11 @@ app.addEventListener('click',async e=>{const b=e.target.closest('[data-action]')
   }
   if(action==='focus-manual-question'){
    let form=app.querySelector('#manual-question-form');
-   if(!form){state.roomView='admin';renderRoom();form=app.querySelector('#manual-question-form');}
+   if(!form){setRoomScene('prepare');form=app.querySelector('#manual-question-form');}
    if(form){form.scrollIntoView({behavior:'smooth',block:'center'});form.querySelector('textarea')?.focus();}
   }
   if(action==='retry-model-operation'){
+   if(state.roomView!=='ai'||!state.room?.can_manage)return;
    const context=captureRoomOperationContext();roomErrorGuard=()=>isCurrentRoomContext(context,false);if(!isCurrentRoomContext(context,false))return;
    const taskId=Number(b.dataset.id),base=`/api/rooms/${context.roomId}`;b.disabled=true;b.textContent='正在重试…';
    const result=await idempotentApi(`room:${context.roomId}:match:${context.matchNumber}:retry:${taskId}`,
@@ -1224,8 +1678,7 @@ app.addEventListener('click',async e=>{const b=e.target.closest('[data-action]')
    const context=capturePersonalCenterContext();
    state.modelOperationOffset=Math.max(0,state.modelOperationOffset+(b.dataset.direction==='next'?20:-20));
    await loadModelOperationRecords();
-   if(!isCurrentPersonalCenterContext(context))return;
-   renderPersonalCenter();
+   if(isCurrentPersonalCenterContext(context)&&state.profileSection==='operations')renderProfileContent();
   }
   if(action==='test-personal-model'){
    const id=Number(b.dataset.id);
@@ -1249,9 +1702,11 @@ app.addEventListener('click',async e=>{const b=e.target.closest('[data-action]')
     }
     const pageContext={accountEpoch:request.epoch,pageEpoch:request.pageEpoch,
      uid:request.uid,csrf:request.csrf};
-    if(isCurrentPersonalCenterContext(pageContext)&&app.querySelector('[data-model-operations-panel]')){
-     await loadModelOperationRecords();
-     if(isCurrentPersonalCenterContext(pageContext))renderPersonalCenter();
+    if(isCurrentPersonalModelAccountContext(pageContext)){
+     if(isCurrentPersonalCenterContext(pageContext)&&state.profileSection==='operations'){
+      await loadModelOperationRecords();
+      if(isCurrentPersonalCenterContext(pageContext)&&state.profileSection==='operations')renderProfileContent();
+     }else if(state.profileLoads.operations?.status==='ready')delete state.profileLoads.operations;
     }
    }
    return;
@@ -1263,10 +1718,12 @@ app.addEventListener('click',async e=>{const b=e.target.closest('[data-action]')
     await api('/api/me/models/'+id,{method:'DELETE'});
     if(!isCurrentPersonalModelAccountContext(context))return;
     await loadPersonalModels();
-    if(!isCurrentPersonalModelAccountContext(context)||!isCurrentPersonalCenterContext(context))return;
-    await loadModelOperationRecords();
+    if(!isCurrentPersonalModelAccountContext(context))return;
+    delete state.personalModelDrafts[draftKey];delete state.personalModelUrlErrors[draftKey];delete state.profileLoads.operations;
     if(!isCurrentPersonalCenterContext(context))return;
-    renderPersonalCenter({skipModelDraftKey:draftKey});toast('个人模型配置已删除，关联席位已解除绑定');
+    if(state.profileSection==='models')renderProfileContent();
+    if(state.profileSection==='operations')loadProfileSection();
+    toast('个人模型配置已删除，关联席位已解除绑定');
    }
   }  if(action==='delete-model'){const id=Number(b.dataset.id);if(confirm('删除此模型配置？关联的 AI 参赛者和 AI 裁判将改为手动转录，比赛记录不会删除。')){await api(`/api/rooms/${state.roomId}/models/${id}`,{method:'DELETE'});await refreshRoom();toast('模型配置已删除')}}
   if(action==='download-log')await downloadLog();
@@ -1348,73 +1805,94 @@ app.addEventListener('click',async e=>{const b=e.target.closest('[data-action]')
   if(action==='packet'){await api(`/api/rooms/${state.roomId}/packets`,{method:'POST'});await refreshRoom();toast('已生成匿名裁判包快照')}
   if(action==='view-packet'){const pack=await api(`/api/rooms/${state.roomId}/packets/${b.dataset.id}`);const win=window.open('','_blank');if(win){win.document.title='裁判匿名消息包';const pre=win.document.createElement('pre');pre.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;font:15px/1.7 sans-serif;padding:24px';pre.textContent=pack.content;win.document.body.appendChild(pre);}else{await navigator.clipboard.writeText(pack.content);toast('弹窗被阻止，已复制裁判包');}}
   if(action==='mark-sent'){if(confirm('确认已亲自发送此版本到裁判窗口？标记并不代表系统已自动发送。')){await api(`/api/rooms/${state.roomId}/packets/${b.dataset.id}/sent`,{method:'POST'});await refreshRoom();toast('已记录手动发送时间')}}
-  if(action==='reveal'){if(confirm('裁判结论锁定后将向全部玩家公开身份和计分。确定结束比赛并揭晓？')){await api(`/api/rooms/${state.roomId}/reveal`,{method:'POST'});await refreshRoom();toast('已结束并揭晓比赛')}}
- }catch(err){if(roomErrorGuard&&!roomErrorGuard())return;toast(err.message)}
+  if(action==='reveal'){
+   const context=captureRoomOperationContext();
+   roomErrorGuard=()=>isCurrentRoomContext(context,false)&&!location.hash.startsWith('#profile');
+   if(!roomErrorGuard()||!state.room.can_manage)return;
+   if(confirm('揭晓后将向参赛者公开身份、裁判判决和计分。确定结束比赛并揭晓？')){
+    b.disabled=true;state.revealIntent=context;
+    try{
+     await api(`/api/rooms/${context.roomId}/reveal`,{method:'POST',matchNumber:context.matchNumber});
+     if(!roomErrorGuard())return;
+     await refreshRoom(context);if(roomErrorGuard())toast('已结束并揭晓比赛');
+    }catch(err){if(state.revealIntent===context)state.revealIntent=null;throw err;}
+    finally{b.disabled=false;}
+   }
+  }
+ }catch(err){if(!accountCurrent()||(roomErrorGuard&&!roomErrorGuard()))return;toast(requestErrorMessage(err))}
 });
-app.addEventListener('submit',async e=>{const form=e.target.closest('form[data-form]');if(!form)return;e.preventDefault();const type=form.dataset.form;const data=Object.fromEntries(new FormData(form));const btn=form.querySelector('[type=submit]');if(btn)btn.disabled=true;
+app.addEventListener('submit',async e=>{const form=e.target.closest('form[data-form]');if(!form)return;e.preventDefault();const type=form.dataset.form;const data=Object.fromEntries(new FormData(form));const btn=form.querySelector('[type=submit]');if(btn?.disabled)return;form.dataset.submitting='true';if(btn)btn.disabled=true;
+ const accountContext=capturePersonalCenterContext();
+ const inputVersion=form.dataset.inputVersion, formCurrent=()=>form.isConnected&&inputVersion===form.dataset.inputVersion;
+ const accountCurrent=()=>isCurrentPersonalModelAccountContext(accountContext);
+ let roomErrorGuard=null;
+ formError(form);
  try{
   if(type==='friend-search'){
+   state.friendSearchResult=null;renderFriendSearchResult();
    const result=await api('/api/users/search?uid='+encodeURIComponent(data.uid.trim()));
-   const box=$('#friendSearchResult');if(box)box.innerHTML=`<div class="feed-item"><strong>${esc(result.display_name)}</strong> · ${esc(result.uid)}<div class="hint">积分 ${esc(result.total_points)} · 连胜 ${esc(result.current_streak)}</div><div class="buttonrow">${result.status==='none'?'<button class="small primary" data-action="friend-add" data-uid="'+esc(result.uid)+'">发送好友申请</button>':result.status==='incoming'?'对方已向你发送申请，请处理收到的申请':result.status==='outgoing'?'申请已发送': '已经是好友'}</div></div>`;
+   if(!accountCurrent()||!formCurrent())return;
+   state.friendSearchResult=result;renderFriendSearchResult();
    return;
   }
   if(type==='dm-send'){
-   const uid=form.dataset.uid,textValue=String(data.text||''),accountUid=state.me?.user?.uid;
-   const accountCsrf=state.me?.user?.csrf,accountEpoch=state.personalModelEpoch,dmVersion=state.dmLoadVersion;
-   const sameSession=()=>state.me?.user?.uid===accountUid&&state.me?.user?.csrf===accountCsrf&&state.personalModelEpoch===accountEpoch;
-   const sameConversation=()=>sameSession()&&state.dmUid===uid&&state.dmLoadVersion===dmVersion&&location.hash.startsWith('#profile');
-   if(!state.dmPending||state.dmPending.uid!==uid||state.dmPending.text!==textValue){
-    const client_message_id=crypto.randomUUID?crypto.randomUUID():Array.from(crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,'0')).join('');
-    state.dmPending={uid,text:textValue,client_message_id};
+   const uid=form.dataset.uid,textValue=String(data.text||'');
+   const validation=messageValidation(textValue);if(validation)throw new Error(validation);
+   let pending=state.dmPendings[uid];
+   if(!pending||pending.text!==textValue){
+    pending={uid,text:textValue,client_message_id:newIdempotencyKey()};state.dmPendings[uid]=pending;
    }
-   const pending=state.dmPending;
-   let sent;
-   try{
-    sent=await api('/api/messages/'+encodeURIComponent(uid),{method:'POST',body:{text:pending.text,client_message_id:pending.client_message_id}});
-   }catch(error){
-    if(!sameConversation())return;
-    throw error;
-   }
-   if(!sameConversation())return;
-   if(state.dmPending===pending)state.dmPending=null;
-   if(state.dmDraft===pending.text){
-    state.dmDraft='';
-    const currentInput=$('#dmPanel form[data-form="dm-send"] textarea[name="text"]');
-    if(currentInput)currentInput.value='';
-   }
-   const openedVersion=await openDm(uid);
-   if(!sameSession()||state.dmUid!==uid||openedVersion===null||state.dmLoadVersion!==openedVersion)return;
-   if(sent.message&&!state.dmMessages.some(message=>Number(message.id)===Number(sent.message.id))){
-    state.dmMessages=mergeDmMessages(state.dmMessages,[sent.message]);renderDmPanel();
+   state.dmPending=pending;
+   const sent=await api('/api/messages/'+encodeURIComponent(uid),{method:'POST',body:{text:pending.text,client_message_id:pending.client_message_id}});
+   if(!accountCurrent())return;
+   if(state.dmPendings[uid]===pending)delete state.dmPendings[uid];
+   if(state.dmDrafts[uid]===pending.text)delete state.dmDrafts[uid];
+   if(state.dmUid===uid){
+    if(state.dmPending===pending)state.dmPending=null;
+    if(state.dmDraft===pending.text){
+     state.dmDraft='';
+     const currentForm=$('#dmPanel form[data-form="dm-send"]');
+     if(currentForm){currentForm.elements.text.value='';updateMessageLength(currentForm);}
+    }
+    if(sent.message){state.dmMessages=mergeMessages(state.dmMessages,[sent.message]);renderDmPanel();}
    }
    return;
   }
-  if(type==='login'){await api('/api/login',{method:'POST',body:data});await init();toast('登录成功');return}
+  if(type==='login'){
+   const login=await api('/api/login',{method:'POST',body:data});
+   try{
+    const me=await readSession();
+    if(!accountCurrent()||!form.isConnected)return;
+    if(me.user.uid!==login.uid)throw new Error('登录会话已在其他标签页变更，请重试。');
+    await enterSession(me);
+    if(state.me?.user?.uid===login.uid&&state.me?.user?.csrf===me.user.csrf)toast('登录成功');
+   }catch(error){if(accountCurrent()&&formCurrent())formError(form,requestErrorMessage(error));}
+   return;
+  }
   if(type==='register'){const result=await api('/api/register',{method:'POST',body:data});history.replaceState(null,'',location.pathname);await loadLobby();toast(`注册成功，你的 UID 是 ${result.uid}`);return}
   if(type==='join'){const result=await api('/api/join',{method:'POST',body:{code:data.code,role:data.role||'player'}});await openRoom(result.room_id);toast(result.role==='judge'?'已作为真人裁判加入':'已加入比赛');return}
   if(type==='room'){const result=await api('/api/rooms',{method:'POST',body:data});await openRoom(result.room_id);toast('房间创建成功，可以分享邀请码');return}
   if(type==='profile-name'){
-   const context=capturePersonalSessionContext();
-   let result;
-   try{result=await api('/api/me/profile',{method:'PUT',body:{display_name:data.display_name}});}
-   catch(error){if(!isCurrentPersonalSessionContext(context))return;throw error;}
-   if(!isCurrentPersonalSessionContext(context)||result.user?.uid!==context.uid)return;
-   state.me.user=result.user;renderPersonalCenter();toast('名字已更新');return;
+   const result=await api('/api/me/profile',{method:'PUT',body:{display_name:data.display_name}});
+   if(!accountCurrent()||result.user?.uid!==accountContext.uid)return;
+   state.profileMeVersion++;state.me.user=result.user;
+   if(state.profileDrafts.display_name===data.display_name)delete state.profileDrafts.display_name;
+   updateProfileName();if(isCurrentPersonalCenterContext(accountContext))toast('名字已更新');return;
   }
   if(type==='change-password'){
    if(data.new_password!==data.confirm_password)throw new Error('两次输入的新密码不一致。');
    if(!confirm('修改密码后，当前账号的所有登录会话都会失效。确定继续？'))return;
    const result=await api('/api/me/password',{method:'POST',body:data});
-   if(result.signed_out){state.me=null;state.room=null;state.roomId=null;state.personalModels=[];clearPersonalModelState();state.chat=[];state.chatDraft='';state.drafts={};state.personalReturn=null;stopWs();history.replaceState(null,'',location.pathname);renderAuth();toast('密码已修改，请重新登录。');return;}
+   if(result.signed_out&&accountCurrent()){finishSignOut();toast('密码已修改，请重新登录。');}return;
   }
   if(type==='model-operation-filters'){
     const context=capturePersonalCenterContext();
     state.modelOperationFilters={profile_id:data.profile_id||'',purpose:data.purpose||'',status:data.status||''};
     state.modelOperationOffset=0;await loadModelOperationRecords();
-    if(!isCurrentPersonalCenterContext(context))return;
-    renderPersonalCenter();return;
+    if(isCurrentPersonalCenterContext(context)&&state.profileSection==='operations')renderProfileContent();return;
    }
    if(type==='round-timer'){
+    const context=captureRoomOperationContext();roomErrorGuard=()=>isCurrentRoomContext(context,false);
     const raw=String(data.seconds||'').trim();
     const seconds=raw===''?null:Number(raw);
     if(seconds!==null&&(!Number.isSafeInteger(seconds)||seconds<30||seconds>3600))throw new Error('单轮限时必须为 30～3600 秒，或留空表示关闭。');
@@ -1422,6 +1900,7 @@ app.addEventListener('submit',async e=>{const form=e.target.closest('form[data-f
     await refreshRoom();toast(seconds===null?'单轮限时已关闭':'单轮限时已设置为 '+seconds+' 秒');return;
    }
    if(type==='model-request-limit'){
+    const context=captureRoomOperationContext();roomErrorGuard=()=>isCurrentRoomContext(context,false);
     const value=String(data.limit||'').trim()===''?null:Number(data.limit);
     if(value!==null&&(!Number.isSafeInteger(value)||value<1||value>1000000))throw new Error('请求上限必须为正整数，或留空表示不限。');
     await api('/api/rooms/'+state.roomId+'/model-request-limit',{method:'PUT',body:{limit:value}});
@@ -1439,6 +1918,7 @@ app.addEventListener('submit',async e=>{const form=e.target.closest('form[data-f
     if(type==='personal-model-create')await api('/api/me/models',{method:'POST',body:payload});
     else await api('/api/me/models/'+profileId,{method:'PUT',body:payload});
     if(!isCurrentPersonalModelAccountContext(context))return;
+    delete state.personalModelUrlErrors[draftKey];
     if(type==='personal-model-edit'){
      // Invalidate again after the server has committed the new credential. This
      // also kills any request that slipped into the save window.
@@ -1447,9 +1927,23 @@ app.addEventListener('submit',async e=>{const form=e.target.closest('form[data-f
     await loadPersonalModels();
     if(!isCurrentPersonalModelAccountContext(context))return;
     if(type==='personal-model-edit')setPersonalModelSavePending(profileId,false);
+    const currentDraft=state.personalModelDrafts[draftKey];
+    if(!currentDraft||Object.keys(data).every(key=>currentDraft[key]===data[key]))delete state.personalModelDrafts[draftKey];
     if(!isCurrentPersonalCenterContext(context))return;
-    renderPersonalCenter({skipModelDraftKey:draftKey});
+    if(state.profileSection==='models'||state.profileSection==='model-create')renderProfileContent();
     toast(type==='personal-model-create'?'个人模型配置已保存':'个人模型配置已更新');return;
+   }catch(error){
+    if(error.field!=='base_url')throw error;
+    if(!isCurrentPersonalModelAccountContext(context))return;
+    const draft=state.personalModelDrafts[draftKey];
+    if(draft&&draft.base_url!==payload.base_url)return;
+    const message=requestErrorMessage(error);
+    state.personalModelUrlErrors[draftKey]=message;
+    const currentForm=app.querySelector('form[data-form="'+type+'"]'+(profileId?'[data-id="'+profileId+'"]':''));
+    if(currentForm?.elements.base_url.value===payload.base_url){
+     setModelBaseUrlError(currentForm,message);
+     if(currentForm===form&&formCurrent())currentForm.elements.base_url.focus();
+    }
    }finally{
     if(type==='personal-model-edit'&&isCurrentPersonalModelAccountContext(context))setPersonalModelSavePending(profileId,false);
    }
@@ -1458,20 +1952,34 @@ app.addEventListener('submit',async e=>{const form=e.target.closest('form[data-f
    const uid=form.dataset.uid;
    if(confirm(`确定修改 ${uid} 的密码并使其所有登录会话失效？`)){
     const result=await api(`/api/admin/users/${uid}/password`,{method:'POST',body:{password:data.password,confirm:true}});
-    if(result.signed_out){state.me=null;state.room=null;state.roomId=null;clearPersonalModelState();renderAuth();}else await loadAccounts();toast('密码已修改，原登录会话已失效');
+    if(!accountCurrent())return;
+    if(result.signed_out)finishSignOut();
+    else {await loadAccounts();if(isCurrentPersonalCenterContext(accountContext)&&state.profileSection==='users')renderProfileContent();}
+    if(result.signed_out||accountCurrent())toast('密码已修改，原登录会话已失效');
    }
    return;
   }
-  const id=state.roomId;
+  const id=state.roomId,roomContext=captureRoomOperationContext();
+  roomErrorGuard=()=>isCurrentRoomContext(roomContext,type!=='chat');
   if(type==='chat'){
-   const requestRoomId=id,requestMatch=state.room?.match_number,requestUid=state.me?.user?.uid,requestCsrf=state.me?.user?.csrf,requestDraft=state.chatDraft;
-   await api(`/api/rooms/${requestRoomId}/chat`,{method:'POST',body:{match_number:requestMatch,text:data.text}});
-   if(state.roomId!==requestRoomId||state.room?.id!==requestRoomId||state.room?.match_number!==requestMatch||state.room?.status!=='open'||state.me?.user?.uid!==requestUid||state.me?.user?.csrf!==requestCsrf)return;
-   await refreshRoom();
-   if(state.roomId!==requestRoomId||state.room?.id!==requestRoomId||state.room?.match_number!==requestMatch||state.me?.user?.uid!==requestUid||state.me?.user?.csrf!==requestCsrf)return;
-   // The user may have typed another message while the authoritative refresh was pending.
-   if(state.room?.status==='open'&&state.chatDraft===requestDraft){state.chatDraft='';const chatInput=$('[data-form="chat"] [name="text"]');if(chatInput)chatInput.value='';}
-   toast('消息已发送');return;
+   const textValue=String(data.text||''),validation=messageValidation(textValue);
+   if(validation)throw new Error(validation);
+   const requestRoomId=id,requestMatch=roomContext.matchNumber,requestDraft=state.chatDraft;
+   let pending=state.chatPending;
+   if(!pending||pending.roomId!==id||pending.matchNumber!==requestMatch||pending.text!==textValue){
+    pending={roomId:id,matchNumber:requestMatch,text:textValue,client_message_id:newIdempotencyKey()};state.chatPending=pending;
+   }
+   const sent=await api(`/api/rooms/${requestRoomId}/chat`,{method:'POST',body:{match_number:requestMatch,text:pending.text,client_message_id:pending.client_message_id}});
+   if(!roomErrorGuard()||state.room?.status!=='open')return;
+   if(state.chatPending===pending)state.chatPending=null;
+   addChatMessage(sent.message);
+   // If the input changed while the POST was in flight, leave the newer draft in place.
+   if(state.chatDraft===requestDraft){
+    state.chatDraft='';
+    const currentForm=$('[data-form="chat"]');if(currentForm){currentForm.elements.text.value='';updateMessageLength(currentForm);}
+   }
+   toast('消息已发送');
+   return;
   }
   if(type==='seat-persona'){
    const requestRoomId=id,requestMatch=state.room?.match_number,requestUid=state.me?.user?.uid,
@@ -1505,7 +2013,14 @@ app.addEventListener('submit',async e=>{const form=e.target.closest('form[data-f
   if(type==='ai-judge-question'){await api(`/api/rooms/${id}/ai-judges/${Number(data.judge_id)}/questions`,{method:'POST',body:{text:data.text}});delete state.drafts[`${id}:${state.room?.match_number}:${state.selectedRound}:ai-judge-question`];await refreshRoom();toast('AI 裁判问题已实时同步')}
   if(type==='ai-judge-verdict'){const predictions={};for(const p of [...state.room.humans,...state.room.ais])predictions[p.alias]=data[`pred-${p.alias}`];if(!Object.values(predictions).every(Boolean))throw new Error('请填写所有匿名参赛者的判断');if(confirm('确认已从对应 AI 裁判获取判决？锁定后不可修改。')){await api(`/api/rooms/${id}/ai-judges/${Number(data.judge_id)}/verdict`,{method:'POST',body:{predictions,evidence:data.evidence,confidence:Number(data.confidence),weakness:data.weakness||'',possible_error:data.possible_error||''}});await refreshRoom();toast('AI 裁判独立判断已锁定')}}
   
-  if(type==='judge-question'){await api(`/api/rooms/${id}/judge-questions`,{method:'POST',body:{text:data.text}});delete state.drafts[`${id}:${state.room?.match_number}:${state.selectedRound}:judge-question`];await refreshRoom();toast('裁判问题已发送，等待主持人统一开始作答')}
+  if(type==='judge-question'){
+   const {matchNumber,roundNumber}=roomContext,key=`${id}:${matchNumber}:${roundNumber}:judge-question`;
+   await api(`/api/rooms/${id}/judge-questions`,{method:'POST',body:{text:data.text},matchNumber,roundNumber});
+   if(!isCurrentRoomContext(roomContext,false))return;
+   if(state.drafts[key]===data.text)delete state.drafts[key];
+   await refreshRoom(roomContext);if(isCurrentRoomContext(roomContext,false))toast('裁判问题已发送，等待主持人统一开始作答');
+   return;
+  }
   if(type==='judge-verdict'){
    const predictions={};for(const alias of state.room.aliases)predictions[alias]=data[`pred-${alias}`];
    if(!Object.values(predictions).every(Boolean))throw new Error('请给全部参赛者做出判断');
@@ -1525,12 +2040,44 @@ app.addEventListener('submit',async e=>{const form=e.target.closest('form[data-f
    if(!Object.values(predictions).every(Boolean))throw new Error('请填写全部参赛者的身份判断');
    if(!/^\d{1,3}$/.test(data.confidence)||Number(data.confidence)>100)throw new Error('置信度必须为 0–100');
    if(confirm('确定锁定裁判结论？一旦锁定就不能修改！')){await api(`/api/rooms/${id}/verdict`,{method:'POST',body:{predictions,evidence:data.evidence,confidence:Number(data.confidence),weakness:data.weakness,possible_error:data.possible_error}});await refreshRoom();toast('裁判结论已锁定')}}
- }catch(err){if(roomErrorGuard&&!roomErrorGuard())return;toast(err.message)}finally{if(btn)btn.disabled=false}
+ }catch(err){
+  if(!accountCurrent()||(roomErrorGuard&&!roomErrorGuard()))return;
+  if(type==='login'||type==='register'||type==='friend-search'){
+   if(!formCurrent())return;
+   const message=type==='login'&&[401,422].includes(err.status)?'账号或密码错误。':
+    type==='friend-search'&&err.status===409?'不能添加自己为好友。':
+    type==='friend-search'&&err.status===404?'未找到该用户。':requestErrorMessage(err);
+   formError(form,message);
+  }else if(formCurrent()){formError(form,requestErrorMessage(err));}
+  else if(!form.isConnected&&roomErrorGuard&&!location.hash.startsWith('#profile')){toast(requestErrorMessage(err));}
+ }finally{delete form.dataset.submitting;if(btn)btn.disabled=type==='profile-name'&&!!state.me?.user?.name_change_locked}
 });
 // 页面在后台休眠、网络断线或切回标签页时，重新核对轮次完成状态。
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&state.roomId&&state.me)refreshRoom()});
-window.addEventListener('focus',()=>{if(state.roomId&&state.me)refreshRoom()});
-window.addEventListener('hashchange',async event=>{if(!state.me)return;if(location.hash.startsWith('#profile')){if(!state.personalReturn)state.personalReturn=profileReturnFromHash();await openPersonalCenter({fromHash:true});return;}const m=/^#room=(\d+)$/.exec(location.hash);if(m&&Number(m[1])!==state.roomId)await openRoom(Number(m[1]));else if(!m&&(state.roomId||state.personalReturn?.roomId)){const oldHash=new URL(event.oldURL).hash;try{if(!await leaveCurrentRoom())history.replaceState(null,'',oldHash);}catch(err){history.replaceState(null,'',oldHash);toast(err.message);}}});
+let activationRefresh;
+function refreshOnActivation(){
+ if(document.hidden||!state.me)return;
+ const context=capturePersonalCenterContext();
+ clearTimeout(activationRefresh);activationRefresh=setTimeout(async()=>{
+  if(!isCurrentPersonalModelAccountContext(context)||document.hidden)return;
+  try{if(!await confirmAccountSession())return;}catch{return;}
+  if(!isCurrentPersonalModelAccountContext(context)||document.hidden)return;
+  if(state.roomId&&!location.hash.startsWith('#profile'))refreshRoom();
+  refreshSocialUi().catch(()=>{});syncOpenDm()?.catch(()=>{});
+ },100);
+}
+document.addEventListener('visibilitychange',refreshOnActivation);
+window.addEventListener('focus',refreshOnActivation);
+window.addEventListener('hashchange',async event=>{
+ if(!state.me)return;
+ if(location.hash.startsWith('#profile')){openPersonalCenter({fromHash:true});return;}
+ const route=roomRouteFromHash();
+ if(route){await openRoom(route.roomId,route);return;}
+ if(state.roomId||state.personalReturn?.roomId){
+  const oldHash=new URL(event.oldURL).hash;
+  try{if(!await leaveCurrentRoom())history.replaceState(null,'',oldHash);}
+  catch(err){history.replaceState(null,'',oldHash);toast(err.message);}
+ }
+});
 setInterval(()=>{if(state.roomId && state.me && (!state.ws||state.ws.readyState!==WebSocket.OPEN))refreshRoom()},15000);
 init();
 

@@ -231,7 +231,7 @@ def init_db(path):
             match_number INTEGER NOT NULL,
             sender_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
             sender_uid TEXT NOT NULL, sender_name TEXT NOT NULL,
-            text TEXT NOT NULL, created_at TEXT NOT NULL);
+            text TEXT NOT NULL, created_at TEXT NOT NULL, client_message_id TEXT);
         CREATE INDEX IF NOT EXISTS idx_chat_messages_room_match
             ON chat_messages(room_id,match_number,id);
         CREATE TABLE IF NOT EXISTS events (
@@ -400,6 +400,11 @@ def init_db(path):
                     db.execute(f'ALTER TABLE {table} ADD COLUMN {column} {definition}')
         if 'removed_at' not in {x['name'] for x in db.execute('PRAGMA table_info(members)')}:
             db.execute('ALTER TABLE members ADD COLUMN removed_at TEXT')
+        if 'client_message_id' not in {x['name'] for x in db.execute('PRAGMA table_info(chat_messages)')}:
+            db.execute('ALTER TABLE chat_messages ADD COLUMN client_message_id TEXT')
+        db.execute('''CREATE UNIQUE INDEX IF NOT EXISTS idx_chat_messages_client_message
+            ON chat_messages(room_id,match_number,sender_user_id,client_message_id)
+            WHERE client_message_id IS NOT NULL''')
         if 'edited_at' not in {x['name'] for x in db.execute('PRAGMA table_info(answers)')}:
             db.execute('ALTER TABLE answers ADD COLUMN edited_at TEXT')
         round_columns={x['name'] for x in db.execute('PRAGMA table_info(rounds)')}
@@ -711,6 +716,13 @@ class ModelProfileData(BaseModel, extra='forbid'):
     timeout_seconds: int = Field(default=60, ge=10, le=120)
 
 
+async def validate_personal_model_base_url(value: str) -> str:
+    try:
+        return await asyncio.to_thread(validate_base_url, value)
+    except ModelAPIError as exc:
+        raise HTTPException(422, str(exc), headers={'X-Validation-Field': 'base_url'}) from exc
+
+
 class ProfileNameData(BaseModel, extra='forbid'):
     display_name: str = Field(min_length=1, max_length=40)
 
@@ -759,6 +771,7 @@ class WorkflowResumeData(BaseModel, extra='forbid'):
 class ChatMessageData(BaseModel, extra='forbid'):
     match_number: int = Field(ge=1)
     text: str = Field(min_length=1, max_length=2000)
+    client_message_id: Optional[str] = Field(default=None, min_length=1, max_length=128)
 
 
 class JudgeAccountData(BaseModel):
@@ -1583,7 +1596,7 @@ def match_readiness(db, room):
         'manual_question_required':not judges and rnd['status']=='draft' and not question_count,
         'suggested_view':('admin' if validation['participant_count']<2 else
                           'human-judges' if human_pending else
-                          'ai-judges' if unbound_ai_pending or unavailable_ai_pending or auto_pending else 'admin'),
+                          'ai' if unbound_ai_pending or unavailable_ai_pending or auto_pending else 'admin'),
     }
 
 
@@ -3204,6 +3217,9 @@ def create_app(db_path=None):
         if mutate:
             require_origin(request.headers)
         u = auth(db, request.cookies.get(COOKIE))
+        session_guard = request.headers.get('x-session-guard')
+        if session_guard is not None and not hmac.compare_digest(session_guard.encode(), u['csrf'].encode()):
+            raise HTTPException(409, '登录会话已变更，请重新确认账号。', headers={'X-Session-Changed':'1'})
         if mutate:
             check_csrf(request, u)
             match = re.match(r'^/api/rooms/(\d+)(?:/|$)', request.url.path)
@@ -3251,7 +3267,8 @@ def create_app(db_path=None):
                 WHERE (m.user_id=? AND m.removed_at IS NULL) OR j.user_id=? OR r.owner_id=? OR ?=1 ORDER BY r.id DESC''',
                 (u['is_admin'],u['id'],u['id'],u['id'],u['id'],u['id'],u['is_admin'])).fetchall()
             finished = db.execute('''SELECT id,title,match_number,records_deleted FROM rooms
-                WHERE status='finished' AND records_deleted=0 ORDER BY id DESC''').fetchall()
+                WHERE status='finished' AND records_deleted=0 AND (owner_id=? OR ?=1)
+                ORDER BY id DESC''',(u['id'],u['is_admin'])).fetchall()
             user_data = dict(u, **name_change_status(db, u['id']))
             return {'user':user_data, 'rooms':[dict(x,can_manage=x['role'] in ('owner','admin')) for x in rooms],
                     'finished_rooms':[dict(x) for x in finished]}
@@ -3275,7 +3292,7 @@ def create_app(db_path=None):
             key=(body.api_key or '').strip()
             if not key:
                 raise ModelAPIError('创建模型配置时必须填写 API Key。')
-            base=await asyncio.to_thread(validate_base_url,body.base_url)
+            base=await validate_personal_model_base_url(body.base_url)
             encrypted=encrypt_api_key(key)
         except ModelAPIError as exc:
             raise HTTPException(422,str(exc))
@@ -3302,7 +3319,7 @@ def create_app(db_path=None):
             old=dict(row)
             status=model_profile_credential_status(old)
         try:
-            base=await asyncio.to_thread(validate_base_url,body.base_url)
+            base=await validate_personal_model_base_url(body.base_url)
             key=(body.api_key or '').strip()
             if key:
                 new_encrypted=encrypt_api_key(key)
@@ -3900,10 +3917,19 @@ def create_app(db_path=None):
             if room['status']!='open':
                 raise HTTPException(409,'本场比赛已结束，公共聊天已关闭。')
             message=norm_text(body.text,2000)
+            client_id=norm_text(body.client_message_id,128) if body.client_message_id is not None else None
+            if client_id is not None:
+                existing=db.execute('''SELECT id,match_number,sender_uid,sender_name,text,created_at
+                    FROM chat_messages WHERE room_id=? AND match_number=? AND sender_user_id=? AND client_message_id=?''',
+                    (room_id,body.match_number,u['id'],client_id)).fetchone()
+                if existing:
+                    if existing['text']!=message:
+                        raise HTTPException(409,'消息请求标识已用于不同的正文。')
+                    return {'ok':True,'duplicate':True,'message':dict(existing)}
             created=utcnow()
             cur=db.execute('''INSERT INTO chat_messages(room_id,match_number,sender_user_id,sender_uid,
-                sender_name,text,created_at) VALUES(?,?,?,?,?,?,?)''',
-                (room_id,body.match_number,u['id'],u['uid'],u['display_name'],message,created))
+                sender_name,text,created_at,client_message_id) VALUES(?,?,?,?,?,?,?,?)''',
+                (room_id,body.match_number,u['id'],u['uid'],u['display_name'],message,created,client_id))
             payload={'id':cur.lastrowid,'match_number':body.match_number,'sender_uid':u['uid'],
                      'sender_name':u['display_name'],'text':message,'created_at':created}
         await app.state.hub.notify_chat(room_id,payload)
@@ -4071,10 +4097,8 @@ def create_app(db_path=None):
     @app.delete('/api/rooms/{room_id}/records')
     async def delete_records(room_id:int,body:MatchActionData,request:Request):
         with connection(immediate=True) as db:
-            caller(request,db,mutate=True)
-            room=db.execute('SELECT * FROM rooms WHERE id=?',(room_id,)).fetchone()
-            if not room:
-                raise HTTPException(404,'房间不存在。')
+            user=caller(request,db,mutate=True)
+            room,_=require_room_manager(db,room_id,user)
             check_match_number(room,body.match_number)
             if room['status']!='finished':
                 raise HTTPException(409,'只能删除已经完成比赛的记录。')
@@ -4855,9 +4879,11 @@ def create_app(db_path=None):
                               (room_id,user_id)).fetchone()
             if not member:
                 raise HTTPException(404,'此用户并非当前房间的参赛者。')
+            if user_id==u['id']:
+                raise HTTPException(409,'请使用退赛入口退出自己的参赛席。')
             _,_,roster=aliases(db,room_id)
-            if len(roster)<=2:
-                raise HTTPException(409,'移除后至少应保留两名参赛者。')
+            if room['match_started_at'] and len(roster)<=2:
+                raise HTTPException(409,'开赛后移除仍须保留至少两名参赛者。')
             db.execute('UPDATE members SET removed_at=? WHERE room_id=? AND user_id=?',
                        (utcnow(),room_id,user_id))
             log_event(db,room_id,room['current_round'],'member_removed','管理员',f'移除参赛者 {member["alias"]}；历史回答保留')
@@ -4867,6 +4893,7 @@ def create_app(db_path=None):
                 finished=is_complete(db,rnd,room_id)
                 if finished:
                     log_event(db,room_id,rnd['number'],'round_revealed','系统','当前在场参赛者已全部提交，统一公开')
+        app.state.workflow_worker.wake()
         await app.state.hub.notify(room_id,'round_revealed' if finished else 'member_removed')
         await app.state.hub.notify_accounts([user_id], {'type':'name_lock_updated'})
         return {'ok':True,'revealed':finished}
@@ -5373,8 +5400,10 @@ def create_app(db_path=None):
             elif room['status']!='open' or not room['verdict_locked_at']:
                 raise HTTPException(409,'必须先锁定裁判最终判断才可揭晓。')
             r=current_round(db,room)
-            if r['status']!='revealed':
-                raise HTTPException(409,'本轮未完成。')
+            if r['status']!='revealed' or db.execute(
+                "SELECT 1 FROM rounds WHERE room_id=? AND status!='revealed' LIMIT 1", (room_id,)
+            ).fetchone():
+                raise HTTPException(409,'还有轮次的回答未公开。')
             human_rows=db.execute('''SELECT m.user_id,m.alias FROM members m
                 JOIN users u ON u.id=m.user_id
                 WHERE m.room_id=? AND m.removed_at IS NULL AND u.deleted_at IS NULL
@@ -5412,6 +5441,9 @@ def create_app(db_path=None):
         try:
             with connection() as db:
                 u=auth(db,websocket.cookies.get(COOKIE))
+                expected_uid=websocket.query_params.get('uid')
+                if expected_uid is not None and expected_uid!=u['uid']:
+                    raise HTTPException(403, '登录账号已变更。')
                 permission(db,room_id,u)
         except HTTPException:
             await websocket.close(code=1008)

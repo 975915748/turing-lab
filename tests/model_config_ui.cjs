@@ -62,6 +62,7 @@ async function registerPlayer(browser, username, displayName) {
 
     await page.goto(site);
     await page.locator('[data-action="personal-center"]').click();
+    await page.locator('[data-profile-section="models"]').click();
     const first = page.locator('details[data-model-config][data-id="' + profileOne.id + '"]');
     const second = page.locator('details[data-model-config][data-id="' + profileTwo.id + '"]');
     await first.waitFor();
@@ -284,7 +285,8 @@ async function registerPlayer(browser, username, displayName) {
     assert.equal(await page.getByText(/同一 UID 同时只能担任一个未完赛房间/).count(), 0);
     await page.screenshot({ path: path.join(artifacts, 'room-human-judges-p7.png'), fullPage: true });
 
-    await page.locator('[data-action="room-view"][data-view="admin"]').click();
+    await page.locator('.room-view-menu [data-view="match"]').click();
+    await page.locator('[data-action="room-scene"][data-scene="prepare"]').click();
     const removedCopy = [
       '模型接入的 AI 参赛者可自动回答；AI 裁判可自动出题和判断。未接入模型的 AI 席位仍可手动转录。',
       '可以添加手动 AI 席位，也可以先在个人中心配置自己的模型 API。',
@@ -311,7 +313,7 @@ async function registerPlayer(browser, username, displayName) {
     assert.equal(await startButton.isDisabled(), true);
     assert.equal(await page.getByText(/至少需要两名在场参赛者/).count(), 1);
 
-    await page.locator('[data-action="room-view"][data-view="ai-judges"]').click();
+    await page.locator('.room-view-menu [data-view="ai"]').click();
     let generateButton = page.locator('[data-action="generate-ai-questions"]');
     await generateButton.waitFor();
     assert.equal(await generateButton.isDisabled(), true);
@@ -320,14 +322,16 @@ async function registerPlayer(browser, username, displayName) {
     await mutate(playerOne, '/api/join', { code: roomAuto.code, role: 'player' });
     await page.locator('[data-action="sync"]').click();
     await page.waitForFunction(() => state.room?.humans?.length === 1);
-    await page.locator('[data-action="room-view"][data-view="admin"]').click();
+    await page.locator('.room-view-menu [data-view="match"]').click();
+    await page.locator('[data-action="room-scene"][data-scene="prepare"]').click();
     startButton = page.locator('[data-action="start-round"]');
     assert.equal(await startButton.isDisabled(), true);
 
     await mutate(playerTwo, '/api/join', { code: roomAuto.code, role: 'player' });
     await page.locator('[data-action="sync"]').click();
     await page.waitForFunction(() => state.room?.humans?.length === 2);
-    await page.locator('[data-action="room-view"][data-view="admin"]').click();
+    await page.locator('.room-view-menu [data-view="match"]').click();
+    await page.locator('[data-action="room-scene"][data-scene="prepare"]').click();
     startButton = page.locator('[data-action="start-round"]');
     assert.equal(await startButton.isEnabled(), true);
     await startButton.click();
@@ -342,7 +346,7 @@ async function registerPlayer(browser, username, displayName) {
     await mutate(playerFour, '/api/join', { code: roomManual.code, role: 'player' });
     await page.goto(site + '#room=' + roomManual.room_id);
     await page.getByText('手动生成 UI 验收', { exact: true }).waitFor();
-    await page.locator('[data-action="room-view"][data-view="ai-judges"]').click();
+    await page.locator('.room-view-menu [data-view="ai"]').click();
     generateButton = page.locator('[data-action="generate-ai-questions"]');
     assert.equal(await generateButton.isEnabled(), true);
     await generateButton.click();

@@ -44,7 +44,7 @@ async function shot(page, name) {
     await page.goto(site + `/#room=${room.room_id}`);
     await page.locator('#judgeNotice[open]').waitFor();
     await page.locator('#judgeNoticeClose').click();
-    await page.locator('[data-action="room-view"][data-view="admin"]').click();
+    await page.locator('[data-action="room-scene"][data-scene="prepare"]').click();
     const panels = page.locator('details[data-packet-panel]');
     await panels.waitFor();
     assert.equal(await panels.getAttribute('open'), null);
@@ -66,7 +66,7 @@ async function shot(page, name) {
     assert.equal(await panels.getAttribute('open'), null);
     await panels.locator('summary').click();
     await page.locator('[data-action="room-view"][data-view="match"]').click();
-    await page.locator('[data-action="room-view"][data-view="admin"]').click();
+    await page.locator('[data-action="room-scene"][data-scene="prepare"]').click();
     assert.notEqual(await panels.getAttribute('open'), null);
     await panels.locator('summary').click();
     await page.setViewportSize({width:390,height:844});
@@ -77,6 +77,8 @@ async function shot(page, name) {
     // so this scenario can continue to test clearing completed records.
     await call(host, base + '/verdict', {predictions:{A:'Human',B:'AI'},evidence:'依据',confidence:50});
     await call(host, base + '/reveal', {});
+    await page.locator('#match-results-title').waitFor();
+    await page.locator('details[data-packet-panel]').waitFor();
     await page.locator('[data-action="back"]').click();
     const eraseRoom = page.locator(`[data-action="delete-room"][data-id="${room.room_id}"]`);
     await eraseRoom.waitFor();
@@ -88,7 +90,7 @@ async function shot(page, name) {
     await shot(page, 'room-delete-lobby-mobile-dark.png');
     await page.reload();
     await page.locator(`[data-action="delete-records"][data-id="${room.room_id}"]`).click();
-    await page.getByRole('heading', {name:'已完赛房间记录',exact:true}).waitFor({state:'detached'});
+    await page.getByRole('heading', {name:'可管理的已完赛记录',exact:true}).waitFor({state:'detached'});
     assert.equal(await page.getByText('记录已清空', {exact:false}).count(), 0);
     const playerPage = await player.newPage();
     playerPage.on('pageerror', error => errors.push(String(error)));

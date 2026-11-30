@@ -383,3 +383,18 @@ def test_invalid_final_judgment_rolls_back_match_finish_chat_and_points(env):
         assert db.execute("SELECT COUNT(*) FROM match_settlements").fetchone()[0] == 0
         assert db.execute("SELECT COUNT(*) FROM points_ledger").fetchone()[0] == 0
 
+
+
+def test_private_message_unicode_limit_and_retry_do_not_truncate_or_duplicate(env):
+    _, _, _, first, second, *_ = env
+    uid_a, uid_b = make_friends(first, second)
+    for body in ('字'*2001, '字'*2000+'🙂', ' '*2000+'字', '\u3000 \n'):
+        post(first, f'/api/messages/{uid_b}', {'text':body, 'client_message_id':'rejected'}, status=422)
+    assert second.get(f'/api/messages/{uid_a}').json()['messages']==[]
+    for key, body in [('chinese','字'*2000),('mixed','字'*1999+'🙂')]:
+        payload={'text':body, 'client_message_id':key}
+        sent=post(first,f'/api/messages/{uid_b}',payload)
+        retried=post(first,f'/api/messages/{uid_b}',payload)
+        assert retried['duplicate'] is True and retried['message']==sent['message']
+        assert sent['message']['text']==body
+    assert [m['text'] for m in second.get(f'/api/messages/{uid_a}').json()['messages']]==['字'*2000,'字'*1999+'🙂']

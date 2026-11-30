@@ -1,5 +1,9 @@
 // Real-browser acceptance for friend invitations, public discovery and the judge question bank.
 const assert = require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const artifacts=path.resolve(__dirname,'../artifacts');
+fs.mkdirSync(artifacts,{recursive:true});
 const { chromium } = require('playwright-core');
 const [site] = process.argv.slice(2);
 
@@ -78,12 +82,38 @@ async function createRoom(page, title, isPublic) {
   return page.evaluate(() => Number(location.hash.match(/room=(\d+)/)?.[1]));
 }
 
+async function scene(page,name){
+  await page.locator('.room-view-menu [data-view="match"]').click();
+  await page.locator('[data-action="room-scene"][data-scene="'+name+'"]').click();
+}
+async function paste(page,input,value){
+  await input.fill('');
+  await page.evaluate(text=>navigator.clipboard.writeText(text),value);
+  await input.focus();
+  await page.keyboard.press('Control+V');
+  await page.waitForFunction(text=>document.activeElement?.value===text,value);
+}
+async function assertControlFits(locator,text,select=false) {
+  assert(await locator.evaluate((el,{text,select})=>{
+    const style=getComputedStyle(el);
+    const measure=document.createElement('canvas').getContext('2d');
+    measure.font=style.fontSize+' '+style.fontFamily;
+    const width=el.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight)-(select?24:8);
+    return width>=measure.measureText(text).width&&el.getBoundingClientRect().right<=innerWidth;
+  },{text,select}), 'control clips '+text);
+}
+async function shot(page,name){
+  await page.mouse.move(0,0);
+  await page.screenshot({path:path.join(artifacts,name),fullPage:true,animations:'disabled'});
+}
+
 (async () => {
   const browser = await chromium.launch({
     headless: true,
     ...(process.env.PLAYWRIGHT_CHANNEL === 'default' ? {} : { channel: process.env.PLAYWRIGHT_CHANNEL || 'msedge' }),
   });
-  const hostContext = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+  const hostContext = await browser.newContext({ viewport: { width: 1440, height: 1000 },
+    permissions:['clipboard-read','clipboard-write'] });
   const playerContext = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
   const judgeContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
   const host = await hostContext.newPage();
@@ -99,7 +129,7 @@ async function createRoom(page, title, isPublic) {
     const playerUid = await register(player, '社区浏览器参赛者');
     const judgeUid = await register(judge, '社区浏览器裁判');
     await Promise.all([host, player, judge].map(page =>
-      page.waitForFunction(() => state.dmSocket?.readyState === WebSocket.OPEN)));
+      page.waitForFunction(() => state.dmSocket?.__sessionReady)));
 
     const hostProfile = await api(host, 'PUT', '/api/me/profile', { display_name: '社区 "GPT" 房主' });
     assert.equal(hostProfile.user?.display_name, '社区 "GPT" 房主');
@@ -109,6 +139,17 @@ async function createRoom(page, title, isPublic) {
     await host.evaluate(() => loadSocial());
     await host.waitForFunction(() => (state.social?.friends || []).length === 2);
 
+    // Real clipboard paste must preserve all 161 code points and block creation.
+    const oversized='字'.repeat(160)+'🙂',limit='字'.repeat(159)+'🙂';
+    const lobbyForm=host.locator('form[data-form="room"]');
+    await lobbyForm.locator('[name="title"]').fill('不得创建的超限房间');
+    await paste(host,lobbyForm.locator('[name="public_description"]'),oversized);
+    await lobbyForm.locator('[type="submit"]').click();
+    assert.equal(await lobbyForm.locator('[name="public_description"]').inputValue(),oversized);
+    await lobbyForm.getByText('161 / 160 字',{exact:true}).waitFor();
+    await lobbyForm.getByText('公开简介不能超过 160 字。',{exact:true}).waitFor();
+    assert.equal((await api(host,'GET','/api/me')).rooms.length,0);
+    await shot(host,'a06-public-description-rejected.png');
     // A public room is visible to a logged-in non-member, and the public join action works.
     const publicRoomId = await createRoom(host, '公开 "GPT" 大厅浏览器测试', true);
     await watchChildMutations(player, '#communityPublicRooms', '__publicRoomsMutationProbe');
@@ -118,13 +159,23 @@ async function createRoom(page, title, isPublic) {
     await assertMutationsSettle(player, '__publicRoomsMutationProbe', 'quoted public-room title');
     await publicJoin.click();
     await player.waitForFunction(id => state.roomId === id, publicRoomId);
-    await player.waitForFunction(() => state.dmSocket?.readyState === WebSocket.OPEN);
-    await player.locator('[data-action="back"]').click();
+    await player.waitForFunction(() => state.dmSocket?.__sessionReady);
+    assert.equal(await player.locator('[data-scene="settings"],[data-scene="prepare"]').count(),0);
+    await host.locator('.room-view-menu [data-view="admin"]').click();
+    const removal=host.locator('.member-management-row').filter({hasText:playerUid}).locator('[data-action="remove-human"]');
+    await removal.waitFor();
+    assert(await removal.isEnabled(),'the only participant can be removed before the match starts');
+    host.once('dialog',dialog=>dialog.accept());
+    await removal.click();
     await player.waitForFunction(() => !state.roomId && !!document.querySelector('#communityPublicRooms'));
-    await player.waitForFunction(() => state.dmSocket?.readyState === WebSocket.OPEN);
+    await player.waitForFunction(() => state.dmSocket?.__sessionReady);
+    await scene(host,'prepare');
+    await host.getByText(/当前仅有 0 位参赛者/).waitFor();
+    assert.equal(await host.locator('.workflow-card').count(),0);
+    await shot(host,'a06-prepare-desktop.png');
 
     // Public visibility can still be disabled before the first round even if the roster is frozen.
-    await host.locator('[data-action="room-view"][data-view="admin"]').click();
+    await scene(host,'settings');
     await host.evaluate(() => {
       state.room.persona_frozen = true;
       const marker = document.createElement('span');
@@ -133,19 +184,47 @@ async function createRoom(page, title, isPublic) {
     });
     const visibilityForm = host.locator('#communityRoomControls form[data-community-form="room-visibility"]');
     await visible(visibilityForm);
+    const settingsDescription=visibilityForm.locator('[name="public_description"]');
+    const previous=(await api(host,'GET','/api/rooms/'+publicRoomId)).public_description;
+    await paste(host,settingsDescription,oversized);
+    await visibilityForm.locator('[type="submit"]').click();
+    await visibilityForm.getByText('公开简介不能超过 160 字。',{exact:true}).waitFor();
+    assert.equal(await settingsDescription.inputValue(),oversized);
+    assert.equal((await api(host,'GET','/api/rooms/'+publicRoomId)).public_description,previous);
+    await paste(host,settingsDescription,limit);
+    await visibilityForm.getByText('160 / 160 字',{exact:true}).waitFor();
     const publicToggle = visibilityForm.locator('[name="public_listing"]');
     assert.equal(await publicToggle.isDisabled(), false);
     assert.equal(await host.locator('#communityRoomControls [data-community-action="invite-panel-toggle"]').count(), 0);
     await publicToggle.uncheck();
     await visibilityForm.locator('button[type="submit"]').click();
     await host.waitForFunction(() => state.room?.public_listing === false);
+    assert.equal((await api(host,'GET','/api/rooms/'+publicRoomId)).public_description,limit);
+    await host.reload();
+    await host.locator('[data-scene="settings"][aria-current="page"]').waitFor();
+    await host.locator('[data-action="personal-center"]').first().click();
+    await host.reload();
+    await host.locator('[data-action="personal-back"]').click();
+    await host.locator('[data-scene="settings"][aria-current="page"]').waitFor();
+    for(const [device,width] of [['desktop',1440],['mobile',390]]){
+      await host.setViewportSize({width,height:900});
+      for(const font of ['15','22']){
+        await host.locator('#fontSize').fill(font);
+        await assertControlFits(host.locator('#roundDurationSeconds'),'关闭');
+        await assertControlFits(host.locator('#modelRequestLimit'),'不限');
+        assert(await host.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+        await shot(host,'a06-room-settings-'+device+'-'+font+'.png');
+      }
+    }
+    await host.setViewportSize({width:1440,height:1000});
+    await host.locator('#fontSize').fill('15');
 
     // The owner closes the first room, then creates a private room and invites friends by role.
     host.once('dialog', dialog => dialog.accept());
     await host.locator('[data-action="back"]').click();
     await host.waitForFunction(() => !state.roomId && !!document.querySelector('form[data-form="room"]'));
     const privateRoomId = await createRoom(host, '好友 "GPT" 邀请与题库浏览器测试', false);
-    await host.locator('[data-action="room-view"][data-view="admin"]').click();
+    await scene(host,'settings');
     const inviteToggle = host.locator('#communityRoomControls [data-community-action="invite-panel-toggle"]');
     await visible(inviteToggle);
     await inviteToggle.click();
@@ -191,37 +270,90 @@ async function createRoom(page, title, isPublic) {
     await incomingJudgeInvite.click();
     await judge.waitForFunction(id => state.roomId === id && state.room?.is_judge, privateRoomId);
 
-    // The question bank fills the judge's draft only; it does not submit a question.
-    const questionForm = judge.locator('form[data-form="judge-question"]');
+    const questionForm=judge.locator('form[data-form="judge-question"]');
     await visible(questionForm);
+    const draftArea=questionForm.locator('textarea[name="text"]');
+    const original='\n 原样保留：未提交题目 🙂  \n第二行';
+    await draftArea.fill(original);
     await questionForm.locator('[data-community-action="question-open"]').click();
-    await visible(judge.locator('#communityQuestionBank'));
-    await judge.locator('[data-community-question-category]').selectOption('logic');
-    await judge.locator('[data-community-question-search]').fill('专家');
-    const fillButton = judge.locator('#communityQuestionResults [data-community-action="question-fill"]').first();
-    await visible(fillButton);
-    await fillButton.click();
-    const draftArea = questionForm.locator('textarea[name="text"]');
-    const draft = await draftArea.inputValue();
-    assert(draft.includes('专家'));
+    const category=judge.locator('[data-community-question-category]');
+    const search=judge.locator('[data-community-question-search]');
+    await category.selectOption('logic');
+    await search.fill('专家');
+    const firstMatch=judge.locator('#communityQuestionResults [data-community-action="question-fill"]').first();
+    await firstMatch.waitFor();
+    judge.once('dialog',dialog=>dialog.dismiss());
+    await firstMatch.click();
+    assert.equal(await draftArea.inputValue(),original);
+    assert(await draftArea.evaluate(el=>el===document.activeElement));
 
-    // Random selection respects the active category and fills a question without submitting it.
-    await draftArea.fill('');
-    await judge.locator('[data-community-question-search]').fill('');
-    const logicBank = await api(judge, 'GET', '/api/question-bank?category=logic');
-    await judge.locator('#communityQuestionBank [data-community-action="question-random"]').click();
-    const randomDraft = await draftArea.inputValue();
-    assert(logicBank.questions.some(item => item.text === randomDraft));
+    await search.fill('');
+    const logicBank=await api(judge,'GET','/api/question-bank?category=logic');
+    await judge.locator('[data-community-action="question-random"]').click();
+    assert.equal(await judge.locator('#communityQuestionResults .community-question-item').count(),1);
+    const random=await judge.locator('#communityQuestionResults .community-question-text').innerText();
+    assert(logicBank.questions.some(item=>item.text===random));
+    assert.equal(await draftArea.inputValue(),original);
+    await questionForm.locator('[data-community-action="question-close"]').click();
+    assert.equal(await draftArea.inputValue(),original);
+    assert(await questionForm.locator('[data-community-action="question-open"]').evaluate(el=>el===document.activeElement));
+    await questionForm.locator('[data-community-action="question-open"]').click();
+    await category.selectOption('language');
+    assert.equal(await draftArea.inputValue(),original);
 
-    await draftArea.fill('保留这段尚未提交的手工草稿');
-    judge.once('dialog', dialog => dialog.dismiss());
-    await fillButton.click();
-    assert.equal(await draftArea.inputValue(), '保留这段尚未提交的手工草稿');
-    await judge.locator('[data-community-question-category]').selectOption('language');
-    assert.equal(await draftArea.inputValue(), '保留这段尚未提交的手工草稿');
-    const room = await api(judge, 'GET', `/api/rooms/${privateRoomId}`);
-    assert.equal(room.rounds[0].questions.length, 0, 'selecting a prompt must not submit it');
-    assert.equal(room.rounds[0].question, '');
+    // A server WebSocket update replaces the whole judge room. Restore the same
+    // field, multiline draft and exact selection, rather than a collapsed caret.
+    await draftArea.evaluate(el=>{el.focus();el.setSelectionRange(2,10,'backward');});
+    await judge.evaluate(()=>{window.beforeDraftRefresh=app.querySelector('[data-draft="judge-question"]');});
+    await api(host,'PUT','/api/rooms/'+privateRoomId+'/round-timer',{seconds:30});
+    await judge.waitForFunction(()=>window.beforeDraftRefresh!==app.querySelector('[data-draft="judge-question"]'));
+    assert.equal(await draftArea.inputValue(),original);
+    assert.deepEqual(await draftArea.evaluate(el=>[el===document.activeElement,el.selectionStart,el.selectionEnd,el.selectionDirection]),[true,2,10,'backward']);
+
+    for(const [device,width] of [['desktop',1440],['mobile',390]]){
+      await judge.setViewportSize({width,height:900});
+      for(const font of ['15','22']){
+        await judge.locator('#fontSize').fill(font);
+        const categories=await category.locator('option').allTextContents();
+        for(const name of categories)await assertControlFits(category,name,true);
+        await assertControlFits(search,'搜索题目');
+        assert(await judge.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+        await shot(judge,'a06-question-bank-'+device+'-'+font+'.png');
+      }
+    }
+
+    await category.selectOption('logic');await search.fill('专家');
+    judge.once('dialog',dialog=>dialog.accept());
+    await firstMatch.click();
+    const accepted=await draftArea.inputValue();
+    assert(accepted.includes('专家'));
+    const base='/api/rooms/'+privateRoomId;
+    const before=await api(judge,'GET',base);
+    assert.equal(before.rounds[0].questions.length,0,'confirming a replacement does not submit');
+    assert.equal(before.rounds[0].question,'');
+    await questionForm.locator('[type="submit"]').click();
+    await draftArea.waitFor({state:'detached'});
+    assert.equal(await judge.evaluate(()=>Object.keys(state.drafts).some(key=>key.endsWith(':1:judge-question'))),false);
+    await api(host,'POST',base+'/start',{});
+    await api(host,'POST',base+'/answers',{text:'房主回答'});
+    await api(player,'POST',base+'/answers',{text:'参赛者回答'});
+    // Acknowledge the first round's completion before entering a new draft;
+    // a still-open modal makes the underlying textarea inert.
+    await judge.locator('#judgeNoticeClose').click();
+    await api(host,'POST',base+'/next',{});
+    const roundTwoDraft=judge.locator('form[data-form="judge-question"][data-round="2"] textarea[data-draft]');
+    await roundTwoDraft.waitFor();
+    assert.equal(await roundTwoDraft.inputValue(),'');
+    await roundTwoDraft.fill('第 2 轮独立草稿');
+    assert.equal(await judge.evaluate(()=>Object.entries(state.drafts).find(([key])=>key.endsWith(':2:judge-question'))?.[1]),'第 2 轮独立草稿');
+    await judge.locator('[data-action="round"][data-id="1"]').click();
+    await draftArea.waitFor({state:'detached'});
+    await judge.locator('[data-action="round"][data-id="2"]').click();
+    await draftArea.waitFor();
+    assert.equal(await draftArea.inputValue(),'第 2 轮独立草稿');
+    await judge.locator('#logoutBtn').click();
+    await judge.locator('[data-form="login"]').waitFor();
+    assert.deepEqual(await judge.evaluate(()=>state.drafts),{});
 
     assert.deepEqual(pageErrors, []);
     console.log(JSON.stringify({

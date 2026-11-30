@@ -42,7 +42,7 @@
         <circle class="constellation-node node-lobby" cx="180" cy="700" r="6"></circle>
         <circle class="constellation-node node-match" cx="520" cy="470" r="6"></circle>
         <circle class="constellation-node node-human-judges" cx="860" cy="500" r="6"></circle>
-        <circle class="constellation-node node-ai-judges" cx="930" cy="170" r="6"></circle>
+        <circle class="constellation-node node-ai" cx="930" cy="170" r="6"></circle>
         <circle class="constellation-node node-admin" cx="740" cy="335" r="6"></circle>
       </g>
     </svg>
@@ -53,7 +53,6 @@
     <svg class="dimension-flight flight-a" viewBox="0 0 90 50" aria-hidden="true"><path d="M0 25Q37-4 88 4Q52 10 37 45Q27 20 0 25Z"></path></svg>
     <svg class="dimension-flight flight-b" viewBox="0 0 90 50" aria-hidden="true"><path d="M0 25Q37-4 88 4Q52 10 37 45Q27 20 0 25Z"></path></svg>
     <svg class="dimension-flight flight-c" viewBox="0 0 90 50" aria-hidden="true"><path d="M0 25Q37-4 88 4Q52 10 37 45Q27 20 0 25Z"></path></svg>
-    <div class="dimension-index">HUMAN / AI<br>OBSERVATION 001</div>
     <div class="dimension-caption"><b>Turing</b><span>Human · Machine<br>Observe · Discern</span></div>`;
   document.body.append(scene);
 

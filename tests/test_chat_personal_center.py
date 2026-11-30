@@ -582,3 +582,35 @@ def test_chat_send_and_formal_reveal_are_serialized_without_post_finish_residue(
         assert db.execute('SELECT COUNT(*) FROM chat_messages WHERE room_id=?',(room['room_id'],)).fetchone()[0]==0
 
 
+
+
+def test_public_chat_unicode_limit_and_retry_do_not_truncate_or_duplicate(lab):
+    p1, p2, base = lab['p1'], lab['p2'], lab['base']
+    for body in ('字'*2001, '字'*2000+'🙂', ' '*2000+'字', '\u3000 \n'):
+        post(p1, base+'/chat', {'match_number':1, 'text':body, 'client_message_id':'rejected'}, 422)
+    assert p2.get(base+'/chat?match_number=1').json()['messages']==[]
+    for key, body in [('chinese','字'*2000),('mixed','字'*1999+'🙂')]:
+        payload={'match_number':1, 'text':body, 'client_message_id':key}
+        sent=post(p1,base+'/chat',payload)
+        retried=post(p1,base+'/chat',payload)
+        assert retried['duplicate'] is True and retried['message']==sent['message']
+        assert sent['message']['text']==body
+    post(p1,base+'/chat',{'match_number':1,'text':'不同正文','client_message_id':'mixed'},409)
+    assert [m['text'] for m in p2.get(base+'/chat?match_number=1').json()['messages']]==['字'*2000,'字'*1999+'🙂']
+
+
+def test_chat_idempotency_upgrade_keeps_existing_messages(lab):
+    path, p1, base = lab['path'], lab['p1'], lab['base']
+    saved=post(p1,base+'/chat',{'match_number':1,'text':'升级前保留这条消息'})['message']
+    with db_open(path) as db:
+        db.execute('DROP INDEX idx_chat_messages_client_message')
+        db.execute('ALTER TABLE chat_messages DROP COLUMN client_message_id')
+
+    create_app(path)
+    assert p1.get(base+'/chat?match_number=1').json()['messages']==[saved]
+    body={'match_number':1,'text':'升级后防重消息','client_message_id':'once'}
+    first=post(p1,base+'/chat',body)
+    assert post(p1,base+'/chat',body)['message']['id']==first['message']['id']
+    assert [m['text'] for m in p1.get(base+'/chat?match_number=1').json()['messages']]==[
+        '升级前保留这条消息','升级后防重消息',
+    ]

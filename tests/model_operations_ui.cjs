@@ -36,6 +36,27 @@ const { chromium } = require('playwright-core');
       assert(response.ok(), method + ' ' + url + ' failed: ' + text);
       return text ? JSON.parse(text) : {};
     };
+    await page.locator('[data-action="personal-center"]').click();
+    await page.locator('[data-profile-section="users"]').click();
+    await page.locator('[data-account-uid]').first().waitFor();
+    assert.equal(await page.getByRole('heading',{name:'ops_browser_player_a',exact:true}).count(),0);
+    await page.locator('[data-profile-section="models"]').click();
+    await page.locator('[data-model-config]').first().waitFor();
+    const otherTab=await context.newPage();
+    await otherTab.goto(site);
+    const added=await otherTab.evaluate(async csrf => fetch('/api/me/models',{
+      method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},
+      body:JSON.stringify({name:'另一标签新配置',base_url:'https://api.example.com/v1',
+        model:'test-fresh-model',api_key:'sk-local-test',temperature:0.7,max_tokens:512,timeout_seconds:30}),
+    }).then(response=>response.ok),csrf);
+    assert(added);
+    await otherTab.close();
+    await page.locator('[data-profile-section="operations"]').click();
+    await page.getByText('没有符合筛选条件的调用记录。').waitFor();
+    await page.locator('[data-profile-section="models"]').click();
+    await page.locator('[data-model-config]').getByText('另一标签新配置',{exact:true}).waitFor();
+    await page.locator('[data-action="personal-back"]').click();
+    await page.locator('#accountUid').waitFor();
     const room = await api('POST', '/api/rooms', { title: '模型调用管理浏览器验收' });
     const models = await api('GET', '/api/me/models');
     assert(models.models.length > 0, 'model_site should provide at least one profile');
@@ -56,27 +77,38 @@ const { chromium } = require('playwright-core');
     }
     await api('PUT', '/api/rooms/' + room.room_id + '/model-request-limit', { limit: 1 });
 
+    await page.locator('[data-action="personal-center"]').click();
+    await page.locator('[data-profile-section="users"]').click();
+    await page.getByRole('heading',{name:'ops_browser_player_a',exact:true}).waitFor();
+    await page.locator('[data-action="personal-back"]').click();
+    await page.locator('#accountUid').waitFor();
+
     await page.goto(site + '/#room=' + room.room_id);
     await page.getByRole('heading', { name: '模型调用管理浏览器验收', exact: true }).waitFor();
-    await page.locator('[data-action="room-view"][data-view="admin"]').click();
+    await page.locator('.room-view-menu [data-view="match"]').click();
+    await page.locator('[data-action="room-scene"][data-scene="prepare"]').click();
     await page.getByRole('heading', { name: '本轮准备', exact: true }).waitFor();
     assert((await page.locator('.readiness-grid').innerText()).includes('2 人已加入'));
     assert((await page.locator('.readiness-grid').innerText()).includes('已尝试 0 / 1'));
 
-    await page.locator('[data-action="room-view"][data-view="ai-judges"]').click();
+    await page.locator('.room-view-menu [data-view="ai"]').click();
     await page.locator('[data-action="generate-ai-questions"]').click();
     await page.locator('.operation-status.blocked').waitFor();
     assert.equal(await page.locator('.operation-status.completed').count(), 1);
     assert.equal(await page.locator('.operation-status.blocked').count(), 1);
     assert((await page.locator('#app').innerText()).includes('本场模型请求次数已达上限'));
 
-    await page.locator('[data-action="room-view"][data-view="admin"]').click();
+    await page.locator('.room-view-menu [data-view="match"]').click();
+    await page.locator('[data-action="room-scene"][data-scene="prepare"]').click();
+    assert.equal(await page.locator('.operation-status.blocked').count(),1);
+    assert.equal(await page.locator('[data-action="retry-model-operation"]').count(),0);
+    await page.locator('[data-action="room-scene"][data-scene="settings"]').click();
     const limitForm = page.locator('form[data-form="model-request-limit"]');
     await limitForm.locator('[name="limit"]').fill('2');
     await limitForm.locator('button[type="submit"]').click();
     await page.getByText('本场模型请求上限已更新为 2', { exact: true }).waitFor();
 
-    await page.locator('[data-action="room-view"][data-view="ai-judges"]').click();
+    await page.locator('.room-view-menu [data-view="ai"]').click();
     const retry = page.locator('[data-action="retry-model-operation"]');
     assert.equal(await retry.count(), 1, 'only the blocked AI judge should be retryable');
     await retry.click();
@@ -84,7 +116,8 @@ const { chromium } = require('playwright-core');
     assert.equal(await page.locator('.operation-status.blocked').count(), 1,
       'the original blocked attempt remains in history');
 
-    await page.locator('[data-action="room-view"][data-view="admin"]').click();
+    await page.locator('.room-view-menu [data-view="match"]').click();
+    await page.locator('[data-action="room-scene"][data-scene="prepare"]').click();
     const start = page.locator('[data-action="start-round"][data-generate-questions="false"]');
     await start.waitFor();
     await start.click();
@@ -96,8 +129,11 @@ const { chromium } = require('playwright-core');
     const roomState = await api('GET', '/api/rooms/' + room.room_id);
     assert.equal(roomState.rounds[0].status, 'collecting');
     assert.equal(roomState.model_request_count, 2);
+    assert(roomState.round_workflow,'durable workflow must still exist on the server');
+    assert.equal(await page.locator('.workflow-card').count(),0);
+    assert.equal(await page.getByText('服务端比赛编排',{exact:true}).count(),0);
 
-    await page.locator('[data-action="room-view"][data-view="ai-judges"]').click();
+    await page.locator('.room-view-menu [data-view="ai"]').click();
     const phaseHistory = page.locator('details[data-model-operation-history]');
     await phaseHistory.waitFor();
     assert.equal(await phaseHistory.evaluate(node => node.open), false,
@@ -107,9 +143,9 @@ const { chromium } = require('playwright-core');
       'previous phase tasks must not be retried from the current phase');
 
     await page.locator('[data-action="personal-center"]').first().click();
+    await page.locator('[data-profile-section="operations"]').click();
     const recordsPanel = page.locator('[data-model-operations-panel]');
     await recordsPanel.waitFor();
-    await recordsPanel.locator('summary').click();
     await page.locator('.operation-record').first().waitFor();
     assert.equal(await page.locator('.operation-record').count(), 3);
     assert((await page.locator('.model-operations-body').innerText()).includes('已知 Token 合计：6'));
