@@ -723,7 +723,7 @@ label.field {
 }
 
 body[data-view="login"] .dimension-scene {
-  opacity: .3;
+  opacity: .72;
 }
 
 .dimension-blueprint {
@@ -756,7 +756,7 @@ body[data-view="login"] .dimension-scene {
 
 .dimension-blueprint .orbit-spin {
   transform-origin: 830px 300px;
-  animation: dimension-orbit-spin 44s linear infinite;
+  animation: none;
 }
 
 .dimension-blueprint .orbit-spin-reverse {
@@ -764,41 +764,75 @@ body[data-view="login"] .dimension-scene {
   animation: none;
 }
 
-.dimension-disc {
+.dimension-atom-anchor {
   position: absolute;
-  top: 12vh;
-  right: 7vw;
-  width: clamp(190px, 25vw, 390px);
+  top: clamp(6.5rem, 15vh, 10rem);
+  right: max(22px, calc((100vw - 1400px) / 2 + 28px));
+  width: clamp(220px, 22vw, 292px);
   aspect-ratio: 1;
-  border-radius: 50%;
-  background:
-    radial-gradient(circle at 37% 32%, rgba(255,255,255,.58) 0 1px, transparent 2px),
-    radial-gradient(circle at 61% 68%, rgba(255,255,255,.45) 0 1px, transparent 2px),
-    conic-gradient(from 35deg, var(--cobalt) 0 68%, color-mix(in srgb, var(--cobalt) 72%, white) 68% 73%, var(--cobalt) 73%);
-  background-size: 17px 19px, 23px 29px, 100% 100%;
-  box-shadow: inset 0 0 0 1px rgba(255,255,255,.24), 0 32px 100px color-mix(in srgb, var(--cobalt) 18%, transparent);
-  transform: translate3d(var(--mx), var(--my), 0) rotate(-8deg);
-  transition: transform 1s var(--dimension-ease), top .8s var(--dimension-ease), right .8s var(--dimension-ease), width .8s var(--dimension-ease);
-  animation: dimension-disc-breathe 9s var(--dimension-ease) infinite alternate;
+  opacity: .24;
+  pointer-events: none;
+  transform: translate3d(var(--mx), var(--my), 0);
+  transform-origin: center;
+  transition: transform 1s var(--dimension-ease), top .7s var(--dimension-ease), right .7s var(--dimension-ease), width .7s var(--dimension-ease), opacity .4s;
 }
 
-.dimension-disc::before {
-  content: "";
-  position: absolute;
-  inset: 38%;
-  border-radius: 50%;
-  background: var(--paper-bright);
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 10%, transparent), inset 0 0 0 13px var(--paper-bright), inset 0 0 0 25px var(--ink);
+.dimension-atom {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  shape-rendering: geometricPrecision;
 }
 
-.dimension-disc::after {
-  content: "";
-  position: absolute;
-  inset: -12%;
-  border: 1px solid rgba(255,255,255,.24);
-  border-radius: 50%;
-  border-left-color: transparent;
-  transform: rotate(27deg);
+.dimension-atom .atom-orbit-path {
+  fill: none;
+  stroke: var(--cobalt);
+  stroke-width: 1.25;
+  stroke-opacity: .62;
+  vector-effect: non-scaling-stroke;
+}
+
+.dimension-atom .atom-electron {
+  fill: var(--cobalt);
+  stroke: var(--paper-bright);
+  stroke-width: 2;
+  opacity: .88;
+}
+
+.dimension-atom .atom-nucleus-core {
+  fill: var(--ink);
+  stroke: var(--cobalt);
+  stroke-width: 1;
+}
+
+.dimension-atom .atom-nucleus-satellite {
+  fill: var(--cobalt);
+  stroke: var(--paper-bright);
+  stroke-width: 1;
+}
+
+body[data-view="login"] .dimension-atom-anchor {
+  top: clamp(6.5rem, 16vh, 10rem);
+  width: clamp(240px, 24vw, 310px);
+  opacity: .3;
+}
+
+body[data-view="lobby"] .dimension-atom-anchor {
+  top: clamp(6rem, 13vh, 9rem);
+  opacity: .2;
+}
+
+body[data-view="room"] .dimension-atom-anchor {
+  top: 6.4rem;
+  width: clamp(128px, 13vw, 176px);
+  opacity: .13;
+}
+
+body[data-view="center"] .dimension-atom-anchor {
+  top: 6.4rem;
+  width: clamp(145px, 15vw, 205px);
+  opacity: .14;
 }
 
 .dimension-node {
@@ -923,26 +957,6 @@ body[data-view="login"] .dimension-scene {
 .dimension-flight.flight-b { left: 61%; top: 32%; width: 42px; }
 .dimension-flight.flight-c { left: 28%; bottom: 15%; width: 34px; }
 
-body[data-view="room"] .dimension-disc {
-  top: 61vh;
-  right: -4vw;
-  width: clamp(170px, 20vw, 300px);
-}
-
-body[data-view="center"] .dimension-disc {
-  top: 15vh;
-  right: 2vw;
-  width: clamp(150px, 19vw, 280px);
-}
-
-@keyframes dimension-orbit-spin {
-  to { transform: rotate(360deg); }
-}
-
-@keyframes dimension-disc-breathe {
-  from { translate: 0 -5px; }
-  to { translate: 0 9px; }
-}
 
 @keyframes dimension-view-enter {
   from { opacity: 0; transform: translate3d(0, 18px, -30px); filter: blur(5px); }
@@ -954,7 +968,7 @@ body[data-page-hidden="true"] .dimension-scene * {
 }
 
 @media (max-width: 1000px) {
-  .dimension-disc { right: -5vw; opacity: .8; }
+  .dimension-atom-anchor { width: clamp(170px, 18vw, 220px); opacity: .16; }
 }
 
 @media (max-width: 740px) {
@@ -975,7 +989,7 @@ body[data-page-hidden="true"] .dimension-scene * {
   .auth .card { margin-top: 0; }
   .card,
   .card.dimension-card-tilting { transform: none; will-change: auto; backdrop-filter: none; }
-  .dimension-disc { top: 58vh; right: -20vw; width: 240px; opacity: .2; animation: none; }
+  .dimension-atom-anchor { top: 5.8rem; right: 8px; width: clamp(120px, 35vw, 156px); opacity: .16; }
   .dimension-blueprint { opacity: .2; }
   .dimension-blueprint .orbit-spin,
   .dimension-blueprint .orbit-spin-reverse { animation: none; }
@@ -989,7 +1003,7 @@ body[data-page-hidden="true"] .dimension-scene * {
   .brand-icon { width: 30px; height: 30px; flex-basis: 30px; }
   .card { padding: 16px; }
   .hero-mark { display: none; }
-  .dimension-disc { width: 180px; }
+  .dimension-atom-anchor { width: clamp(120px, 36vw, 148px); }
 }
 
 @media (hover: none) {
@@ -1007,9 +1021,30 @@ body[data-page-hidden="true"] .dimension-scene * {
     transition-duration: .01ms !important;
     scroll-behavior: auto !important;
   }
-  .dimension-scene { display: none; }
+  .dimension-atom-anchor { opacity: .2; }
+  .dimension-atom .atom-orbit-path { stroke-opacity: .5; }
   .card,
   .card:hover { transform: none !important; will-change: auto; }
 }
 
 .personal-layout .card{transform:none;will-change:auto}
+
+
+@media (max-width: 740px) {
+  body[data-view="login"] .dimension-atom-anchor,
+  body[data-view="lobby"] .dimension-atom-anchor {
+    top: 5.8rem;
+    right: 8px;
+    width: clamp(120px, 35vw, 156px);
+  }
+  body[data-view="room"] .dimension-atom-anchor {
+    top: 5.8rem;
+    right: 8px;
+    width: clamp(120px, 34vw, 148px);
+  }
+  body[data-view="center"] .dimension-atom-anchor {
+    top: 5.8rem;
+    right: 8px;
+    width: clamp(120px, 35vw, 156px);
+  }
+}

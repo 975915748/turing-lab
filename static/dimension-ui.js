@@ -1,5 +1,5 @@
 /* 图灵实验室 · Dimension Motion
- * 仅提供背景装饰、卡片微动与视图进入动效，不接管业务函数或 API。
+ * 仅提供背景装饰、原子模型生命周期、卡片微动与视图进入动效，不接管业务函数或 API。
  */
 (() => {
   'use strict';
@@ -11,6 +11,7 @@
 
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const finePointer = window.matchMedia('(pointer: fine)');
+  const lifecycle = new AbortController();
 
   const scene = document.createElement('div');
   scene.className = 'dimension-scene';
@@ -46,7 +47,38 @@
         <circle class="constellation-node node-admin" cx="740" cy="335" r="6"></circle>
       </g>
     </svg>
-    <div class="dimension-disc"></div>
+    <div class="dimension-atom-anchor">
+      <svg class="dimension-atom" viewBox="0 0 320 320" aria-hidden="true" focusable="false">
+        <g class="atom-orbit orbit-a" transform="rotate(-25 160 160)">
+          <path id="atom-path-a" class="atom-orbit-path" d="M 34 160 A 126 50 0 1 0 286 160 A 126 50 0 1 0 34 160"></path>
+          <circle class="atom-electron electron-a" r="4.6">
+            <animateMotion dur="8s" repeatCount="indefinite" rotate="auto" begin="0s"><mpath href="#atom-path-a"></mpath></animateMotion>
+            <animate attributeName="opacity" values=".52;1;.52" keyTimes="0;.5;1" dur="8s" repeatCount="indefinite"></animate>
+          </circle>
+        </g>
+        <g class="atom-orbit orbit-b" transform="rotate(35 160 160)">
+          <path id="atom-path-b" class="atom-orbit-path" d="M 34 160 A 126 50 0 1 0 286 160 A 126 50 0 1 0 34 160"></path>
+          <circle class="atom-electron electron-b" r="4.1">
+            <animateMotion dur="11s" repeatCount="indefinite" rotate="auto" begin="-2s"><mpath href="#atom-path-b"></mpath></animateMotion>
+            <animate attributeName="opacity" values=".48;1;.48" keyTimes="0;.5;1" dur="11s" repeatCount="indefinite"></animate>
+          </circle>
+        </g>
+        <g class="atom-orbit orbit-c" transform="rotate(90 160 160)">
+          <path id="atom-path-c" class="atom-orbit-path" d="M 34 160 A 126 50 0 1 0 286 160 A 126 50 0 1 0 34 160"></path>
+          <circle class="atom-electron electron-c" r="3.7">
+            <animateMotion dur="14s" repeatCount="indefinite" rotate="auto" begin="-4s"><mpath href="#atom-path-c"></mpath></animateMotion>
+            <animate attributeName="opacity" values=".45;1;.45" keyTimes="0;.5;1" dur="14s" repeatCount="indefinite"></animate>
+          </circle>
+        </g>
+        <g class="atom-nucleus">
+          <circle class="atom-nucleus-core" cx="154" cy="153" r="8"></circle>
+          <circle class="atom-nucleus-satellite" cx="168" cy="155" r="6"></circle>
+          <circle class="atom-nucleus-core" cx="160" cy="168" r="7"></circle>
+          <circle class="atom-nucleus-satellite" cx="147" cy="168" r="4"></circle>
+          <circle class="atom-nucleus-satellite" cx="171" cy="169" r="4"></circle>
+        </g>
+      </svg>
+    </div>
     <i class="dimension-node node-a"></i>
     <i class="dimension-node node-b"></i>
     <i class="dimension-node node-c"></i>
@@ -56,10 +88,16 @@
     <div class="dimension-caption"><b>Turing</b><span>Human · Machine<br>Observe · Discern</span></div>`;
   document.body.append(scene);
 
+  const atomSvg = scene.querySelector('.dimension-atom');
+
+  function syncAtomMotion() {
+    if (!atomSvg) return;
+    if (document.hidden || reducedMotion.matches) atomSvg.pauseAnimations();
+    else atomSvg.unpauseAnimations();
+  }
+
   function detectView() {
     if (app.querySelector('.auth')) return { view: 'login', roomView: '' };
-    // Room-specific markers take precedence over generic UID/model controls that may
-    // also appear in room subviews.
     if (app.querySelector('.room-layout, .room-view-menu, .round-timer, .question')) {
       const activeRoomNav = app.querySelector(
         '.room-view-menu [data-action="room-view"].active[data-view], ' +
@@ -96,8 +134,7 @@
     });
 
     if (animate && changed && !reducedMotion.matches) {
-      const targets = [...app.children];
-      targets.forEach((target, index) => {
+      [...app.children].forEach((target, index) => {
         if (typeof target.animate !== 'function') return;
         target.animate([
           { opacity: 0, transform: 'translate3d(0, 18px, -30px)', filter: 'blur(5px)' },
@@ -117,6 +154,7 @@
   syncView(false);
   const observer = new MutationObserver(() => syncView(true));
   observer.observe(app, { childList: true });
+  syncAtomMotion();
 
   let frame = 0;
   let pointerX = 0;
@@ -152,20 +190,17 @@
 
   document.addEventListener('pointermove', event => {
     if (reducedMotion.matches || !finePointer.matches || document.hidden) return;
-
     pointerX = event.clientX / Math.max(window.innerWidth, 1) - .5;
     pointerY = event.clientY / Math.max(window.innerHeight, 1) - .5;
     pointerClientX = event.clientX;
     pointerClientY = event.clientY;
-
     const target = event.target;
     const card = target instanceof Element ? target.closest('.card') : null;
     if (tiltedCard && tiltedCard !== card) resetCard(tiltedCard);
     tiltedCard = card;
     if (tiltedCard) tiltedCard.classList.add('dimension-card-tilting');
-
     if (!frame) frame = requestAnimationFrame(renderPointerScene);
-  }, { passive: true });
+  }, { passive: true, signal: lifecycle.signal });
 
   document.addEventListener('pointerout', event => {
     const target = event.target;
@@ -174,7 +209,7 @@
       resetCard(card);
       if (tiltedCard === card) tiltedCard = null;
     }
-  }, { passive: true });
+  }, { passive: true, signal: lifecycle.signal });
 
   document.documentElement.addEventListener('mouseleave', () => {
     resetCard(tiltedCard);
@@ -184,7 +219,7 @@
     if (!frame && !document.hidden && !reducedMotion.matches) {
       frame = requestAnimationFrame(renderPointerScene);
     }
-  });
+  }, { signal: lifecycle.signal });
 
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
@@ -202,19 +237,22 @@
     } else {
       delete document.body.dataset.pageHidden;
     }
-  });
+    syncAtomMotion();
+  }, { signal: lifecycle.signal });
 
   reducedMotion.addEventListener('change', () => {
-    if (!reducedMotion.matches) return;
-    if (frame) cancelAnimationFrame(frame);
-    frame = 0;
-    resetCard(tiltedCard);
-    tiltedCard = null;
-    scene.style.removeProperty('--mx');
-    scene.style.removeProperty('--my');
-    scene.style.removeProperty('--mx-reverse');
-    scene.style.removeProperty('--my-reverse');
-  });
+    if (reducedMotion.matches) {
+      if (frame) cancelAnimationFrame(frame);
+      frame = 0;
+      resetCard(tiltedCard);
+      tiltedCard = null;
+      scene.style.removeProperty('--mx');
+      scene.style.removeProperty('--my');
+      scene.style.removeProperty('--mx-reverse');
+      scene.style.removeProperty('--my-reverse');
+    }
+    syncAtomMotion();
+  }, { signal: lifecycle.signal });
 
   finePointer.addEventListener('change', () => {
     if (finePointer.matches) return;
@@ -228,10 +266,19 @@
     scene.style.removeProperty('--my');
     scene.style.removeProperty('--mx-reverse');
     scene.style.removeProperty('--my-reverse');
-  });
+  }, { signal: lifecycle.signal });
 
   window.turingDimensionUI = Object.freeze({
-    version: '1.1.0',
-    refreshView() { syncView(false); }
+    version: '1.2.0',
+    refreshView() { syncView(false); },
+    destroy() {
+      observer.disconnect();
+      lifecycle.abort();
+      if (frame) cancelAnimationFrame(frame);
+      resetCard(tiltedCard);
+      atomSvg?.pauseAnimations();
+      scene.remove();
+      delete window.turingDimensionUI;
+    }
   });
 })();
