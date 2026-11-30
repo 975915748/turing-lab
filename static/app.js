@@ -465,7 +465,7 @@ function loadSocial({afterCurrent=false}={}){
    job.again=false;
    const version=++state.socialEpoch,data=await api('/api/me/social');
    if(!isCurrentPersonalModelAccountContext(context)||state.socialEpoch!==version)return null;
-   state.social=data;
+  state.social=data;state.socialAppliedEpoch=version;
   }while(job.again);
   return state.social;
  })().finally(()=>{if(state.socialLoad===job)state.socialLoad=null;});
@@ -642,6 +642,13 @@ function refreshSocialPanel(){
  const regions={friends:'#socialFriends',requests:'#socialRequests',messages:'#socialConversations',points:'#socialPoints'};
  const currentRegion=regions[state.profileSection];
  if(currentRegion)updateSocialRegion(currentRegion,renderSocialSection(state.profileSection));
+  if(state.profileSection==='requests'&&state.social){
+   const result=state.friendSearchResult;
+   // An older in-flight summary must not downgrade a newer search result.
+   if(result&&state.socialAppliedEpoch>result.socialEpoch)result.status=state.social.friends.some(f=>f.uid===result.uid)?'friend':
+    state.social.incoming.some(f=>f.uid===result.uid)?'incoming':state.social.outgoing.some(f=>f.uid===result.uid)?'outgoing':'none';
+   renderFriendSearchResult();
+  }
  if(state.profileSection==='messages')renderDmPanel();
 }
 async function refreshSocialUi(options={}){
@@ -779,7 +786,7 @@ function openPersonalCenter(options={}){
  ++state.roomContextEpoch;++state.roomRefreshVersion;
  state.personalReturn=options.fromHash?profileReturnFromHash():state.roomId&&state.room?{
   roomId:state.roomId,view:state.roomView,scene:state.roomScene,round:state.selectedRound,matchNumber:state.room.match_number}:null;
- const requested=options.fromHash?profileHashParams().get('section'):options.section;
+ const requested=normalizeProfileSection(options.fromHash?profileHashParams().get('section'):options.section);
  state.profileSection=profileNavigation().some(g=>g.items.some(([id])=>id===requested))?requested:'basic';
  stopWs();writeProfileHash();loadProfileSection({enteringProfile:true});renderPersonalCenter();connectDmWs();
  if(state.profileSection==='messages')syncOpenDm({afterCurrent:true})?.catch(()=>{});
@@ -955,12 +962,16 @@ function renderSocialSection(section){
 
  return '<div class="stat">总积分 <strong>'+esc(x.points.total_points)+'</strong></div><div class="stat">当前连胜 <strong>'+esc(x.points.current_streak)+'</strong></div>';
 }
+function normalizeProfileSection(section){
+ if(['password','signout'].includes(section))return 'basic';
+ return section==='search'?'requests':section;
+}
 function profileNavigation(){
  return [
   ...(state.me?.user?.is_admin?[{label:'用户管理',items:[['users','用户列表']]}]:[]),
-  {label:'账号',items:[['basic','基本资料'],['password','修改密码'],['points','积分与流水'],['signout','退出登录']]},
+  {label:'账号',items:[['basic','账号设置'],['points','积分与流水']]},
   {label:'模型 API',items:[['models','已有配置'],['model-create','新增配置'],['operations','调用记录']]},
-  {label:'好友与消息',badge:'social',items:[['friends','好友列表'],['search','UID 搜索'],['requests','好友申请'],['messages','私信']]},
+  {label:'好友与消息',badge:'social',items:[['friends','好友列表'],['requests','添加好友'],['messages','私信']]},
  ];
 }
 const profileSectionResources={users:'users',models:'models','model-create':'models',operations:'operations',
@@ -1000,6 +1011,7 @@ function toggleProfileNavigation(open){
  if(toggle)toggle.setAttribute('aria-expanded',String(open??toggle.getAttribute('aria-expanded')!=='true'));
 }
 function setProfileSection(section,{syncConversation=true}={}){
+ section=normalizeProfileSection(section);
  const group=profileNavigation().find(g=>g.items.some(([id])=>id===section));
  if(!group||!$('#profileContent'))return;
  if(matchMedia('(max-width: 900px)').matches){
@@ -1030,20 +1042,19 @@ function renderProfileContent(){
  const full=html=>'<section class="card">'+html+'</section>';
  const d=state.profileDrafts;
  const views={
-  basic:()=>full('<h2>基本资料</h2><div class="uid-row"><div><div class="field">UID（不可修改）</div><div class="code">'+esc(u.uid)+'</div></div><button class="small" data-action="copy-uid" data-uid="'+esc(u.uid)+'">复制 UID</button></div><form data-form="profile-name" class="spaced"><label class="field" for="profileDisplayName">名字</label><input id="profileDisplayName" name="display_name" type="text" maxlength="40" required value="'+esc(d.display_name??u.display_name)+'"><div class="form-actions"><button class="primary" type="submit">保存名字</button></div><p class="hint" id="profileNameLocked" hidden>比赛进行中，暂不能修改名字</p></form>'),
-  password:()=>full('<h2>修改密码</h2><p class="hint">修改成功后，当前账号的所有登录会话都会退出，需要用新密码登录。</p><form data-form="change-password">'+
+  basic:()=>full('<h2>账号设置</h2><section><h3>基本资料</h3><div class="uid-row"><div><div class="field">UID（不可修改）</div><div class="code">'+esc(u.uid)+'</div></div><button class="small" data-action="copy-uid" data-uid="'+esc(u.uid)+'">复制 UID</button></div><form data-form="profile-name" class="spaced"><label class="field" for="profileDisplayName">名字</label><input id="profileDisplayName" name="display_name" type="text" maxlength="40" required value="'+esc(d.display_name??u.display_name)+'"><div class="form-actions"><button class="primary" type="submit">保存名字</button></div><p class="hint" id="profileNameLocked" hidden>比赛进行中，暂不能修改名字</p></form></section>'+
+   '<section class="spaced"><h3>修改密码</h3><p class="hint">修改成功后，当前账号的所有登录会话都会退出，需要用新密码登录。</p><form data-form="change-password">'+
     [['current_password','当前密码','current-password'],['new_password','新密码（8～200 位）','new-password'],['confirm_password','确认新密码','new-password']]
       .map(([name,label,autocomplete])=>'<label class="field" for="profile-'+name+'">'+label+'</label><input id="profile-'+name+'" name="'+name+'" type="password" autocomplete="'+autocomplete+'" maxlength="200" '+(autocomplete==='new-password'?'minlength="8" ':'')+'required value="'+esc(d[name]??'')+'">').join('')+
-    '<div class="form-actions"><button class="primary" type="submit">修改密码并退出登录</button></div></form>'),
+    '<div class="form-actions"><button class="primary" type="submit">修改密码并退出登录</button></div></form></section>'+
+    '<section class="spaced"><h3>退出登录</h3><button class="danger" data-action="profile-logout">退出登录</button></section>'),
   points:()=>full('<h2>积分与流水</h2><div id="socialPoints" class="stat-row"></div><div id="pointsLedger" class="feed spaced"></div><button class="small" data-action="points-ledger">查看 / 刷新积分流水</button>'),
-  signout:()=>full('<h2>退出登录</h2><p class="hint">退出后，需要用 UID 和密码重新登录。在此页面未提交的草稿会清除。</p><button class="danger spaced" data-action="profile-logout">退出登录</button>'),
   users:renderAccounts,
   models:()=>full('<h2>个人模型 API</h2>'+renderPersonalModelManager(section)),
   'model-create':()=>full('<h2>新增模型配置</h2>'+renderPersonalModelManager(section)),
   operations:renderModelOperationRecords,
   friends:()=>full('<h2>好友列表</h2><div id="socialFriends" class="feed"></div>'),
-  search:()=>full('<h2>UID 搜索</h2><form data-form="friend-search"><label class="field" for="friendSearchUid">好友的 UID</label><input id="friendSearchUid" name="uid" maxlength="40" required value="'+esc(d.friendUid??'')+'" placeholder="TL00000001"><div class="form-actions"><button class="primary" type="submit">搜索</button></div></form><div id="friendSearchResult"></div>'),
-  requests:()=>full('<h2>好友申请</h2><div id="socialRequests" class="feed"></div>'),
+  requests:()=>full('<h2>添加好友</h2><h3>UID 搜索</h3><form data-form="friend-search"><label class="field" for="friendSearchUid">好友的 UID</label><input id="friendSearchUid" name="uid" maxlength="40" required value="'+esc(d.friendUid??'')+'" placeholder="TL00000001"><div class="form-actions"><button class="primary" type="submit">搜索</button></div></form><div id="friendSearchResult"></div><section class="spaced"><h3>好友申请</h3><div id="socialRequests" class="feed"></div></section>'),
   messages:()=>full('<h2>私信</h2><div id="socialConversations" class="feed"></div><div id="dmPanel"></div>')
  };
  box.innerHTML=views[section]();
@@ -1051,7 +1062,7 @@ function renderProfileContent(){
 }
 function renderPersonalCenter(){
  if(!state.me?.user)return;
- const current=profileNavigation().flatMap(g=>g.items).find(([id])=>id===state.profileSection)?.[1]||'基本资料';
+ const current=profileNavigation().flatMap(g=>g.items).find(([id])=>id===state.profileSection)?.[1]||'账号设置';
   app.innerHTML='<div class="pagehead"><div><div class="overline">ACCOUNT / PERSONAL CENTER</div><h1>个人中心</h1></div><div class="buttonrow"><button data-action="personal-back">← 返回'+(state.personalReturn?.roomId?'房间':'大厅')+'</button></div></div>'+
    '<div id="profileAccountRefresh" class="notice spaced" hidden><span></span> <button class="small" data-action="retry-profile-account">重试刷新账号</button></div>'+
    '<div class="personal-layout"><nav class="card flat profile-nav" aria-label="个人中心菜单"><button type="button" class="profile-nav-toggle" data-action="profile-menu" aria-controls="profile-nav-groups" aria-expanded="false"><strong>个人中心菜单</strong><span id="profileCurrent">'+esc(current)+'</span><span data-profile-badge="social" class="pill" hidden></span></button><div class="profile-nav-groups" id="profile-nav-groups">'+
@@ -1071,7 +1082,7 @@ function updateProfileName(){
 function renderFriendSearchResult(){
  const box=$('#friendSearchResult');if(!box)return;
  const result=state.friendSearchResult;
- box.innerHTML=result?`<div class="feed-item spaced"><strong>${esc(result.display_name)}</strong> · ${esc(result.uid)}<div class="hint">积分 ${esc(result.total_points)} · 连胜 ${esc(result.current_streak)}</div><div class="buttonrow">${result.status==='none'?'<button class="small primary" data-action="friend-add" data-uid="'+esc(result.uid)+'">发送好友申请</button>':result.status==='incoming'?'对方已向你发送申请，请处理收到的申请':result.status==='outgoing'?'申请已发送':'已经是好友'}</div></div>`:'';
+ updateSocialRegion('#friendSearchResult',result?`<div class="feed-item spaced"><strong>${esc(result.display_name)}</strong> · ${esc(result.uid)}<div class="hint">积分 ${esc(result.total_points)} · 连胜 ${esc(result.current_streak)}</div><div class="buttonrow">${result.status==='none'?'<button class="small primary" data-action="friend-add" data-uid="'+esc(result.uid)+'">发送好友申请</button>':result.status==='incoming'?'对方已向你发送申请，请处理收到的申请':result.status==='outgoing'?'申请已发送':'已经是好友'}</div></div>`:'');
 }
 function modelProfileOptions(r){
  const profiles=(state.personalModels||[]).filter(p=>p.credential_status==='ok');
@@ -1568,7 +1579,7 @@ app.addEventListener('click',async e=>{const b=e.target.closest('[data-action]')
   if(action==='dm-older')await loadOlderDm(b.dataset.uid);
   if(action==='friend-accept'||action==='friend-reject'||action==='friend-withdraw'){
    const id=Number(b.dataset.id),suffix=action==='friend-accept'?'accept':action==='friend-reject'?'reject':'withdraw';
-   await api('/api/friends/requests/'+id+'/'+suffix,{method:'POST'});if(accountCurrent())await refreshSocialUi();if(accountCurrent())toast('好友申请状态已更新');
+   await api('/api/friends/requests/'+id+'/'+suffix,{method:'POST'});if(accountCurrent())await refreshSocialUi({afterCurrent:true});if(accountCurrent())toast('好友申请状态已更新');
   }
   if(action==='friend-delete'){
    const uid=b.dataset.uid;if(confirm('删除好友关系？双方原有私信仍可查看。')){await api('/api/friends/'+encodeURIComponent(uid),{method:'DELETE',body:{confirm:true}});if(accountCurrent())await refreshSocialUi();}
@@ -1586,8 +1597,8 @@ app.addEventListener('click',async e=>{const b=e.target.closest('[data-action]')
   if(action==='friend-add'){
    await api('/api/friends/requests',{method:'POST',body:{uid:b.dataset.uid}});
    if(!accountCurrent())return;
-   if(state.friendSearchResult?.uid===b.dataset.uid){state.friendSearchResult.status='outgoing';renderFriendSearchResult();}
-   await refreshSocialUi();if(accountCurrent())toast('好友申请已发送');
+   if(state.friendSearchResult?.uid===b.dataset.uid){state.friendSearchResult.status='outgoing';state.friendSearchResult.socialEpoch=state.socialEpoch;renderFriendSearchResult();}
+   await refreshSocialUi({afterCurrent:true});if(accountCurrent())toast('好友申请已发送');
   }
   if(action==='friend-from-room'){
    const uid=b.dataset.uid,result=await api('/api/users/search?uid='+encodeURIComponent(uid));
@@ -1852,7 +1863,8 @@ app.addEventListener('submit',async e=>{const form=e.target.closest('form[data-f
    state.friendSearchResult=null;renderFriendSearchResult();
    const result=await api('/api/users/search?uid='+encodeURIComponent(data.uid.trim()));
    if(!accountCurrent()||!formCurrent())return;
-   state.friendSearchResult=result;renderFriendSearchResult();
+   state.friendSearchResult={...result,socialEpoch:state.socialEpoch};renderFriendSearchResult();
+   refreshSocialUi({afterCurrent:true}).catch(()=>{});
    return;
   }
   if(type==='dm-send'){

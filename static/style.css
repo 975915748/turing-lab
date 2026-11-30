@@ -201,7 +201,7 @@ main{min-height:calc(100vh - 170px);padding:32px 0 44px}.card{background:var(--p
 .profile-nav .pill{margin-left:.35rem}
 .profile-nav-toggle{display:none}
 .profile-nav [hidden],#profileAccountRefresh[hidden],.form-error[hidden]{display:none}
-#profileContent:is([data-section="basic"],[data-section="password"],[data-section="signout"],[data-section="search"])>.card{width:100%;max-width:52rem}
+#profileContent:is([data-section="basic"],[data-section="requests"])>.card{width:100%;max-width:52rem}
 @media(max-width:900px){
  .profile-nav button.profile-nav-toggle{display:flex;align-items:center;gap:.5rem;width:100%;text-align:left}
  .profile-nav-toggle::after{content:"＋";margin-left:auto}
@@ -216,8 +216,6 @@ main{min-height:calc(100vh - 170px);padding:32px 0 44px}.card{background:var(--p
 .match-scene-menu button{flex:1 0 auto}
 .match-scene-menu button.active,.match-scene-menu button.active:hover:not(:disabled){background:var(--cobalt);border-color:var(--cobalt);color:var(--buttontext);box-shadow:none}
 .member-management-row{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin:8px 0}
-
-
 /* 2026-11-30 workspace layout: compact lobby, left room navigation, wide work area. */
 main#app { min-width: 0; }
 .pagehead { margin-bottom: 18px; }
@@ -235,7 +233,7 @@ main#app { min-width: 0; }
 .lobby-create-body { padding:0 19px 18px; }
 .lobby-create-body form { border-top:1px solid var(--line2); padding-top:8px; }
 .lobby-account-strip { display:flex; align-items:center; flex-wrap:wrap; gap:8px 14px; min-width:0; margin:14px 0 26px; padding:10px 0; border-bottom:1px solid var(--line2); }
-.lobby-account-strip>.strong { font-weight:650; }
+.lobby-account-strip>strong { font-weight:650; }
 .lobby-account-uid { display:inline-flex; align-items:baseline; gap:6px; min-width:0; }
 .lobby-account-uid .code { font-size:.94rem; overflow-wrap:anywhere; }
 .lobby-account-strip>.hint { margin:0 0 0 auto; font-size:.78rem; }
@@ -305,7 +303,7 @@ main#app { min-width: 0; }
 .profile-nav .room-view-link.active { color:var(--cobalt); border-left-color:var(--cobalt); background:color-mix(in srgb,var(--cobalt) 8%,transparent); }
 #profileContent { min-width:0; }
 #profileContent>.card { width:100%; max-width:none; }
-#profileContent:is([data-section="basic"],[data-section="password"],[data-section="signout"],[data-section="search"])>.card { max-width:58rem; }
+#profileContent:is([data-section="basic"],[data-section="requests"])>.card { max-width:58rem; }
 @media(max-width:1150px) {
  .admin-room-layout { grid-template-columns:200px minmax(0,1fr); gap:14px; }
  .admin-room-layout>.right-panel { grid-column:1; grid-row:1; }
