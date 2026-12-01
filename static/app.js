@@ -1452,7 +1452,7 @@ function renderRoom(){
  if(!matchScenes(r).some(([id])=>id===state.roomScene))state.roomScene='round';
  writeRoomHash();const n=state.selectedRound||r.current_round;const round=r.rounds.find(x=>x.number===n)||r.rounds[r.rounds.length-1];const active=n===r.current_round;const finished=r.status==='finished';const canManage=r.can_manage;const humans=r.humans.length,ais=r.ais.length;const submitted=new Set(round.submitted);const locked=!!r.verdict_locked||(r.judges||[]).some(j=>j.locked);
  const showNav=canManage||hasRevealedPersonas(r);
- const auxiliaryOpen=state.roomAuxiliaryUserToggled?!!state.roomAuxiliaryOpen:!matchMedia('(max-width: 1150px)').matches;
+ const auxiliaryCompact=matchMedia('(max-width: 1150px)').matches;const auxiliaryOpen=!auxiliaryCompact||(state.roomAuxiliaryUserToggled?!!state.roomAuxiliaryOpen:false);
  const rtab=r.rounds.map(x=>`<button class="small ${x.number===n?'active':''}" data-action="round" data-id="${x.number}">第 ${x.number} 轮 ${x.status==='revealed'?'✓':''}</button>`).join('');
  const roster=[...r.humans.map(p=>({...p,role:'人类',label:p.name})),...r.ais.map(p=>({...p,role:'AI',label:p.name}))].sort((a,b)=>a.alias.localeCompare(b.alias));
  const answerView=round.status==='revealed'?roster.map(p=>`<div class="answer-card"><strong>${esc(p.alias)} · ${esc(p.label)}</strong><span class="pill" style="margin-left:7px">${p.role}</span>${round.timed_out?.includes(p.alias)?'<span class="pill">超时未提交</span>':''}<div class="tiny muted">${esc(shortDate(round.answers[p.alias]?.submitted_at))}</div>${round.answers[p.alias]?.edited_at?'<span class="pill">主持人已修订</span>':''}<div class="answer-content">${esc(round.answers[p.alias]?.text||(round.timed_out?.includes(p.alias)?'（超时未提交）':'（无回答）'))}</div></div>`).join(''):
@@ -1504,9 +1504,10 @@ app.addEventListener('click',e=>{
  state.roomAuxiliaryOpen=!summary.parentElement.open;
 });
 window.addEventListener('resize',()=>{
- if(state.roomAuxiliaryUserToggled)return;
  const details=app.querySelector('details[data-room-auxiliary]');
- if(details)details.open=!matchMedia('(max-width: 1150px)').matches;
+ if(!details)return;
+ const compact=matchMedia('(max-width: 1150px)').matches;
+ details.open=compact?(state.roomAuxiliaryUserToggled?!!state.roomAuxiliaryOpen:false):true;
 },{passive:true});
 app.addEventListener('toggle',e=>{
  if(e.target.matches('details[data-packet-panel]'))state.packetPanels[e.target.dataset.key]=e.target.open;
