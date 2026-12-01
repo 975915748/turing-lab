@@ -159,8 +159,12 @@ def test_visual_animations_pause_when_hidden_and_reduce_motion_is_supported():
 
     assert 'body[data-page-hidden="true"] .dimension-scene *' in css
     assert "animation-play-state: paused !important;" in css
-    assert "document.addEventListener('visibilitychange'" in js
-    assert "cancelAnimationFrame(frame)" in js
+    assert "function syncPageVisibility()" in js
+    assert "syncPageVisibility();" in js
+    assert "document.addEventListener('visibilitychange', syncPageVisibility" in js
+    assert "document.body.dataset.pageHidden = 'true';" in js
+    assert "delete document.body.dataset.pageHidden;" in js
+    assert "function resetPointerScene()" in js
     assert "@media (prefers-reduced-motion: reduce)" in css
 
 
