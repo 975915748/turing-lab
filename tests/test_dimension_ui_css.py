@@ -15,6 +15,15 @@ def _rule_body(css: str, selector: str) -> str:
     return match.group(1)
 
 
+def _standalone_rule_body(css: str, selector: str) -> str:
+    match = re.search(
+        rf"(?m)^{re.escape(selector)}\s*\{{([^{{}}]*)\}}",
+        css,
+    )
+    assert match is not None, f"Missing standalone CSS rule: {selector}"
+    return match.group(1)
+
+
 def test_danger_button_hover_keeps_theme_aware_foreground_and_background():
     css = DIMENSION_CSS.read_text(encoding="utf-8")
     selector = "button.danger:hover:not(:disabled)"
@@ -323,5 +332,5 @@ def test_dark_theme_uses_warm_yellow_only_for_dimension_decorations():
     assert "var(--dimension-accent)" in _rule_body(css, ".dimension-atom .atom-electron")
     assert "var(--dimension-accent)" in _rule_body(css, ".dimension-atom .atom-nucleus-core")
     assert "var(--dimension-accent)" in _rule_body(css, ".dimension-meteor")
-    assert "var(--dimension-accent)" in _rule_body(css, ".dimension-spiral-track")
+    assert "var(--dimension-accent)" in _standalone_rule_body(css, ".dimension-spiral-track")
     assert "var(--dimension-accent)" in _rule_body(css, ".dimension-constellation .constellation-node")
