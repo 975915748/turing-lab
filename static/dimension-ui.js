@@ -147,11 +147,34 @@
   syncView(false);
   const observer = new MutationObserver(() => syncView(true));
   observer.observe(app, { childList: true });
-  syncAtomMotion();
 
   let frame = 0;
   let pointerX = 0;
   let pointerY = 0;
+
+  function resetPointerScene() {
+    if (frame) cancelAnimationFrame(frame);
+    frame = 0;
+    pointerX = 0;
+    pointerY = 0;
+    scene.style.removeProperty('--mx');
+    scene.style.removeProperty('--my');
+    scene.style.removeProperty('--mx-reverse');
+    scene.style.removeProperty('--my-reverse');
+  }
+
+  function syncPageVisibility() {
+    if (document.hidden) {
+      document.body.dataset.pageHidden = 'true';
+      resetPointerScene();
+    } else {
+      delete document.body.dataset.pageHidden;
+    }
+    syncAtomMotion();
+  }
+
+  syncPageVisibility();
+
   function renderPointerScene() {
     frame = 0;
     if (reducedMotion.matches || document.hidden) return;
@@ -177,45 +200,16 @@
     }
   }, { signal: lifecycle.signal });
 
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden) {
-      document.body.dataset.pageHidden = 'true';
-      if (frame) cancelAnimationFrame(frame);
-      frame = 0;
-      pointerX = 0;
-      pointerY = 0;
-      scene.style.removeProperty('--mx');
-      scene.style.removeProperty('--my');
-      scene.style.removeProperty('--mx-reverse');
-      scene.style.removeProperty('--my-reverse');
-    } else {
-      delete document.body.dataset.pageHidden;
-    }
-    syncAtomMotion();
-  }, { signal: lifecycle.signal });
+  document.addEventListener('visibilitychange', syncPageVisibility, { signal: lifecycle.signal });
 
   reducedMotion.addEventListener('change', () => {
-    if (reducedMotion.matches) {
-      if (frame) cancelAnimationFrame(frame);
-      frame = 0;
-      scene.style.removeProperty('--mx');
-      scene.style.removeProperty('--my');
-      scene.style.removeProperty('--mx-reverse');
-      scene.style.removeProperty('--my-reverse');
-    }
+    if (reducedMotion.matches) resetPointerScene();
     syncAtomMotion();
   }, { signal: lifecycle.signal });
 
   finePointer.addEventListener('change', () => {
     if (finePointer.matches) return;
-    if (frame) cancelAnimationFrame(frame);
-    frame = 0;
-    pointerX = 0;
-    pointerY = 0;
-    scene.style.removeProperty('--mx');
-    scene.style.removeProperty('--my');
-    scene.style.removeProperty('--mx-reverse');
-    scene.style.removeProperty('--my-reverse');
+    resetPointerScene();
   }, { signal: lifecycle.signal });
 
   window.turingDimensionUI = Object.freeze({
