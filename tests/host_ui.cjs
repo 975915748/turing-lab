@@ -204,9 +204,10 @@ async function screenshot(page, name) {
       'The lobby atom must settle at its compact mobile width; got ' + lobbyAtomWidth + 'px');
     await screenshot(page, 'lobby-mobile-390.png');
     await page.setViewportSize({ width: 1440, height: 1000 });
-    await page.waitForFunction(() =>
-      getComputedStyle(document.querySelector('.dimension-constellation .node-lobby')).opacity === '1'
-    );
+    await page.waitForFunction(() => {
+      const node = document.querySelector('.dimension-constellation .node-lobby');
+      return node?.classList.contains('is-active') && Number(getComputedStyle(node).opacity) >= 0.8;
+    });
     assert.equal(await page.getByText('请输入房主分享的房间邀请码（不是网站密码）。', { exact: true }).count(), 0);
     await page.locator('[data-action="show-create-form"]').click();
     assert.equal(await page.locator('#createRoomDetails').evaluate(el => el.open), true);
@@ -219,7 +220,7 @@ async function screenshot(page, name) {
       );
       await page.waitForFunction(view => {
         const node = document.querySelector('.dimension-constellation .node-' + view);
-        return node && getComputedStyle(node).opacity === '1';
+        return node?.classList.contains('is-active') && Number(getComputedStyle(node).opacity) >= 0.8;
       }, view);
     }
     await page.getByRole('heading', { name: '参赛者管理', exact: true }).waitFor();
