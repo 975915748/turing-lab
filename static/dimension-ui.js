@@ -219,7 +219,7 @@
   }, { signal: lifecycle.signal });
 
   window.turingDimensionUI = Object.freeze({
-    version: '1.3.0',
+    version: '1.2.1',
     refreshView() { syncView(false); },
     destroy() {
       observer.disconnect();
