@@ -15,6 +15,46 @@ def _rule_body(css: str, selector: str) -> str:
     return match.group(1)
 
 
+def _standalone_rule_body(css: str, selector: str) -> str:
+    for opening in re.finditer(r"\{", css):
+        header_start = max(
+            css.rfind("}", 0, opening.start()),
+            css.rfind("{", 0, opening.start()),
+        ) + 1
+        selector_list = css[header_start:opening.start()].strip()
+        selector_list = re.sub(
+            r"^(?:/\*.*?\*/\s*)+",
+            "",
+            selector_list,
+            flags=re.S,
+        ).strip()
+        if selector_list != selector:
+            continue
+
+        closing = css.find("}", opening.end())
+        assert closing != -1, f"Unclosed CSS rule: {selector}"
+        return css[opening.end():closing]
+
+    raise AssertionError(f"Missing standalone CSS rule: {selector}")
+
+
+def test_standalone_rule_body_uses_the_complete_selector_list():
+    css = """
+.alpha,
+.target {
+  color: red;
+}
+
+.target {
+  color: blue;
+}
+"""
+
+    rule = _standalone_rule_body(css, ".target")
+    assert "color: blue;" in rule
+    assert "color: red;" not in rule
+
+
 def test_danger_button_hover_keeps_theme_aware_foreground_and_background():
     css = DIMENSION_CSS.read_text(encoding="utf-8")
     selector = "button.danger:hover:not(:disabled)"
@@ -26,7 +66,7 @@ def test_danger_button_hover_keeps_theme_aware_foreground_and_background():
     assert css.index(selector) > css.index("button:hover:not(:disabled)")
 
 
-def test_selected_room_and_profile_navigation_hover_keep_selected_colors():
+def test_selected_room_navigation_and_profile_hover_colors_stay_readable():
     css = DIMENSION_CSS.read_text(encoding="utf-8")
 
     room_selector = ".room-view-menu button.room-view-link.active:hover:not(:disabled)"
@@ -38,15 +78,21 @@ def test_selected_room_and_profile_navigation_hover_keep_selected_colors():
     assert css.index(room_selector) > css.index("button:hover:not(:disabled)")
     assert "color: var(--buttontext);" in _rule_body(css, room_selector + " span")
 
-    profile_selector = ".profile-nav button.room-view-link.active:hover:not(:disabled)"
-    profile_rule = _rule_body(css, profile_selector)
-    assert "color: var(--cobalt);" in profile_rule
-    assert "border-color: transparent;" in profile_rule
-    assert "border-left-color: var(--cobalt);" in profile_rule
-    assert "background: color-mix(in srgb, var(--cobalt) 8%, transparent);" in profile_rule
-    assert "box-shadow: none;" in profile_rule
-    assert css.index(profile_selector) > css.index("button:hover:not(:disabled)")
-    assert "color: var(--cobalt);" in _rule_body(css, profile_selector + " span")
+    profile_hover = ".profile-nav button.room-view-link:hover:not(:disabled)"
+    hover_rule = _rule_body(css, profile_hover)
+    assert "color: var(--dark);" in hover_rule
+    assert "background: color-mix(in srgb, var(--cobalt) 8%, transparent);" in hover_rule
+    assert "border-left-color: var(--cobalt);" in hover_rule
+    assert "color: var(--muted);" in _rule_body(css, profile_hover + " span")
+
+    profile_active = ".profile-nav button.room-view-link.active"
+    active_rule = _rule_body(css, profile_active)
+    assert "color: var(--dark);" in active_rule
+    assert "background: color-mix(in srgb, var(--cobalt) 8%, transparent);" in active_rule
+    assert "border-left-color: var(--cobalt);" in active_rule
+    assert "color: var(--muted);" in _rule_body(css, profile_active + " span")
+
+    assert css.index(profile_hover) > css.index("button:hover:not(:disabled)")
 
 
 def _theme_tokens(css: str, theme: str) -> dict[str, str]:
@@ -208,8 +254,8 @@ def test_atomic_model_replaces_the_disc_with_three_native_svg_orbits():
     assert js.count('class="atom-nucleus-core"') == 1
     assert "atom-nucleus-satellite" not in js
     assert "width: clamp(320px, 30vw, 420px);" in css
-    assert "fill: var(--cobalt);" in _rule_body(css, ".dimension-atom .atom-nucleus-core")
-    assert "stroke: var(--cobalt);" in _rule_body(css, ".dimension-atom .atom-orbit-path")
+    assert "fill: var(--dimension-accent);" in _rule_body(css, ".dimension-atom .atom-nucleus-core")
+    assert "stroke: var(--dimension-accent);" in _rule_body(css, ".dimension-atom .atom-orbit-path")
     assert "animation: dimension-atom-float 3.6s" in _rule_body(css, ".dimension-atom")
     assert "animation: dimension-nucleus-pulse 3.1s" in _rule_body(css, ".dimension-atom .atom-nucleus-core")
     assert "@keyframes dimension-atom-float" in css
@@ -277,3 +323,45 @@ def test_font_default_moves_to_sixteen_without_overwriting_saved_preference():
     assert 'id="fontSize" type="range" min="12" max="22" value="16"' in index
     assert '<span id="fontValue">16</span>' in index
     assert "--font:16px;" in css
+
+
+
+def test_footer_note_is_removed_and_layout_reclaims_its_space():
+    index = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
+    style = (ROOT / "static" / "style.css").read_text(encoding="utf-8")
+    css = DIMENSION_CSS.read_text(encoding="utf-8")
+
+    assert '<footer class="footer">' not in index
+    assert "OpenAI 兼容模型 API · 匿名裁判 · 全员提交后揭晓" not in index
+    assert ".footer{" not in style
+    assert ".footer {" not in css
+    assert "min-height: calc(100vh - 92px);" in css
+    assert "main#app { min-height: calc(100vh - 82px); padding: 22px 0; }" in css
+
+
+
+def test_lobby_atom_is_shifted_toward_the_blueprint_orbit_center():
+    css = DIMENSION_CSS.read_text(encoding="utf-8")
+    lobby = _rule_body(css, 'body[data-view="lobby"] .dimension-atom-anchor')
+
+    assert "top: clamp(4rem, 8vh, 6rem);" in lobby
+    assert "right: max(150px, calc((100vw - 1400px) / 2 + 160px));" in lobby
+    assert "width: clamp(340px, 32vw, 440px);" in lobby
+
+
+
+def test_dark_theme_uses_warm_yellow_only_for_dimension_decorations():
+    css = DIMENSION_CSS.read_text(encoding="utf-8")
+    scene = _rule_body(css, ".dimension-scene")
+    dark_scene = _rule_body(css, 'body[data-theme="dark"] .dimension-scene')
+
+    assert "--dimension-accent: var(--cobalt);" in scene
+    assert "color: var(--dimension-accent);" in scene
+    assert "--dimension-accent: #e6b85c;" in dark_scene
+    assert "color: var(--cobalt);" in _rule_body(css, ".hero-mark")
+    assert "var(--dimension-accent)" in _rule_body(css, ".dimension-atom .atom-orbit-path")
+    assert "var(--dimension-accent)" in _rule_body(css, ".dimension-atom .atom-electron")
+    assert "var(--dimension-accent)" in _rule_body(css, ".dimension-atom .atom-nucleus-core")
+    assert "var(--dimension-accent)" in _rule_body(css, ".dimension-meteor")
+    assert "var(--dimension-accent)" in _standalone_rule_body(css, ".dimension-spiral-track")
+    assert "var(--dimension-accent)" in _rule_body(css, ".dimension-constellation .constellation-node")

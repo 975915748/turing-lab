@@ -173,7 +173,7 @@ header.topbar {
 main#app {
   position: relative;
   z-index: 2;
-  min-height: calc(100vh - 170px);
+  min-height: calc(100vh - 92px);
   perspective: 1500px;
   isolation: isolate;
 }
@@ -397,16 +397,35 @@ button.danger:hover:not(:disabled) {
   color: var(--buttontext);
 }
 
-.profile-nav button.room-view-link.active:hover:not(:disabled) {
-  color: var(--cobalt);
+.profile-nav button.room-view-link {
+  color: var(--dark);
+}
+
+.profile-nav button.room-view-link:hover:not(:disabled) {
+  color: var(--dark);
   border-color: transparent;
   border-left-color: var(--cobalt);
   background: color-mix(in srgb, var(--cobalt) 8%, transparent);
   box-shadow: none;
 }
 
+.profile-nav button.room-view-link:hover:not(:disabled) span {
+  color: var(--muted);
+}
+
+.profile-nav button.room-view-link.active,
+.profile-nav button.room-view-link.active:hover:not(:disabled) {
+  color: var(--dark);
+  border-color: transparent;
+  border-left-color: var(--cobalt);
+  background: color-mix(in srgb, var(--cobalt) 8%, transparent);
+  box-shadow: none;
+}
+
+.profile-nav button.room-view-link.active span,
 .profile-nav button.room-view-link.active:hover:not(:disabled) span {
-  color: var(--cobalt);
+  color: var(--muted);
+  opacity: 1;
 }
 
 button.ghost {
@@ -699,28 +718,28 @@ label.field {
   backdrop-filter: blur(10px);
 }
 
-.footer {
-  border-color: var(--line);
-  color: var(--dim);
-}
-
 .dimension-scene {
   --mx: 0px;
   --my: 0px;
   --mx-reverse: 0px;
   --my-reverse: 0px;
+  --dimension-accent: var(--cobalt);
   position: fixed;
   inset: 0;
   z-index: 1;
   overflow: hidden;
   pointer-events: none;
-  color: var(--cobalt);
+  color: var(--dimension-accent);
   perspective: 1400px;
   transition: opacity .5s;
 }
 
 body[data-view="login"] .dimension-scene {
   opacity: .72;
+}
+
+body[data-theme="dark"] .dimension-scene {
+  --dimension-accent: #e6b85c;
 }
 
 .dimension-blueprint {
@@ -745,6 +764,12 @@ body[data-view="login"] .dimension-scene {
   stroke: var(--ink);
   stroke-opacity: .2;
   stroke-dasharray: 2 12;
+}
+
+body[data-theme="dark"] .dimension-blueprint .orbit-line.ghost,
+body[data-theme="dark"] .dimension-spiral-guide {
+  stroke: var(--dimension-accent);
+  stroke-opacity: .16;
 }
 
 .dimension-blueprint .orbit-line.dashed {
@@ -798,21 +823,21 @@ body[data-view="login"] .dimension-scene {
 
 .dimension-atom .atom-orbit-path {
   fill: none;
-  stroke: var(--cobalt);
+  stroke: var(--dimension-accent);
   stroke-width: 1.5;
   stroke-opacity: .9;
   vector-effect: non-scaling-stroke;
 }
 
 .dimension-atom .atom-electron {
-  fill: var(--cobalt);
+  fill: var(--dimension-accent);
   stroke: var(--paper-bright);
   stroke-width: 2;
   opacity: .98;
 }
 
 .dimension-atom .atom-nucleus-core {
-  fill: var(--cobalt);
+  fill: var(--dimension-accent);
   stroke: var(--paper-bright);
   stroke-width: 2;
   transform-box: fill-box;
@@ -838,7 +863,8 @@ body[data-view="login"] .dimension-atom-anchor {
 }
 
 body[data-view="lobby"] .dimension-atom-anchor {
-  top: clamp(5.5rem, 12vh, 8.5rem);
+  top: clamp(4rem, 8vh, 6rem);
+  right: max(150px, calc((100vw - 1400px) / 2 + 160px));
   width: clamp(340px, 32vw, 440px);
   opacity: .72;
 }
@@ -861,8 +887,8 @@ body[data-view="center"] .dimension-atom-anchor {
   width: 5px;
   height: 5px;
   border-radius: 50%;
-  background: var(--cobalt);
-  box-shadow: 0 0 9px color-mix(in srgb, var(--cobalt) 30%, transparent);
+  background: var(--dimension-accent);
+  box-shadow: 0 0 9px color-mix(in srgb, var(--dimension-accent) 30%, transparent);
   opacity: 0;
   pointer-events: none;
   will-change: transform, opacity;
@@ -876,7 +902,7 @@ body[data-view="center"] .dimension-atom-anchor {
   width: clamp(70px, 9vw, 130px);
   height: 1px;
   transform-origin: right center;
-  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--cobalt) 68%, transparent));
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--dimension-accent) 68%, transparent));
 }
 
 .dimension-meteor.meteor-a {
@@ -979,7 +1005,7 @@ body[data-view="lobby"] .dimension-caption {
 }
 
 .dimension-spiral-track {
-  stroke: var(--cobalt);
+  stroke: var(--dimension-accent);
   stroke-width: 1.15;
   stroke-linecap: round;
   stroke-dasharray: 1;
@@ -990,7 +1016,7 @@ body[data-view="lobby"] .dimension-caption {
 
 .dimension-constellation .constellation-node {
   fill: var(--paper-bright);
-  stroke: var(--cobalt);
+  stroke: var(--dimension-accent);
   stroke-width: 2;
   opacity: .4;
   transform-box: fill-box;
@@ -1000,7 +1026,7 @@ body[data-view="lobby"] .dimension-caption {
 }
 
 .dimension-constellation .constellation-node.is-active {
-  fill: var(--cobalt);
+  fill: var(--dimension-accent);
   opacity: 1;
   animation: dimension-active-node-pulse 3.4s ease-in-out infinite;
 }
@@ -1050,7 +1076,7 @@ body[data-page-hidden="true"] .dimension-scene * {
   .brand small { display: none; }
   .toolbar { gap: 7px; flex-wrap: wrap; justify-content: flex-end; }
   .connection { order: 5; margin-right: 0; }
-  main#app { min-height: calc(100vh - 140px); padding: 22px 0; }
+  main#app { min-height: calc(100vh - 82px); padding: 22px 0; }
   .auth { display: block; min-height: auto; }
   .auth .intro { margin-bottom: 26px; }
   .auth .card { margin-top: 0; }
