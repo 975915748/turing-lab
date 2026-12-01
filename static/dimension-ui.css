@@ -231,7 +231,7 @@ body[data-theme="dark"] .auth::after {
 }
 
 .hero-mark {
-  color: var(--cobalt);
+  color: var(--dimension-accent);
   font-family: Georgia, "Times New Roman", serif;
   text-shadow: 0 12px 26px color-mix(in srgb, var(--cobalt) 18%, transparent);
 }
@@ -723,6 +723,7 @@ label.field {
   --my: 0px;
   --mx-reverse: 0px;
   --my-reverse: 0px;
+  --dimension-accent: var(--cobalt);
   position: fixed;
   inset: 0;
   z-index: 1;
@@ -735,6 +736,10 @@ label.field {
 
 body[data-view="login"] .dimension-scene {
   opacity: .72;
+}
+
+body[data-theme="dark"] .dimension-scene {
+  --dimension-accent: #e6b85c;
 }
 
 .dimension-blueprint {
@@ -759,6 +764,12 @@ body[data-view="login"] .dimension-scene {
   stroke: var(--ink);
   stroke-opacity: .2;
   stroke-dasharray: 2 12;
+}
+
+body[data-theme="dark"] .dimension-blueprint .orbit-line.ghost,
+body[data-theme="dark"] .dimension-spiral-guide {
+  stroke: var(--dimension-accent);
+  stroke-opacity: .16;
 }
 
 .dimension-blueprint .orbit-line.dashed {
@@ -812,21 +823,21 @@ body[data-view="login"] .dimension-scene {
 
 .dimension-atom .atom-orbit-path {
   fill: none;
-  stroke: var(--cobalt);
+  stroke: var(--dimension-accent);
   stroke-width: 1.5;
   stroke-opacity: .9;
   vector-effect: non-scaling-stroke;
 }
 
 .dimension-atom .atom-electron {
-  fill: var(--cobalt);
+  fill: var(--dimension-accent);
   stroke: var(--paper-bright);
   stroke-width: 2;
   opacity: .98;
 }
 
 .dimension-atom .atom-nucleus-core {
-  fill: var(--cobalt);
+  fill: var(--dimension-accent);
   stroke: var(--paper-bright);
   stroke-width: 2;
   transform-box: fill-box;
@@ -876,8 +887,8 @@ body[data-view="center"] .dimension-atom-anchor {
   width: 5px;
   height: 5px;
   border-radius: 50%;
-  background: var(--cobalt);
-  box-shadow: 0 0 9px color-mix(in srgb, var(--cobalt) 30%, transparent);
+  background: var(--dimension-accent);
+  box-shadow: 0 0 9px color-mix(in srgb, var(--dimension-accent) 30%, transparent);
   opacity: 0;
   pointer-events: none;
   will-change: transform, opacity;
@@ -891,7 +902,7 @@ body[data-view="center"] .dimension-atom-anchor {
   width: clamp(70px, 9vw, 130px);
   height: 1px;
   transform-origin: right center;
-  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--cobalt) 68%, transparent));
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--dimension-accent) 68%, transparent));
 }
 
 .dimension-meteor.meteor-a {
@@ -994,7 +1005,7 @@ body[data-view="lobby"] .dimension-caption {
 }
 
 .dimension-spiral-track {
-  stroke: var(--cobalt);
+  stroke: var(--dimension-accent);
   stroke-width: 1.15;
   stroke-linecap: round;
   stroke-dasharray: 1;
@@ -1005,7 +1016,7 @@ body[data-view="lobby"] .dimension-caption {
 
 .dimension-constellation .constellation-node {
   fill: var(--paper-bright);
-  stroke: var(--cobalt);
+  stroke: var(--dimension-accent);
   stroke-width: 2;
   opacity: .4;
   transform-box: fill-box;
@@ -1015,7 +1026,7 @@ body[data-view="lobby"] .dimension-caption {
 }
 
 .dimension-constellation .constellation-node.is-active {
-  fill: var(--cobalt);
+  fill: var(--dimension-accent);
   opacity: 1;
   animation: dimension-active-node-pulse 3.4s ease-in-out infinite;
 }
