@@ -214,8 +214,8 @@ def test_atomic_model_replaces_the_disc_with_three_native_svg_orbits():
     assert js.count('class="atom-nucleus-core"') == 1
     assert "atom-nucleus-satellite" not in js
     assert "width: clamp(320px, 30vw, 420px);" in css
-    assert "fill: var(--cobalt);" in _rule_body(css, ".dimension-atom .atom-nucleus-core")
-    assert "stroke: var(--cobalt);" in _rule_body(css, ".dimension-atom .atom-orbit-path")
+    assert "fill: var(--dimension-accent);" in _rule_body(css, ".dimension-atom .atom-nucleus-core")
+    assert "stroke: var(--dimension-accent);" in _rule_body(css, ".dimension-atom .atom-orbit-path")
     assert "animation: dimension-atom-float 3.6s" in _rule_body(css, ".dimension-atom")
     assert "animation: dimension-nucleus-pulse 3.1s" in _rule_body(css, ".dimension-atom .atom-nucleus-core")
     assert "@keyframes dimension-atom-float" in css
@@ -307,3 +307,20 @@ def test_lobby_atom_is_shifted_toward_the_blueprint_orbit_center():
     assert "top: clamp(4rem, 8vh, 6rem);" in lobby
     assert "right: max(150px, calc((100vw - 1400px) / 2 + 160px));" in lobby
     assert "width: clamp(340px, 32vw, 440px);" in lobby
+
+
+
+def test_dark_theme_uses_warm_yellow_only_for_dimension_decorations():
+    css = DIMENSION_CSS.read_text(encoding="utf-8")
+    scene = _rule_body(css, ".dimension-scene")
+    dark_scene = _rule_body(css, 'body[data-theme="dark"] .dimension-scene')
+
+    assert "--dimension-accent: var(--cobalt);" in scene
+    assert "color: var(--dimension-accent);" in scene
+    assert "--dimension-accent: #e6b85c;" in dark_scene
+    assert "var(--dimension-accent)" in _rule_body(css, ".dimension-atom .atom-orbit-path")
+    assert "var(--dimension-accent)" in _rule_body(css, ".dimension-atom .atom-electron")
+    assert "var(--dimension-accent)" in _rule_body(css, ".dimension-atom .atom-nucleus-core")
+    assert "var(--dimension-accent)" in _rule_body(css, ".dimension-meteor")
+    assert "var(--dimension-accent)" in _rule_body(css, ".dimension-spiral-track")
+    assert "var(--dimension-accent)" in _rule_body(css, ".dimension-constellation .constellation-node")
