@@ -12,7 +12,14 @@ async function uidIs(page, uid) {
   await visible(page.locator('#accountUid'));
   assert.equal(await page.locator('#accountUid').textContent(), uid);
 }
+async function openCreateRoom(page) {
+  const disclosure = page.locator('#createRoomDetails');
+  if (await disclosure.count() && !(await disclosure.evaluate(el => el.open))) {
+    await disclosure.locator('summary').click();
+  }
+}
 async function clickSubmit(page, form) {
+  if (form === 'room') await openCreateRoom(page);
   await page.locator(`form[data-form="${form}"] button[type="submit"]`).click();
 }
 async function screenshot(page, name) {
@@ -279,6 +286,7 @@ async function logout(page) {
       await page.locator('[name="password"]').fill('browser-password');
       await clickSubmit(page, 'login');
       await uidIs(page, 'TL00000001');
+      await openCreateRoom(page);
       await page.locator('form[data-form="room"] [name="title"]').fill('真人裁判自助入房验收');
       const roomCreated = page.waitForResponse(response =>
         response.url().endsWith('/api/rooms') && response.request().method() === 'POST');
@@ -731,6 +739,7 @@ async function logout(page) {
       await page.locator('[name="password"]').fill('browser-password');
       await clickSubmit(page, 'login');
       await uidIs(page, 'TL00000001');
+      await openCreateRoom(page);
       await page.locator('form[data-form="room"] [name="title"]').fill('AI 裁判出题链路验收');
       const roomCreated = page.waitForResponse(response =>
         response.url().endsWith('/api/rooms') && response.request().method() === 'POST');
@@ -854,6 +863,7 @@ async function logout(page) {
       await page.locator('[name="password"]').fill('browser-password');
       await clickSubmit(page, 'login');
       await uidIs(page, 'TL00000001');
+      await openCreateRoom(page);
       await page.locator('form[data-form="room"] [name="title"]').fill('P2-P7 文案验收');
       const roomCreated = page.waitForResponse(response =>
         response.url().endsWith('/api/rooms') && response.request().method() === 'POST');
@@ -1307,6 +1317,7 @@ async function logout(page) {
       await page.locator('[name="password"]').fill('browser-password');
       await clickSubmit(page, 'login');
       await uidIs(page, 'TL00000001');
+      await openCreateRoom(page);
       await page.locator('form[data-form="room"] [name="title"]').fill('AI 席位人设浏览器验收');
       const roomCreated = page.waitForResponse(response =>
         response.url().endsWith('/api/rooms') && response.request().method() === 'POST');

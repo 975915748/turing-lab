@@ -28,15 +28,25 @@ def test_danger_button_hover_keeps_theme_aware_foreground_and_background():
 
 def test_selected_room_and_profile_navigation_hover_keep_selected_colors():
     css = DIMENSION_CSS.read_text(encoding="utf-8")
-    for menu in (".room-view-menu", ".profile-nav"):
-        selector = menu + " button.room-view-link.active:hover:not(:disabled)"
-        rule = _rule_body(css, selector)
-        assert "color: var(--buttontext);" in rule
-        assert "background: var(--cobalt);" in rule
-        assert "border-color: var(--cobalt);" in rule
-        assert "box-shadow: none;" in rule
-        assert css.index(selector) > css.index("button:hover:not(:disabled)")
-        assert "color: var(--buttontext);" in _rule_body(css, selector + " span")
+
+    room_selector = ".room-view-menu button.room-view-link.active:hover:not(:disabled)"
+    room_rule = _rule_body(css, room_selector)
+    assert "color: var(--buttontext);" in room_rule
+    assert "background: var(--button);" in room_rule
+    assert "border-color: var(--button);" in room_rule
+    assert "box-shadow: none;" in room_rule
+    assert css.index(room_selector) > css.index("button:hover:not(:disabled)")
+    assert "color: var(--buttontext);" in _rule_body(css, room_selector + " span")
+
+    profile_selector = ".profile-nav button.room-view-link.active:hover:not(:disabled)"
+    profile_rule = _rule_body(css, profile_selector)
+    assert "color: var(--cobalt);" in profile_rule
+    assert "border-color: transparent;" in profile_rule
+    assert "border-left-color: var(--cobalt);" in profile_rule
+    assert "background: color-mix(in srgb, var(--cobalt) 8%, transparent);" in profile_rule
+    assert "box-shadow: none;" in profile_rule
+    assert css.index(profile_selector) > css.index("button:hover:not(:disabled)")
+    assert "color: var(--cobalt);" in _rule_body(css, profile_selector + " span")
 
 
 def _theme_tokens(css: str, theme: str) -> dict[str, str]:
@@ -79,9 +89,152 @@ def test_filled_control_hover_colors_meet_wcag_aa_in_both_themes():
 
     for theme in ("light", "dark"):
         tokens = _theme_tokens(css, theme)
-        for background in ("danger", "cobalt"):
+        for background in ("danger", "cobalt", "button"):
             ratio = _contrast_ratio(tokens["buttontext"], tokens[background])
             assert ratio >= 4.5, (
                 f"{theme} theme has insufficient contrast for {background}: "
                 f"{ratio:.2f}:1"
             )
+
+
+def test_static_grain_texture_is_cached_and_does_not_use_runtime_filters():
+    grain = ROOT / "static" / "dimension-grain.svg"
+    content = grain.read_text(encoding="utf-8")
+
+    assert len(content.encode("utf-8")) < 20_000
+    assert "<svg" in content
+    assert "<circle" in content
+    assert "<filter" not in content
+    assert "feTurbulence" not in content
+
+
+def test_grain_overlay_is_non_interactive_and_has_a_dark_theme_variant():
+    css = DIMENSION_CSS.read_text(encoding="utf-8")
+    light = _rule_body(css, "body::before")
+    dark = _rule_body(css, 'body[data-theme="dark"]::before')
+
+    assert "dimension-grain.svg" in light
+    assert "background-repeat: repeat;" in light
+    assert "pointer-events: none;" in light
+    assert "mix-blend-mode: multiply;" in light
+    assert "mix-blend-mode: screen;" in dark
+    assert "filter: invert(1);" in dark
+
+    card = _rule_body(css, ".card")
+    assert "dimension-grain.svg" in card
+    assert "background-blend-mode: soft-light;" in card
+
+
+def test_card_tilt_only_promotes_the_card_under_the_pointer():
+    css = DIMENSION_CSS.read_text(encoding="utf-8")
+    base_card = _rule_body(css, ".card")
+    tilted_card = _rule_body(css, ".card.dimension-card-tilting")
+
+    assert "will-change" not in base_card
+    assert "transform: none;" in base_card
+    assert "will-change: transform;" in tilted_card
+
+
+def test_room_subview_drives_the_matching_geometry_node():
+    css = DIMENSION_CSS.read_text(encoding="utf-8")
+    js = (ROOT / "static" / "dimension-ui.js").read_text(encoding="utf-8")
+
+    assert "document.body.dataset.roomView = next.roomView;" in js
+    assert "activeRoomNav?.dataset.view || 'match'" in js
+    assert "classList.toggle(" in js
+    assert ".dimension-constellation .constellation-node.is-active" in css
+    for view in ("match", "human-judges", "ai", "admin"):
+        assert f'node-{view}' in js
+
+
+def test_visual_animations_pause_when_hidden_and_reduce_motion_is_supported():
+    css = DIMENSION_CSS.read_text(encoding="utf-8")
+    js = (ROOT / "static" / "dimension-ui.js").read_text(encoding="utf-8")
+
+    assert 'body[data-page-hidden="true"] .dimension-scene *' in css
+    assert "animation-play-state: paused !important;" in css
+    assert "document.addEventListener('visibilitychange'" in js
+    assert "cancelAnimationFrame(frame)" in js
+    assert "@media (prefers-reduced-motion: reduce)" in css
+
+
+
+def test_atomic_model_replaces_the_disc_with_three_native_svg_orbits():
+    css = DIMENSION_CSS.read_text(encoding="utf-8")
+    js = (ROOT / "static" / "dimension-ui.js").read_text(encoding="utf-8")
+
+    assert "dimension-disc" not in css
+    assert "dimension-disc" not in js
+    assert "dimension-disc-breathe" not in css
+    assert 'class="dimension-atom-anchor"' in js
+    assert 'class="dimension-atom"' in js
+    assert js.count("<animateMotion") == 3
+    assert js.count('repeatCount="indefinite"') >= 6
+    assert 'dur="8s"' in js
+    assert 'dur="11s"' in js
+    assert 'dur="14s"' in js
+    assert "atom-nucleus-core" in js
+    assert "atom-nucleus-satellite" in js
+
+
+def test_atom_orbits_are_stable_and_parallax_uses_a_separate_outer_layer():
+    css = DIMENSION_CSS.read_text(encoding="utf-8")
+    js = (ROOT / "static" / "dimension-ui.js").read_text(encoding="utf-8")
+
+    anchor = _rule_body(css, ".dimension-atom-anchor")
+    orbit = _rule_body(css, ".dimension-atom .atom-orbit-path")
+    assert "transform: translate3d(var(--mx), var(--my), 0);" in anchor
+    assert "stroke:" in orbit
+    assert ".dimension-atom {" in css
+    assert "pauseAnimations()" in js
+    assert "unpauseAnimations()" in js
+    assert "observer.disconnect()" in js
+    assert "lifecycle.abort()" in js
+    assert "destroy()" in js
+
+
+def test_reduced_motion_keeps_a_static_atom_instead_of_hiding_the_scene():
+    css = DIMENSION_CSS.read_text(encoding="utf-8")
+    js = (ROOT / "static" / "dimension-ui.js").read_text(encoding="utf-8")
+    reduced = css[css.index("@media (prefers-reduced-motion: reduce) {"):]
+
+    assert ".dimension-scene { display: none; }" not in reduced
+    assert ".dimension-atom-anchor { opacity: .2; }" in reduced
+    assert "reducedMotion.matches" in js
+    assert "syncAtomMotion()" in js
+
+
+def test_manager_room_navigation_is_left_of_the_main_workspace():
+    css = (ROOT / "static" / "style.css").read_text(encoding="utf-8")
+
+    assert ".admin-room-layout>.right-panel" in css
+    assert "grid-column:1;" in css
+    assert ".admin-room-layout>.stack" in css
+    assert ".admin-room-layout>.aside" in css
+    assert ".room-auxiliary>summary" in css
+    assert ".participant-room-layout" in css
+    assert ".judge-room-layout" in css
+
+
+def test_lobby_prioritizes_join_and_keeps_create_form_collapsible():
+    app = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+    community = (ROOT / "static" / "community.js").read_text(encoding="utf-8")
+
+    assert "lobby-action-grid" in app
+    assert "id='joinRoomForm' data-form='join'" in app
+    assert "id='createRoomDetails' class='lobby-create-details'" in app
+    assert "data-action='focus-join-form'" in app
+    assert "data-action='show-create-form'" in app
+    assert "[data-lobby-community-anchor]" in community
+    assert "anchor.after(panels)" in community
+
+
+def test_font_default_moves_to_sixteen_without_overwriting_saved_preference():
+    app = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+    index = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
+    css = (ROOT / "static" / "style.css").read_text(encoding="utf-8")
+
+    assert "localStorage.getItem('turing_font')||16" in app
+    assert 'id="fontSize" type="range" min="12" max="22" value="16"' in index
+    assert '<span id="fontValue">16</span>' in index
+    assert "--font:16px;" in css

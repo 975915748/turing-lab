@@ -106,7 +106,7 @@
       return;
     }
     const html = `
-      <section class="card community-invites">
+      <section class="community-invites lobby-community-section">
         <div class="label-line"><h2>好友房间邀请</h2><span class="pill">${pendingCount} 条待处理</span></div>
         ${truncated ? '<p class="hint">列表最多显示最近 100 条待处理邀请。</p>' : ''}
         ${received.length ? `
@@ -150,7 +150,7 @@
     const hasMore = !!state.communityPublicHasMore;
     const signature = JSON.stringify({ rooms, loading, hasMore });
     const cards = rooms.map(room => `
-      <article class="card flat community-public-room">
+      <article class="community-public-room">
         <div class="label-line">
           <div><div class="overline">ROOM ${room.room_id}</div><h3>${esc(room.title)}</h3></div>
           <span class="pill">${room.player_count}/${room.max_players} 位参赛者</span>
@@ -164,7 +164,7 @@
         </div>
       </article>`).join('');
     const html = `
-      <section class="card community-public-list">
+      <section class="community-public-list lobby-community-section">
         <div class="label-line">
           <div><h2>公开大厅</h2><p class="hint">只展示尚未开始、仍允许加入的公开房间。</p></div>
           <button class="small" type="button" data-community-action="public-refresh">刷新</button>
@@ -312,15 +312,15 @@ ${esc(value)}</textarea><p id="${id}Count" class="hint" data-public-description-
 
   function ensureLobbyPanels() {
     if (!lobbyVisible()) return;
-    const grid = app.querySelector('.grid2');
-    if (!grid) return;
+    const anchor = app.querySelector('[data-lobby-community-anchor]');
+    if (!anchor) return;
     let panels = document.getElementById('communityLobbyPanels');
     if (!panels) {
       panels = document.createElement('section');
       panels.id = 'communityLobbyPanels';
-      panels.className = 'spaced';
+      panels.className = 'lobby-community-panels spaced';
       panels.innerHTML = '<div id="communityRoomInvites"></div><div id="communityPublicRooms"></div>';
-      grid.after(panels);
+      anchor.after(panels);
     }
     renderInviteLobbyPanel();
     renderPublicLobbyPanel();

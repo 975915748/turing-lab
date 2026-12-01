@@ -13,6 +13,12 @@ async function mutate(context, route, data, method = 'POST') {
   return response.json();
 }
 async function submit(page, form, fields) {
+  if (form === 'room') {
+    const disclosure = page.locator('#createRoomDetails');
+    if (await disclosure.count() && !(await disclosure.evaluate(el => el.open))) {
+      await disclosure.locator('summary').click();
+    }
+  }
   const node = page.locator(`form[data-form="${form}"]`);
   for (const [name, value] of Object.entries(fields)) {
     const input = node.locator(`[name="${name}"]`);
@@ -40,15 +46,217 @@ async function screenshot(page, name) {
   page.on('dialog', dialog => dialog.accept());
   try {
     await page.goto(site);
+    await page.locator('.auth').waitFor();
+    await page.waitForFunction(() => window.turingDimensionUI?.version === '1.2.0');
+    await page.waitForFunction(() => document.body.dataset.view === 'login');
+    assert.equal(await page.locator('.dimension-constellation').count(), 1);
+    assert.equal(await page.locator('.dimension-constellation .constellation-node').count(), 5);
+    const grainBackground = await page.evaluate(() =>
+      getComputedStyle(document.body, '::before').backgroundImage
+    );
+    assert.match(grainBackground, /dimension-grain\.svg/);
+    assert.equal(await page.locator('#fontSize').inputValue(), '16');
+    assert.equal(await page.locator('.dimension-atom-anchor').count(), 1);
+    assert.equal(await page.locator('.dimension-atom .atom-orbit-path').count(), 3);
+    assert.equal(await page.locator('.dimension-atom .atom-electron').count(), 3);
+    const electronStart = await page.locator('.dimension-atom .electron-a').boundingBox();
+    await page.waitForTimeout(400);
+    const electronMoved = await page.locator('.dimension-atom .electron-a').boundingBox();
+    assert(electronStart && electronMoved);
+    assert(Math.hypot(electronMoved.x - electronStart.x, electronMoved.y - electronStart.y) > 3,
+      'The first electron must move along its orbit without user input');
+
+    // Observe all three electrons for 30 seconds: each sample must move smoothly,
+    // and each orbit must return near its starting phase after one full period.
+    const atomSamples = [];
+    for (let sample = 0; sample < 61; sample += 1) {
+      await page.waitForTimeout(500);
+      atomSamples.push(await page.locator('.dimension-atom .atom-electron').evaluateAll(nodes =>
+        nodes.map(node => {
+          const rect = node.getBoundingClientRect();
+          return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+        })
+      ));
+    }
+    for (let electron = 0; electron < 3; electron += 1) {
+      const steps = atomSamples.slice(1).map((sample, index) =>
+        Math.hypot(
+          sample[electron].x - atomSamples[index][electron].x,
+          sample[electron].y - atomSamples[index][electron].y
+        )
+      );
+      assert(steps.every(distance => distance > .2 && distance < 90),
+        'Electron ' + electron + ' must move continuously without a visible jump');
+    }
+    for (const [electron, periodSamples] of [[0, 16], [1, 22], [2, 28]]) {
+      const start = atomSamples[0][electron];
+      const cycle = atomSamples[periodSamples][electron];
+      assert(Math.hypot(cycle.x - start.x, cycle.y - start.y) < 20,
+        'Electron ' + electron + ' must complete a smooth full orbit');
+    }
+    const atomViewport = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+    fs.writeFileSync(
+      path.join(artifacts, 'atom-motion-30s.json'),
+      JSON.stringify({
+        page: 'login',
+        viewportCssPixels: atomViewport,
+        durationMs: 30500,
+        sampleIntervalMs: 500,
+        orbitalPeriodsMs: [8000, 11000, 14000],
+        coordinates: 'CSS viewport pixels; each point is the electron center',
+        samples: atomSamples.map((electrons, index) => ({
+          elapsedMs: (index + 1) * 500,
+          electrons
+        }))
+      }, null, 2)
+    );
+    await page.screenshot({ path: path.join(artifacts, 'atom-motion-30s.png'), fullPage: true });
+
+    await page.evaluate(() => {
+      const svg = document.querySelector('.dimension-atom');
+      Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+      document.dispatchEvent(new Event('visibilitychange'));
+      window.__atomPausedAt = svg.getCurrentTime();
+    });
+    await page.waitForTimeout(180);
+    const pausedAt = await page.evaluate(() => document.querySelector('.dimension-atom').getCurrentTime());
+    const pauseReference = await page.evaluate(() => window.__atomPausedAt);
+    assert(Math.abs(pausedAt - pauseReference) < 0.03,
+      'The atom timeline must pause while the page is hidden');
+    await page.evaluate(() => {
+      Object.defineProperty(document, 'hidden', { configurable: true, value: false });
+      document.dispatchEvent(new Event('visibilitychange'));
+      delete document.hidden;
+    });
+    await page.waitForTimeout(180);
+    const resumedAt = await page.evaluate(() => document.querySelector('.dimension-atom').getCurrentTime());
+    assert(resumedAt > pausedAt, 'The atom timeline must resume from its previous phase');
+
+    const reducedContext = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      reducedMotion: 'reduce'
+    });
+    const reducedPage = await reducedContext.newPage();
+    await reducedPage.goto(site);
+    await reducedPage.locator('.auth').waitFor();
+    await reducedPage.waitForFunction(() => window.turingDimensionUI?.version === '1.2.0');
+    await reducedPage.waitForFunction(() => document.body.dataset.view === 'login');
+    assert.equal(await reducedPage.locator('.dimension-atom-anchor').count(), 1);
+    assert.notEqual(
+      await reducedPage.locator('.dimension-atom-anchor').evaluate(el => getComputedStyle(el).display),
+      'none'
+    );
+    assert.equal(await reducedPage.locator('.dimension-atom').evaluate(svg => svg.animationsPaused()), true);
+    await reducedPage.emulateMedia({ reducedMotion: 'no-preference' });
+    await reducedPage.waitForFunction(() => !document.querySelector('.dimension-atom').animationsPaused());
+    await reducedContext.close();
+
+    await page.locator('#themeBtn').click();
+    await page.waitForFunction(() => document.body.dataset.theme === 'dark');
+    assert.equal(await page.evaluate(() =>
+      getComputedStyle(document.body, '::before').mixBlendMode
+    ), 'screen');
+    await page.locator('#themeBtn').click();
+    await page.waitForFunction(() => document.body.dataset.theme === 'light');
+
     await page.locator('[data-action="tab-register"]').click();
     assert.equal(await page.locator('#authUsername').getAttribute('placeholder'), '请输入用户名。');
     assert.equal(await page.getByText('注册后平台会分配唯一 UID。', { exact: true }).count(), 1);
     await submit(page, 'register', { username: '普通房主', password: 'host-password' });
-    await page.locator('form[data-form="room"]').waitFor();
+    await page.locator('form[data-form="room"]').waitFor({ state: 'attached' });
+    await page.waitForFunction(() => document.body.dataset.view === 'lobby');
+    assert.equal(
+      await page.locator('.dimension-caption').evaluate(el => getComputedStyle(el).display),
+      'none',
+      'The fixed Turing caption must not overlap lobby content'
+    );
+    await page.waitForFunction(() =>
+      document.querySelector('form[data-form="room"]')?.dataset.communityEnhanced === 'true' &&
+      document.querySelector('#communityLobbyPanels')
+    );
+    assert.equal(await page.locator('form[data-form="join"]').isVisible(), true);
+    assert.equal(await page.locator('#createRoomDetails').evaluate(el => el.open), false);
+    assert.equal(await page.locator('#communityLobbyPanels').count(), 1);
+    assert.equal(await page.evaluate(() => {
+      const rooms = document.querySelector('.lobby-room-section');
+      const panels = document.querySelector('#communityLobbyPanels');
+      return !!(rooms && panels && (rooms.compareDocumentPosition(panels) & Node.DOCUMENT_POSITION_FOLLOWING));
+    }), true);
+    await page.locator('[data-action="focus-join-form"]').click();
+    assert.equal(await page.evaluate(() => document.activeElement?.id), 'joinRoomCode');
+    await screenshot(page, 'lobby-desktop-1440.png');
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await screenshot(page, 'lobby-desktop-1920.png');
+    await page.setViewportSize({ width: 390, height: 844 });
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    const lobbyAtom = page.locator('.dimension-atom-anchor');
+    await page.waitForFunction(() => {
+      const atom = document.querySelector('.dimension-atom-anchor');
+      if (!atom) return false;
+      const width = Number.parseFloat(getComputedStyle(atom).width);
+      return width >= 120 && width <= 156;
+    }, null, { timeout: 5000 });
+    const lobbyAtomWidth = await lobbyAtom.evaluate(el => Number.parseFloat(getComputedStyle(el).width));
+    assert(lobbyAtomWidth >= 120 && lobbyAtomWidth <= 156,
+      'The lobby atom must settle at its compact mobile width; got ' + lobbyAtomWidth + 'px');
+    await screenshot(page, 'lobby-mobile-390.png');
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await page.waitForFunction(() =>
+      getComputedStyle(document.querySelector('.dimension-constellation .node-lobby')).opacity === '1'
+    );
     assert.equal(await page.getByText('请输入房主分享的房间邀请码（不是网站密码）。', { exact: true }).count(), 0);
+    await page.locator('[data-action="show-create-form"]').click();
+    assert.equal(await page.locator('#createRoomDetails').evaluate(el => el.open), true);
     await submit(page, 'room', { title: '房间重复使用验收' });
-    await page.locator('[data-action="room-view"][data-view="admin"]').click();
+    for (const view of ['match', 'human-judges', 'ai', 'admin']) {
+      await page.locator(`[data-action="room-view"][data-view="${view}"]`).click();
+      await page.waitForFunction(
+        expected => document.body.dataset.view === 'room' && document.body.dataset.roomView === expected,
+        view
+      );
+      await page.waitForFunction(view => {
+        const node = document.querySelector('.dimension-constellation .node-' + view);
+        return node && getComputedStyle(node).opacity === '1';
+      }, view);
+    }
     await page.getByRole('heading', { name: '参赛者管理', exact: true }).waitFor();
+    const roomColumns = await page.evaluate(() => {
+      const nav = document.querySelector('.room-view-menu').getBoundingClientRect();
+      const main = document.querySelector('.room-layout > .stack').getBoundingClientRect();
+      const auxiliary = document.querySelector('.room-layout > .aside').getBoundingClientRect();
+      return { navRight: nav.right, mainLeft: main.left, mainRight: main.right, auxiliaryLeft: auxiliary.left };
+    });
+    assert(roomColumns.navRight <= roomColumns.mainLeft + 2, 'Room navigation must be left of the workspace');
+    assert(roomColumns.mainRight <= roomColumns.auxiliaryLeft + 2, 'Auxiliary roster must sit right of the workspace');
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    const mobileAtomStart = await page.locator('.dimension-atom .electron-a').boundingBox();
+    await page.waitForTimeout(350);
+    const mobileAtomMoved = await page.locator('.dimension-atom .electron-a').boundingBox();
+    assert(mobileAtomStart && mobileAtomMoved &&
+      Math.hypot(mobileAtomMoved.x - mobileAtomStart.x, mobileAtomMoved.y - mobileAtomStart.y) > 2,
+      'The atom must keep moving on mobile');
+    await screenshot(page, 'room-mobile-390.png');
+    const auxiliary = page.locator('details[data-room-auxiliary]');
+    if (await auxiliary.evaluate(el => el.open)) await auxiliary.locator('summary').click();
+    assert.equal(await auxiliary.evaluate(el => el.open), false);
+    await page.locator('.room-view-menu [data-view="ai"]').click();
+    assert.equal(await auxiliary.evaluate(el => el.open), false, 'Auxiliary collapse state must survive room rerenders');
+    await page.setViewportSize({ width: 360, height: 800 });
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await screenshot(page, 'room-mobile-360.png');
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    await page.waitForFunction(() => document.querySelector('details[data-room-auxiliary]')?.open === true);
+    assert.equal(
+      await auxiliary.evaluate(el => el.open),
+      true,
+      'Auxiliary roster and rounds must reopen when returning to desktop width'
+    );
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await screenshot(page, 'room-desktop-1920.png');
+    await page.setViewportSize({ width: 1440, height: 1000 });
     await page.locator('.room-view-menu [data-view="ai"]').click();
     await submit(page, 'add-ai', { name: '手工AI' });
     const info = await (await hostContext.request.get(site + '/api/me')).json();
@@ -143,7 +351,7 @@ async function screenshot(page, name) {
     await page.mouse.move(0, 0);
     await assertHoverPreservesColors(
       selectedNav, 'Selected room navigation', selectedNavSelector,
-      'light', 'var(--cobalt)', 'var(--cobalt)'
+      'light', 'var(--button)', 'var(--button)'
     );
     await assertHoverPreservesColors(
       dangerButton, 'Danger action', dangerButtonSelector,
@@ -153,7 +361,7 @@ async function screenshot(page, name) {
     await page.waitForFunction(() => document.body.dataset.theme === 'dark');
     await assertHoverPreservesColors(
       selectedNav, 'Selected room navigation (dark theme)', selectedNavSelector,
-      'dark', 'var(--cobalt)', 'var(--cobalt)'
+      'dark', 'var(--button)', 'var(--button)'
     );
     await assertHoverPreservesColors(
       dangerButton, 'Danger action (dark theme)', dangerButtonSelector,
@@ -162,7 +370,7 @@ async function screenshot(page, name) {
     await page.locator('#themeBtn').click();
     await page.waitForFunction(() => document.body.dataset.theme === 'light');
     await waitForExpectedColors(
-      selectedNavSelector, 'light', 'var(--cobalt)', 'var(--cobalt)'
+      selectedNavSelector, 'light', 'var(--button)', 'var(--button)'
     );
     await dangerButton.evaluate(el => { el.hidden = true; });
 
@@ -369,7 +577,7 @@ async function screenshot(page, name) {
     const stranger = await strangerContext.newPage();
     stranger.on('pageerror', error => errors.push(String(error)));
     await stranger.goto(site);
-    await stranger.locator('form[data-form="room"]').waitFor();
+    await stranger.locator('form[data-form="room"]').waitFor({ state: 'attached' });
     assert.equal(await stranger.locator('[data-action="delete-records"]').count(),0);
     assert.equal(await playerPage.locator('[data-action="delete-records"]').count(),0);
     assert(await stranger.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
@@ -421,6 +629,9 @@ async function screenshot(page, name) {
     assert.equal((await playerContext.request.get(site + '/api/me')).status(), 401);
     await page.setViewportSize({ width: 390, height: 844 });
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    assert.equal(await page.locator('.dimension-spiral-track').evaluate(
+      node => getComputedStyle(node).animationName
+    ), 'none');
     await screenshot(page, 'admin-accounts-mobile.png');
     await row.locator('[data-action="delete-account"]').click();
     await row.waitFor({ state: 'detached' });

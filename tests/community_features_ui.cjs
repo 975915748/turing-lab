@@ -72,6 +72,10 @@ async function makeFriend(host, friend, friendUid) {
 }
 
 async function createRoom(page, title, isPublic) {
+  const disclosure = page.locator('#createRoomDetails');
+  if (await disclosure.count() && !(await disclosure.evaluate(el => el.open))) {
+    await disclosure.locator('summary').click();
+  }
   const form = page.locator('form[data-form="room"]');
   await visible(form.locator('[name="public_listing"]'));
   await form.locator('[name="title"]').fill(title);
@@ -141,6 +145,8 @@ async function shot(page,name){
 
     // Real clipboard paste must preserve all 161 code points and block creation.
     const oversized='字'.repeat(160)+'🙂',limit='字'.repeat(159)+'🙂';
+    const createDisclosure=host.locator('#createRoomDetails');
+    if (!(await createDisclosure.evaluate(el => el.open))) await createDisclosure.locator('summary').click();
     const lobbyForm=host.locator('form[data-form="room"]');
     await lobbyForm.locator('[name="title"]').fill('不得创建的超限房间');
     await paste(host,lobbyForm.locator('[name="public_description"]'),oversized);
