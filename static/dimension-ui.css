@@ -231,7 +231,7 @@ body[data-theme="dark"] .auth::after {
 }
 
 .hero-mark {
-  color: var(--dimension-accent);
+  color: var(--cobalt);
   font-family: Georgia, "Times New Roman", serif;
   text-shadow: 0 12px 26px color-mix(in srgb, var(--cobalt) 18%, transparent);
 }
@@ -729,7 +729,7 @@ label.field {
   z-index: 1;
   overflow: hidden;
   pointer-events: none;
-  color: var(--cobalt);
+  color: var(--dimension-accent);
   perspective: 1400px;
   transition: opacity .5s;
 }
