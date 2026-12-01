@@ -71,20 +71,13 @@
           </circle>
         </g>
         <g class="atom-nucleus">
-          <circle class="atom-nucleus-core" cx="154" cy="153" r="8"></circle>
-          <circle class="atom-nucleus-satellite" cx="168" cy="155" r="6"></circle>
-          <circle class="atom-nucleus-core" cx="160" cy="168" r="7"></circle>
-          <circle class="atom-nucleus-satellite" cx="147" cy="168" r="4"></circle>
-          <circle class="atom-nucleus-satellite" cx="171" cy="169" r="4"></circle>
+          <circle class="atom-nucleus-core" cx="160" cy="160" r="14"></circle>
         </g>
       </svg>
     </div>
-    <i class="dimension-node node-a"></i>
-    <i class="dimension-node node-b"></i>
-    <i class="dimension-node node-c"></i>
-    <svg class="dimension-flight flight-a" viewBox="0 0 90 50" aria-hidden="true"><path d="M0 25Q37-4 88 4Q52 10 37 45Q27 20 0 25Z"></path></svg>
-    <svg class="dimension-flight flight-b" viewBox="0 0 90 50" aria-hidden="true"><path d="M0 25Q37-4 88 4Q52 10 37 45Q27 20 0 25Z"></path></svg>
-    <svg class="dimension-flight flight-c" viewBox="0 0 90 50" aria-hidden="true"><path d="M0 25Q37-4 88 4Q52 10 37 45Q27 20 0 25Z"></path></svg>
+    <i class="dimension-meteor meteor-a"></i>
+    <i class="dimension-meteor meteor-b"></i>
+    <i class="dimension-meteor meteor-c"></i>
     <div class="dimension-caption"><b>Turing</b><span>Human · Machine<br>Observe · Discern</span></div>`;
   document.body.append(scene);
 
@@ -137,12 +130,12 @@
       [...app.children].forEach((target, index) => {
         if (typeof target.animate !== 'function') return;
         target.animate([
-          { opacity: 0, transform: 'translate3d(0, 18px, -30px)', filter: 'blur(5px)' },
+          { opacity: 0, transform: 'translate3d(0, 9px, 0)', filter: 'blur(2px)' },
           { opacity: 1, transform: 'translate3d(0, 0, 0)', filter: 'blur(0)' }
         ], {
-          duration: 480,
-          delay: Math.min(index * 35, 140),
-          easing: 'cubic-bezier(.16,1,.3,1)'
+          duration: 320,
+          delay: Math.min(index * 22, 88),
+          easing: 'cubic-bezier(.2,.72,.28,1)'
         });
       });
     }
@@ -154,21 +147,33 @@
   syncView(false);
   const observer = new MutationObserver(() => syncView(true));
   observer.observe(app, { childList: true });
-  syncAtomMotion();
 
   let frame = 0;
   let pointerX = 0;
   let pointerY = 0;
-  let pointerClientX = 0;
-  let pointerClientY = 0;
-  let tiltedCard = null;
 
-  function resetCard(card) {
-    if (!card) return;
-    card.classList.remove('dimension-card-tilting');
-    card.style.removeProperty('--card-rx');
-    card.style.removeProperty('--card-ry');
+  function resetPointerScene() {
+    if (frame) cancelAnimationFrame(frame);
+    frame = 0;
+    pointerX = 0;
+    pointerY = 0;
+    scene.style.removeProperty('--mx');
+    scene.style.removeProperty('--my');
+    scene.style.removeProperty('--mx-reverse');
+    scene.style.removeProperty('--my-reverse');
   }
+
+  function syncPageVisibility() {
+    if (document.hidden) {
+      document.body.dataset.pageHidden = 'true';
+      resetPointerScene();
+    } else {
+      delete document.body.dataset.pageHidden;
+    }
+    syncAtomMotion();
+  }
+
+  syncPageVisibility();
 
   function renderPointerScene() {
     frame = 0;
@@ -176,44 +181,18 @@
 
     scene.style.setProperty('--mx', `${pointerX * 28}px`);
     scene.style.setProperty('--my', `${pointerY * 22}px`);
-    scene.style.setProperty('--mx-reverse', `${pointerX * -18}px`);
-    scene.style.setProperty('--my-reverse', `${pointerY * -14}px`);
-
-    if (!tiltedCard?.isConnected) return;
-    const rect = tiltedCard.getBoundingClientRect();
-    if (!rect.width || !rect.height) return;
-    const x = (pointerClientX - rect.left) / rect.width;
-    const y = (pointerClientY - rect.top) / rect.height;
-    tiltedCard.style.setProperty('--card-rx', `${(.5 - y) * 2.4}deg`);
-    tiltedCard.style.setProperty('--card-ry', `${(x - .5) * 3.2}deg`);
+    scene.style.setProperty('--mx-reverse', `${pointerX * -14}px`);
+    scene.style.setProperty('--my-reverse', `${pointerY * -10}px`);
   }
 
   document.addEventListener('pointermove', event => {
     if (reducedMotion.matches || !finePointer.matches || document.hidden) return;
     pointerX = event.clientX / Math.max(window.innerWidth, 1) - .5;
     pointerY = event.clientY / Math.max(window.innerHeight, 1) - .5;
-    pointerClientX = event.clientX;
-    pointerClientY = event.clientY;
-    const target = event.target;
-    const card = target instanceof Element ? target.closest('.card') : null;
-    if (tiltedCard && tiltedCard !== card) resetCard(tiltedCard);
-    tiltedCard = card;
-    if (tiltedCard) tiltedCard.classList.add('dimension-card-tilting');
     if (!frame) frame = requestAnimationFrame(renderPointerScene);
   }, { passive: true, signal: lifecycle.signal });
 
-  document.addEventListener('pointerout', event => {
-    const target = event.target;
-    const card = target instanceof Element ? target.closest('.card') : null;
-    if (card && !card.contains(event.relatedTarget)) {
-      resetCard(card);
-      if (tiltedCard === card) tiltedCard = null;
-    }
-  }, { passive: true, signal: lifecycle.signal });
-
   document.documentElement.addEventListener('mouseleave', () => {
-    resetCard(tiltedCard);
-    tiltedCard = null;
     pointerX = 0;
     pointerY = 0;
     if (!frame && !document.hidden && !reducedMotion.matches) {
@@ -221,61 +200,25 @@
     }
   }, { signal: lifecycle.signal });
 
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden) {
-      document.body.dataset.pageHidden = 'true';
-      if (frame) cancelAnimationFrame(frame);
-      frame = 0;
-      resetCard(tiltedCard);
-      tiltedCard = null;
-      pointerX = 0;
-      pointerY = 0;
-      scene.style.removeProperty('--mx');
-      scene.style.removeProperty('--my');
-      scene.style.removeProperty('--mx-reverse');
-      scene.style.removeProperty('--my-reverse');
-    } else {
-      delete document.body.dataset.pageHidden;
-    }
-    syncAtomMotion();
-  }, { signal: lifecycle.signal });
+  document.addEventListener('visibilitychange', syncPageVisibility, { signal: lifecycle.signal });
 
   reducedMotion.addEventListener('change', () => {
-    if (reducedMotion.matches) {
-      if (frame) cancelAnimationFrame(frame);
-      frame = 0;
-      resetCard(tiltedCard);
-      tiltedCard = null;
-      scene.style.removeProperty('--mx');
-      scene.style.removeProperty('--my');
-      scene.style.removeProperty('--mx-reverse');
-      scene.style.removeProperty('--my-reverse');
-    }
+    if (reducedMotion.matches) resetPointerScene();
     syncAtomMotion();
   }, { signal: lifecycle.signal });
 
   finePointer.addEventListener('change', () => {
     if (finePointer.matches) return;
-    if (frame) cancelAnimationFrame(frame);
-    frame = 0;
-    resetCard(tiltedCard);
-    tiltedCard = null;
-    pointerX = 0;
-    pointerY = 0;
-    scene.style.removeProperty('--mx');
-    scene.style.removeProperty('--my');
-    scene.style.removeProperty('--mx-reverse');
-    scene.style.removeProperty('--my-reverse');
+    resetPointerScene();
   }, { signal: lifecycle.signal });
 
   window.turingDimensionUI = Object.freeze({
-    version: '1.2.0',
+    version: '1.2.1',
     refreshView() { syncView(false); },
     destroy() {
       observer.disconnect();
       lifecycle.abort();
       if (frame) cancelAnimationFrame(frame);
-      resetCard(tiltedCard);
       atomSvg?.pauseAnimations();
       scene.remove();
       delete window.turingDimensionUI;

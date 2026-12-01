@@ -259,8 +259,6 @@ body[data-theme="dark"] .auth::after {
 }
 
 .card {
-  --card-rx: 0deg;
-  --card-ry: 0deg;
   position: relative;
   overflow: hidden;
   border: 1px solid var(--line);
@@ -270,21 +268,17 @@ body[data-theme="dark"] .auth::after {
   background-repeat: repeat;
   background-size: 192px 192px;
   background-blend-mode: soft-light;
-  box-shadow: var(--shadow);
+  box-shadow:
+    0 8px 22px color-mix(in srgb, var(--ink) 5%, transparent),
+    inset 0 1px 0 color-mix(in srgb, var(--paper-bright) 72%, transparent),
+    inset 0 -1px 0 color-mix(in srgb, var(--ink) 5%, transparent);
   backdrop-filter: blur(12px) saturate(1.04);
-  transform: none;
-  transform-origin: center;
+  transform: translateY(0);
   transition:
-    transform .32s var(--dimension-ease),
-    border-color .35s,
-    box-shadow .35s,
-    background .4s;
-}
-
-.card.dimension-card-tilting {
-  transform: perspective(1100px) rotateX(var(--card-rx)) rotateY(var(--card-ry));
-  transform-style: preserve-3d;
-  will-change: transform;
+    transform .26s cubic-bezier(.2,.72,.28,1),
+    border-color .3s,
+    box-shadow .3s,
+    background .35s;
 }
 
 .card::before {
@@ -300,27 +294,20 @@ body[data-theme="dark"] .auth::after {
   pointer-events: none;
 }
 
-.card::after {
-  content: "";
-  position: absolute;
-  z-index: 0;
-  right: -32px;
-  bottom: -32px;
-  width: 90px;
-  height: 90px;
-  border: 1px solid var(--line);
-  border-radius: 50%;
-  pointer-events: none;
-  transition: transform .6s var(--dimension-ease);
-}
-
 .card:hover {
-  border-color: var(--line-strong);
-  box-shadow: var(--glow);
+  border-color: color-mix(in srgb, var(--cobalt) 34%, var(--line));
+  transform: translateY(-2px);
+  box-shadow:
+    0 14px 30px color-mix(in srgb, var(--ink) 8%, transparent),
+    inset 0 1px 0 color-mix(in srgb, var(--paper-bright) 88%, transparent),
+    inset 0 -2px 0 color-mix(in srgb, var(--cobalt) 5%, transparent);
 }
 
-.card:hover::after {
-  transform: scale(1.3) rotate(25deg);
+.card:focus-within {
+  box-shadow:
+    0 10px 25px color-mix(in srgb, var(--ink) 6%, transparent),
+    inset 0 1px 0 color-mix(in srgb, var(--paper-bright) 82%, transparent),
+    inset 0 0 0 1px color-mix(in srgb, var(--cobalt) 7%, transparent);
 }
 
 .card > * {
@@ -765,13 +752,25 @@ body[data-view="login"] .dimension-scene {
 }
 
 .dimension-blueprint .orbit-spin {
-  transform-origin: 830px 300px;
-  animation: none;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: dimension-blueprint-drift-a 18s ease-in-out infinite alternate;
 }
 
 .dimension-blueprint .orbit-spin-reverse {
-  transform-origin: 830px 300px;
-  animation: none;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: dimension-blueprint-drift-b 24s ease-in-out infinite alternate;
+}
+
+@keyframes dimension-blueprint-drift-a {
+  from { transform: translate3d(-5px, 3px, 0); opacity: .78; }
+  to { transform: translate3d(7px, -5px, 0); opacity: 1; }
+}
+
+@keyframes dimension-blueprint-drift-b {
+  from { transform: translate3d(6px, -4px, 0); opacity: .68; }
+  to { transform: translate3d(-8px, 6px, 0); opacity: .9; }
 }
 
 .dimension-atom-anchor {
@@ -793,6 +792,8 @@ body[data-view="login"] .dimension-scene {
   height: 100%;
   overflow: visible;
   shape-rendering: geometricPrecision;
+  transform-origin: center;
+  animation: dimension-atom-float 3.6s cubic-bezier(.42,.08,.26,1) infinite;
 }
 
 .dimension-atom .atom-orbit-path {
@@ -813,14 +814,22 @@ body[data-view="login"] .dimension-scene {
 .dimension-atom .atom-nucleus-core {
   fill: var(--cobalt);
   stroke: var(--paper-bright);
-  stroke-width: 1.5;
+  stroke-width: 2;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: dimension-nucleus-pulse 3.1s ease-in-out infinite;
 }
 
-.dimension-atom .atom-nucleus-satellite {
-  fill: var(--cobalt);
-  stroke: var(--paper-bright);
-  stroke-width: 1;
+@keyframes dimension-atom-float {
+  0%, 100% { transform: translateY(0) scale(1); }
+  50% { transform: translateY(-6px) scale(1.012); }
 }
+
+@keyframes dimension-nucleus-pulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.06); }
+}
+
 
 body[data-view="login"] .dimension-atom-anchor {
   top: clamp(6.5rem, 16vh, 10rem);
@@ -846,33 +855,71 @@ body[data-view="center"] .dimension-atom-anchor {
   opacity: .58;
 }
 
-.dimension-node {
+.dimension-meteor {
   position: absolute;
-  width: 13px;
-  height: 13px;
+  z-index: 0;
+  width: 5px;
+  height: 5px;
   border-radius: 50%;
   background: var(--cobalt);
-  box-shadow: 0 0 0 7px color-mix(in srgb, var(--cobalt) 10%, transparent);
-  transform: translate3d(var(--mx-reverse), var(--my-reverse), 0);
-  transition: transform 1.4s var(--dimension-ease);
+  box-shadow: 0 0 9px color-mix(in srgb, var(--cobalt) 30%, transparent);
+  opacity: 0;
+  pointer-events: none;
+  will-change: transform, opacity;
 }
 
-.dimension-node::after {
+.dimension-meteor::after {
   content: "";
   position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 120px;
+  right: 2px;
+  top: 2px;
+  width: clamp(70px, 9vw, 130px);
   height: 1px;
-  background: currentColor;
-  transform-origin: left;
-  transform: rotate(-28deg);
-  opacity: .45;
+  transform-origin: right center;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--cobalt) 68%, transparent));
 }
 
-.dimension-node.node-a { left: 12%; top: 72%; }
-.dimension-node.node-b { left: 49%; top: 18%; width: 8px; height: 8px; }
-.dimension-node.node-c { right: 9%; bottom: 12%; width: 20px; height: 20px; }
+.dimension-meteor.meteor-a {
+  left: 4%;
+  top: 20%;
+  animation: dimension-meteor-a 13s cubic-bezier(.35,.04,.22,1) -3s infinite;
+}
+
+.dimension-meteor.meteor-b {
+  left: 22%;
+  top: 8%;
+  animation: dimension-meteor-b 17s cubic-bezier(.35,.04,.22,1) -10s infinite;
+}
+
+.dimension-meteor.meteor-c {
+  left: 48%;
+  top: 42%;
+  animation: dimension-meteor-c 21s cubic-bezier(.35,.04,.22,1) -15s infinite;
+}
+
+@keyframes dimension-meteor-a {
+  0%, 72% { opacity: 0; transform: translate3d(-16vw, -10vh, 0) rotate(28deg); }
+  77% { opacity: .12; }
+  84% { opacity: .5; }
+  91% { opacity: .28; }
+  97%, 100% { opacity: 0; transform: translate3d(70vw, 42vh, 0) rotate(28deg); }
+}
+
+@keyframes dimension-meteor-b {
+  0%, 77% { opacity: 0; transform: translate3d(-20vw, -4vh, 0) rotate(24deg); }
+  81% { opacity: .1; }
+  87% { opacity: .42; }
+  93% { opacity: .24; }
+  98%, 100% { opacity: 0; transform: translate3d(64vw, 36vh, 0) rotate(24deg); }
+}
+
+@keyframes dimension-meteor-c {
+  0%, 80% { opacity: 0; transform: translate3d(-14vw, -14vh, 0) rotate(31deg); }
+  84% { opacity: .1; }
+  90% { opacity: .38; }
+  95% { opacity: .2; }
+  99%, 100% { opacity: 0; transform: translate3d(50vw, 31vh, 0) rotate(31deg); }
+}
 
 .dimension-caption {
   position: absolute;
@@ -880,23 +927,23 @@ body[data-view="center"] .dimension-atom-anchor {
   bottom: 6vh;
   display: flex;
   align-items: flex-start;
-  gap: 14px;
+  gap: 9px;
   color: var(--ink);
   font-family: Georgia, "Times New Roman", serif;
   font-style: italic;
-  letter-spacing: .08em;
-  opacity: .58;
+  letter-spacing: .1em;
+  opacity: .32;
 }
 
 .dimension-caption b {
-  font-size: clamp(22px, 3vw, 46px);
+  font-size: clamp(18px, 2vw, 30px);
   font-weight: 400;
   line-height: .85;
 }
 
 .dimension-caption span {
   font-family: "Segoe UI", sans-serif;
-  font-size: 9px;
+  font-size: 8px;
   font-style: normal;
   letter-spacing: .3em;
   text-transform: uppercase;
@@ -926,8 +973,9 @@ body[data-view="lobby"] .dimension-caption {
 .dimension-spiral-guide {
   stroke: var(--ink);
   stroke-width: 1;
-  stroke-opacity: .22;
+  stroke-opacity: .18;
   stroke-dasharray: 2 10;
+  animation: dimension-guide-breathe 7s ease-in-out infinite;
 }
 
 .dimension-spiral-track {
@@ -944,38 +992,41 @@ body[data-view="lobby"] .dimension-caption {
   fill: var(--paper-bright);
   stroke: var(--cobalt);
   stroke-width: 2;
-  opacity: .46;
+  opacity: .4;
   transform-box: fill-box;
   transform-origin: center;
   transition: transform .28s var(--dimension-ease), opacity .28s, fill .28s;
+  animation: dimension-node-breathe 5.6s ease-in-out infinite;
 }
 
 .dimension-constellation .constellation-node.is-active {
   fill: var(--cobalt);
   opacity: 1;
-  transform: scale(1.55);
+  animation: dimension-active-node-pulse 3.4s ease-in-out infinite;
 }
 
 @keyframes dimension-path-draw {
   to { stroke-dashoffset: 0; }
 }
 
-.dimension-flight {
-  position: absolute;
-  width: 72px;
-  height: 42px;
-  fill: var(--cobalt);
-  transform: translate3d(var(--mx-reverse), var(--my-reverse), 0);
-  transition: transform 1.25s var(--dimension-ease);
+@keyframes dimension-guide-breathe {
+  0%, 100% { stroke-opacity: .13; }
+  50% { stroke-opacity: .24; }
 }
 
-.dimension-flight.flight-a { left: 54%; top: 21%; }
-.dimension-flight.flight-b { left: 61%; top: 32%; width: 42px; }
-.dimension-flight.flight-c { left: 28%; bottom: 15%; width: 34px; }
+@keyframes dimension-node-breathe {
+  0%, 100% { transform: scale(.92); opacity: .32; }
+  50% { transform: scale(1.08); opacity: .52; }
+}
+
+@keyframes dimension-active-node-pulse {
+  0%, 100% { transform: scale(1.35); opacity: .82; }
+  50% { transform: scale(1.58); opacity: 1; }
+}
 
 
 @keyframes dimension-view-enter {
-  from { opacity: 0; transform: translate3d(0, 18px, -30px); filter: blur(5px); }
+  from { opacity: 0; transform: translate3d(0, 9px, 0); filter: blur(2px); }
   to { opacity: 1; transform: none; filter: none; }
 }
 
@@ -1003,8 +1054,7 @@ body[data-page-hidden="true"] .dimension-scene * {
   .auth { display: block; min-height: auto; }
   .auth .intro { margin-bottom: 26px; }
   .auth .card { margin-top: 0; }
-  .card,
-  .card.dimension-card-tilting { transform: none; will-change: auto; backdrop-filter: none; }
+  .card { backdrop-filter: none; }
   .dimension-atom-anchor { top: 5.8rem; right: 8px; width: clamp(150px, 44vw, 190px); opacity: .52; }
   .dimension-blueprint { opacity: .2; }
   .dimension-blueprint .orbit-spin,
@@ -1012,7 +1062,9 @@ body[data-page-hidden="true"] .dimension-scene * {
   .dimension-constellation { opacity: .12; }
   .dimension-spiral-track { animation: none; stroke-dashoffset: 0; }
   .dimension-caption,
-  .dimension-flight { display: none; }
+  .dimension-meteor.meteor-b,
+  .dimension-meteor.meteor-c { display: none; }
+  .dimension-meteor.meteor-a { opacity: 0; }
 }
 
 @media (max-width: 480px) {
@@ -1023,8 +1075,7 @@ body[data-page-hidden="true"] .dimension-scene * {
 }
 
 @media (hover: none) {
-  .card,
-  .card.dimension-card-tilting { transform: none; will-change: auto; }
+  .card:hover { transform: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1040,10 +1091,16 @@ body[data-page-hidden="true"] .dimension-scene * {
   .dimension-atom-anchor { opacity: .65; }
   .dimension-atom .atom-orbit-path { stroke-opacity: .85; }
   .card,
-  .card:hover { transform: none !important; will-change: auto; }
+  .card:hover { transform: none !important; }
+  .dimension-meteor,
+  .dimension-blueprint .orbit-spin,
+  .dimension-blueprint .orbit-spin-reverse,
+  .dimension-spiral-guide,
+  .dimension-constellation .constellation-node { animation: none !important; }
+  .dimension-meteor { display: none; }
 }
 
-.personal-layout .card{transform:none;will-change:auto}
+.personal-layout .card{will-change:auto}
 
 
 @media (max-width: 740px) {
