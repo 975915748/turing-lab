@@ -283,3 +283,17 @@ def test_font_default_moves_to_sixteen_without_overwriting_saved_preference():
     assert 'id="fontSize" type="range" min="12" max="22" value="16"' in index
     assert '<span id="fontValue">16</span>' in index
     assert "--font:16px;" in css
+
+
+
+def test_footer_note_is_removed_and_layout_reclaims_its_space():
+    index = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
+    style = (ROOT / "static" / "style.css").read_text(encoding="utf-8")
+    css = DIMENSION_CSS.read_text(encoding="utf-8")
+
+    assert '<footer class="footer">' not in index
+    assert "OpenAI 兼容模型 API · 匿名裁判 · 全员提交后揭晓" not in index
+    assert ".footer{" not in style
+    assert ".footer {" not in css
+    assert "min-height: calc(100vh - 92px);" in css
+    assert "main#app { min-height: calc(100vh - 82px); padding: 22px 0; }" in css
