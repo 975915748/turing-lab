@@ -297,3 +297,13 @@ def test_footer_note_is_removed_and_layout_reclaims_its_space():
     assert ".footer {" not in css
     assert "min-height: calc(100vh - 92px);" in css
     assert "main#app { min-height: calc(100vh - 82px); padding: 22px 0; }" in css
+
+
+
+def test_lobby_atom_is_shifted_toward_the_blueprint_orbit_center():
+    css = DIMENSION_CSS.read_text(encoding="utf-8")
+    lobby = _rule_body(css, 'body[data-view="lobby"] .dimension-atom-anchor')
+
+    assert "top: clamp(4rem, 8vh, 6rem);" in lobby
+    assert "right: max(150px, calc((100vw - 1400px) / 2 + 160px));" in lobby
+    assert "width: clamp(340px, 32vw, 440px);" in lobby
