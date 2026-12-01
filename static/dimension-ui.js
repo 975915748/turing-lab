@@ -71,11 +71,7 @@
           </circle>
         </g>
         <g class="atom-nucleus">
-          <circle class="atom-nucleus-core" cx="154" cy="153" r="8"></circle>
-          <circle class="atom-nucleus-satellite" cx="168" cy="155" r="6"></circle>
-          <circle class="atom-nucleus-core" cx="160" cy="168" r="7"></circle>
-          <circle class="atom-nucleus-satellite" cx="147" cy="168" r="4"></circle>
-          <circle class="atom-nucleus-satellite" cx="171" cy="169" r="4"></circle>
+          <circle class="atom-nucleus-core" cx="160" cy="160" r="14"></circle>
         </g>
       </svg>
     </div>
@@ -269,7 +265,7 @@
   }, { signal: lifecycle.signal });
 
   window.turingDimensionUI = Object.freeze({
-    version: '1.2.0',
+    version: '1.2.1',
     refreshView() { syncView(false); },
     destroy() {
       observer.disconnect();
