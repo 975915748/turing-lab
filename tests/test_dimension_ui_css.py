@@ -175,6 +175,9 @@ def test_atomic_model_replaces_the_disc_with_three_native_svg_orbits():
     assert 'dur="14s"' in js
     assert "atom-nucleus-core" in js
     assert "atom-nucleus-satellite" in js
+    assert "width: clamp(320px, 30vw, 420px);" in css
+    assert "fill: var(--cobalt);" in _rule_body(css, ".dimension-atom .atom-nucleus-core")
+    assert "stroke: var(--cobalt);" in _rule_body(css, ".dimension-atom .atom-orbit-path")
 
 
 def test_atom_orbits_are_stable_and_parallax_uses_a_separate_outer_layer():
@@ -199,7 +202,7 @@ def test_reduced_motion_keeps_a_static_atom_instead_of_hiding_the_scene():
     reduced = css[css.index("@media (prefers-reduced-motion: reduce) {"):]
 
     assert ".dimension-scene { display: none; }" not in reduced
-    assert ".dimension-atom-anchor { opacity: .2; }" in reduced
+    assert ".dimension-atom-anchor { opacity: .65; }" in reduced
     assert "reducedMotion.matches" in js
     assert "syncAtomMotion()" in js
 
