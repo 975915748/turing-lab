@@ -318,6 +318,7 @@ def test_dark_theme_uses_warm_yellow_only_for_dimension_decorations():
     assert "--dimension-accent: var(--cobalt);" in scene
     assert "color: var(--dimension-accent);" in scene
     assert "--dimension-accent: #e6b85c;" in dark_scene
+    assert "color: var(--cobalt);" in _rule_body(css, ".hero-mark")
     assert "var(--dimension-accent)" in _rule_body(css, ".dimension-atom .atom-orbit-path")
     assert "var(--dimension-accent)" in _rule_body(css, ".dimension-atom .atom-electron")
     assert "var(--dimension-accent)" in _rule_body(css, ".dimension-atom .atom-nucleus-core")
