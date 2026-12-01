@@ -47,7 +47,7 @@ async function screenshot(page, name) {
   try {
     await page.goto(site);
     await page.locator('.auth').waitFor();
-    await page.waitForFunction(() => window.turingDimensionUI?.version === '1.2.0');
+    await page.waitForFunction(() => window.turingDimensionUI?.version === '1.2.1');
     await page.waitForFunction(() => document.body.dataset.view === 'login');
     assert.equal(await page.locator('.dimension-constellation').count(), 1);
     assert.equal(await page.locator('.dimension-constellation .constellation-node').count(), 5);
@@ -59,6 +59,8 @@ async function screenshot(page, name) {
     assert.equal(await page.locator('.dimension-atom-anchor').count(), 1);
     assert.equal(await page.locator('.dimension-atom .atom-orbit-path').count(), 3);
     assert.equal(await page.locator('.dimension-atom .atom-electron').count(), 3);
+    assert.equal(await page.locator('.dimension-atom .atom-nucleus-core').count(), 1);
+    assert.equal(await page.locator('.dimension-atom .atom-nucleus-satellite').count(), 0);
     const electronStart = await page.locator('.dimension-atom .electron-a').boundingBox();
     await page.waitForTimeout(400);
     const electronMoved = await page.locator('.dimension-atom .electron-a').boundingBox();
@@ -139,7 +141,7 @@ async function screenshot(page, name) {
     const reducedPage = await reducedContext.newPage();
     await reducedPage.goto(site);
     await reducedPage.locator('.auth').waitFor();
-    await reducedPage.waitForFunction(() => window.turingDimensionUI?.version === '1.2.0');
+    await reducedPage.waitForFunction(() => window.turingDimensionUI?.version === '1.2.1');
     await reducedPage.waitForFunction(() => document.body.dataset.view === 'login');
     assert.equal(await reducedPage.locator('.dimension-atom-anchor').count(), 1);
     assert.notEqual(
