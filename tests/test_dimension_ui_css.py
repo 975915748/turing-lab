@@ -184,6 +184,10 @@ def test_background_motion_uses_three_low_opacity_meteors_and_restrained_drift()
     assert "dimension-blueprint-drift-b" in css
     assert "dimension-guide-breathe" in css
     assert "dimension-active-node-pulse" in css
+    assert "translate3d(16vw, -10vh, 0) rotate(152deg)" in css
+    assert "translate3d(-70vw, 42vh, 0) rotate(152deg)" in css
+    assert 'd="M520 338 Q790 36 1138 252 Q942 594 626 526"' not in js
+    assert '<ellipse class="orbit-line" cx="830" cy="330" rx="310" ry="150"' in js
 
 
 
