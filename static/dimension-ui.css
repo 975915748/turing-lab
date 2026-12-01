@@ -173,7 +173,7 @@ header.topbar {
 main#app {
   position: relative;
   z-index: 2;
-  min-height: calc(100vh - 170px);
+  min-height: calc(100vh - 92px);
   perspective: 1500px;
   isolation: isolate;
 }
@@ -718,11 +718,6 @@ label.field {
   backdrop-filter: blur(10px);
 }
 
-.footer {
-  border-color: var(--line);
-  color: var(--dim);
-}
-
 .dimension-scene {
   --mx: 0px;
   --my: 0px;
@@ -1069,7 +1064,7 @@ body[data-page-hidden="true"] .dimension-scene * {
   .brand small { display: none; }
   .toolbar { gap: 7px; flex-wrap: wrap; justify-content: flex-end; }
   .connection { order: 5; margin-right: 0; }
-  main#app { min-height: calc(100vh - 140px); padding: 22px 0; }
+  main#app { min-height: calc(100vh - 82px); padding: 22px 0; }
   .auth { display: block; min-height: auto; }
   .auth .intro { margin-bottom: 26px; }
   .auth .card { margin-top: 0; }
