@@ -852,7 +852,8 @@ body[data-view="login"] .dimension-atom-anchor {
 }
 
 body[data-view="lobby"] .dimension-atom-anchor {
-  top: clamp(5.5rem, 12vh, 8.5rem);
+  top: clamp(4rem, 8vh, 6rem);
+  right: max(150px, calc((100vw - 1400px) / 2 + 160px));
   width: clamp(340px, 32vw, 440px);
   opacity: .72;
 }
