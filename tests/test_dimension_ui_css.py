@@ -173,11 +173,15 @@ def test_atomic_model_replaces_the_disc_with_three_native_svg_orbits():
     assert 'dur="8s"' in js
     assert 'dur="11s"' in js
     assert 'dur="14s"' in js
-    assert "atom-nucleus-core" in js
-    assert "atom-nucleus-satellite" in js
+    assert js.count('class="atom-nucleus-core"') == 1
+    assert "atom-nucleus-satellite" not in js
     assert "width: clamp(320px, 30vw, 420px);" in css
     assert "fill: var(--cobalt);" in _rule_body(css, ".dimension-atom .atom-nucleus-core")
     assert "stroke: var(--cobalt);" in _rule_body(css, ".dimension-atom .atom-orbit-path")
+    assert "animation: dimension-atom-float 3.6s" in _rule_body(css, ".dimension-atom")
+    assert "animation: dimension-nucleus-pulse 3.1s" in _rule_body(css, ".dimension-atom .atom-nucleus-core")
+    assert "@keyframes dimension-atom-float" in css
+    assert "@keyframes dimension-nucleus-pulse" in css
 
 
 def test_atom_orbits_are_stable_and_parallax_uses_a_separate_outer_layer():
