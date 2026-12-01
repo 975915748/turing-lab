@@ -16,12 +16,43 @@ def _rule_body(css: str, selector: str) -> str:
 
 
 def _standalone_rule_body(css: str, selector: str) -> str:
-    match = re.search(
-        rf"(?m)^{re.escape(selector)}\s*\{{([^{{}}]*)\}}",
-        css,
-    )
-    assert match is not None, f"Missing standalone CSS rule: {selector}"
-    return match.group(1)
+    for opening in re.finditer(r"\{", css):
+        header_start = max(
+            css.rfind("}", 0, opening.start()),
+            css.rfind("{", 0, opening.start()),
+        ) + 1
+        selector_list = css[header_start:opening.start()].strip()
+        selector_list = re.sub(
+            r"^(?:/\*.*?\*/\s*)+",
+            "",
+            selector_list,
+            flags=re.S,
+        ).strip()
+        if selector_list != selector:
+            continue
+
+        closing = css.find("}", opening.end())
+        assert closing != -1, f"Unclosed CSS rule: {selector}"
+        return css[opening.end():closing]
+
+    raise AssertionError(f"Missing standalone CSS rule: {selector}")
+
+
+def test_standalone_rule_body_uses_the_complete_selector_list():
+    css = """
+.alpha,
+.target {
+  color: red;
+}
+
+.target {
+  color: blue;
+}
+"""
+
+    rule = _standalone_rule_body(css, ".target")
+    assert "color: blue;" in rule
+    assert "color: red;" not in rule
 
 
 def test_danger_button_hover_keeps_theme_aware_foreground_and_background():
