@@ -397,16 +397,35 @@ button.danger:hover:not(:disabled) {
   color: var(--buttontext);
 }
 
-.profile-nav button.room-view-link.active:hover:not(:disabled) {
-  color: var(--cobalt);
+.profile-nav button.room-view-link {
+  color: var(--dark);
+}
+
+.profile-nav button.room-view-link:hover:not(:disabled) {
+  color: var(--dark);
   border-color: transparent;
   border-left-color: var(--cobalt);
   background: color-mix(in srgb, var(--cobalt) 8%, transparent);
   box-shadow: none;
 }
 
+.profile-nav button.room-view-link:hover:not(:disabled) span {
+  color: var(--muted);
+}
+
+.profile-nav button.room-view-link.active,
+.profile-nav button.room-view-link.active:hover:not(:disabled) {
+  color: var(--dark);
+  border-color: transparent;
+  border-left-color: var(--cobalt);
+  background: color-mix(in srgb, var(--cobalt) 8%, transparent);
+  box-shadow: none;
+}
+
+.profile-nav button.room-view-link.active span,
 .profile-nav button.room-view-link.active:hover:not(:disabled) span {
-  color: var(--cobalt);
+  color: var(--muted);
+  opacity: 1;
 }
 
 button.ghost {
