@@ -880,45 +880,45 @@ body[data-view="center"] .dimension-atom-anchor {
 }
 
 .dimension-meteor.meteor-a {
-  left: 4%;
-  top: 20%;
+  right: 4%;
+  top: 12%;
   animation: dimension-meteor-a 13s cubic-bezier(.35,.04,.22,1) -3s infinite;
 }
 
 .dimension-meteor.meteor-b {
-  left: 22%;
-  top: 8%;
+  right: 20%;
+  top: 4%;
   animation: dimension-meteor-b 17s cubic-bezier(.35,.04,.22,1) -10s infinite;
 }
 
 .dimension-meteor.meteor-c {
-  left: 48%;
-  top: 42%;
+  right: 42%;
+  top: 28%;
   animation: dimension-meteor-c 21s cubic-bezier(.35,.04,.22,1) -15s infinite;
 }
 
 @keyframes dimension-meteor-a {
-  0%, 72% { opacity: 0; transform: translate3d(-16vw, -10vh, 0) rotate(28deg); }
+  0%, 72% { opacity: 0; transform: translate3d(16vw, -10vh, 0) rotate(152deg); }
   77% { opacity: .12; }
   84% { opacity: .5; }
   91% { opacity: .28; }
-  97%, 100% { opacity: 0; transform: translate3d(70vw, 42vh, 0) rotate(28deg); }
+  97%, 100% { opacity: 0; transform: translate3d(-70vw, 42vh, 0) rotate(152deg); }
 }
 
 @keyframes dimension-meteor-b {
-  0%, 77% { opacity: 0; transform: translate3d(-20vw, -4vh, 0) rotate(24deg); }
+  0%, 77% { opacity: 0; transform: translate3d(20vw, -4vh, 0) rotate(156deg); }
   81% { opacity: .1; }
   87% { opacity: .42; }
   93% { opacity: .24; }
-  98%, 100% { opacity: 0; transform: translate3d(64vw, 36vh, 0) rotate(24deg); }
+  98%, 100% { opacity: 0; transform: translate3d(-64vw, 36vh, 0) rotate(156deg); }
 }
 
 @keyframes dimension-meteor-c {
-  0%, 80% { opacity: 0; transform: translate3d(-14vw, -14vh, 0) rotate(31deg); }
+  0%, 80% { opacity: 0; transform: translate3d(14vw, -14vh, 0) rotate(149deg); }
   84% { opacity: .1; }
   90% { opacity: .38; }
   95% { opacity: .2; }
-  99%, 100% { opacity: 0; transform: translate3d(50vw, 31vh, 0) rotate(31deg); }
+  99%, 100% { opacity: 0; transform: translate3d(-50vw, 31vh, 0) rotate(149deg); }
 }
 
 .dimension-caption {

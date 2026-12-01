@@ -21,7 +21,7 @@
       <g class="orbit-spin">
         <circle class="orbit-line" cx="830" cy="300" r="246"></circle>
         <circle class="orbit-line dashed" cx="830" cy="300" r="284"></circle>
-        <path class="orbit-line" d="M520 338 Q790 36 1138 252 Q942 594 626 526"></path>
+        <ellipse class="orbit-line" cx="830" cy="330" rx="310" ry="150" transform="rotate(-18 830 330)"></ellipse>
       </g>
       <g class="orbit-spin-reverse">
         <ellipse class="orbit-line ghost" cx="830" cy="300" rx="390" ry="138" transform="rotate(-24 830 300)"></ellipse>
