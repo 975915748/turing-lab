@@ -26,7 +26,7 @@ def test_danger_button_hover_keeps_theme_aware_foreground_and_background():
     assert css.index(selector) > css.index("button:hover:not(:disabled)")
 
 
-def test_selected_room_and_profile_navigation_hover_keep_selected_colors():
+def test_selected_room_navigation_and_profile_hover_colors_stay_readable():
     css = DIMENSION_CSS.read_text(encoding="utf-8")
 
     room_selector = ".room-view-menu button.room-view-link.active:hover:not(:disabled)"
@@ -38,15 +38,21 @@ def test_selected_room_and_profile_navigation_hover_keep_selected_colors():
     assert css.index(room_selector) > css.index("button:hover:not(:disabled)")
     assert "color: var(--buttontext);" in _rule_body(css, room_selector + " span")
 
-    profile_selector = ".profile-nav button.room-view-link.active:hover:not(:disabled)"
-    profile_rule = _rule_body(css, profile_selector)
-    assert "color: var(--cobalt);" in profile_rule
-    assert "border-color: transparent;" in profile_rule
-    assert "border-left-color: var(--cobalt);" in profile_rule
-    assert "background: color-mix(in srgb, var(--cobalt) 8%, transparent);" in profile_rule
-    assert "box-shadow: none;" in profile_rule
-    assert css.index(profile_selector) > css.index("button:hover:not(:disabled)")
-    assert "color: var(--cobalt);" in _rule_body(css, profile_selector + " span")
+    profile_hover = ".profile-nav button.room-view-link:hover:not(:disabled)"
+    hover_rule = _rule_body(css, profile_hover)
+    assert "color: var(--dark);" in hover_rule
+    assert "background: color-mix(in srgb, var(--cobalt) 8%, transparent);" in hover_rule
+    assert "border-left-color: var(--cobalt);" in hover_rule
+    assert "color: var(--muted);" in _rule_body(css, profile_hover + " span")
+
+    profile_active = ".profile-nav button.room-view-link.active"
+    active_rule = _rule_body(css, profile_active)
+    assert "color: var(--dark);" in active_rule
+    assert "background: color-mix(in srgb, var(--cobalt) 8%, transparent);" in active_rule
+    assert "border-left-color: var(--cobalt);" in active_rule
+    assert "color: var(--muted);" in _rule_body(css, profile_active + " span")
+
+    assert css.index(profile_hover) > css.index("button:hover:not(:disabled)")
 
 
 def _theme_tokens(css: str, theme: str) -> dict[str, str]:
