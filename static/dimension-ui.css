@@ -778,9 +778,9 @@ body[data-view="login"] .dimension-scene {
   position: absolute;
   top: clamp(6.5rem, 15vh, 10rem);
   right: max(22px, calc((100vw - 1400px) / 2 + 28px));
-  width: clamp(220px, 22vw, 292px);
+  width: clamp(320px, 30vw, 420px);
   aspect-ratio: 1;
-  opacity: .24;
+  opacity: .68;
   pointer-events: none;
   transform: translate3d(var(--mx), var(--my), 0);
   transform-origin: center;
@@ -798,8 +798,8 @@ body[data-view="login"] .dimension-scene {
 .dimension-atom .atom-orbit-path {
   fill: none;
   stroke: var(--cobalt);
-  stroke-width: 1.25;
-  stroke-opacity: .62;
+  stroke-width: 1.5;
+  stroke-opacity: .9;
   vector-effect: non-scaling-stroke;
 }
 
@@ -807,13 +807,13 @@ body[data-view="login"] .dimension-scene {
   fill: var(--cobalt);
   stroke: var(--paper-bright);
   stroke-width: 2;
-  opacity: .88;
+  opacity: .98;
 }
 
 .dimension-atom .atom-nucleus-core {
-  fill: var(--ink);
-  stroke: var(--cobalt);
-  stroke-width: 1;
+  fill: var(--cobalt);
+  stroke: var(--paper-bright);
+  stroke-width: 1.5;
 }
 
 .dimension-atom .atom-nucleus-satellite {
@@ -824,25 +824,26 @@ body[data-view="login"] .dimension-scene {
 
 body[data-view="login"] .dimension-atom-anchor {
   top: clamp(6.5rem, 16vh, 10rem);
-  width: clamp(240px, 24vw, 310px);
-  opacity: .3;
+  width: clamp(360px, 34vw, 460px);
+  opacity: .78;
 }
 
 body[data-view="lobby"] .dimension-atom-anchor {
-  top: clamp(6rem, 13vh, 9rem);
-  opacity: .2;
+  top: clamp(5.5rem, 12vh, 8.5rem);
+  width: clamp(340px, 32vw, 440px);
+  opacity: .72;
 }
 
 body[data-view="room"] .dimension-atom-anchor {
   top: 6.4rem;
-  width: clamp(128px, 13vw, 176px);
-  opacity: .13;
+  width: clamp(220px, 20vw, 300px);
+  opacity: .55;
 }
 
 body[data-view="center"] .dimension-atom-anchor {
   top: 6.4rem;
-  width: clamp(145px, 15vw, 205px);
-  opacity: .14;
+  width: clamp(240px, 22vw, 320px);
+  opacity: .58;
 }
 
 .dimension-node {
@@ -983,7 +984,7 @@ body[data-page-hidden="true"] .dimension-scene * {
 }
 
 @media (max-width: 1000px) {
-  .dimension-atom-anchor { width: clamp(170px, 18vw, 220px); opacity: .16; }
+  .dimension-atom-anchor { width: clamp(240px, 28vw, 320px); opacity: .58; }
 }
 
 @media (max-width: 740px) {
@@ -1004,7 +1005,7 @@ body[data-page-hidden="true"] .dimension-scene * {
   .auth .card { margin-top: 0; }
   .card,
   .card.dimension-card-tilting { transform: none; will-change: auto; backdrop-filter: none; }
-  .dimension-atom-anchor { top: 5.8rem; right: 8px; width: clamp(120px, 35vw, 156px); opacity: .16; }
+  .dimension-atom-anchor { top: 5.8rem; right: 8px; width: clamp(150px, 44vw, 190px); opacity: .52; }
   .dimension-blueprint { opacity: .2; }
   .dimension-blueprint .orbit-spin,
   .dimension-blueprint .orbit-spin-reverse { animation: none; }
@@ -1018,7 +1019,7 @@ body[data-page-hidden="true"] .dimension-scene * {
   .brand-icon { width: 30px; height: 30px; flex-basis: 30px; }
   .card { padding: 16px; }
   .hero-mark { display: none; }
-  .dimension-atom-anchor { width: clamp(120px, 36vw, 148px); }
+  .dimension-atom-anchor { width: clamp(150px, 46vw, 182px); }
 }
 
 @media (hover: none) {
@@ -1036,8 +1037,8 @@ body[data-page-hidden="true"] .dimension-scene * {
     transition-duration: .01ms !important;
     scroll-behavior: auto !important;
   }
-  .dimension-atom-anchor { opacity: .2; }
-  .dimension-atom .atom-orbit-path { stroke-opacity: .5; }
+  .dimension-atom-anchor { opacity: .65; }
+  .dimension-atom .atom-orbit-path { stroke-opacity: .85; }
   .card,
   .card:hover { transform: none !important; will-change: auto; }
 }
@@ -1050,17 +1051,17 @@ body[data-page-hidden="true"] .dimension-scene * {
   body[data-view="lobby"] .dimension-atom-anchor {
     top: 5.8rem;
     right: 8px;
-    width: clamp(120px, 35vw, 156px);
+    width: clamp(160px, 44vw, 190px);
   }
   body[data-view="room"] .dimension-atom-anchor {
     top: 5.8rem;
     right: 8px;
-    width: clamp(120px, 34vw, 148px);
+    width: clamp(150px, 42vw, 180px);
   }
   body[data-view="center"] .dimension-atom-anchor {
     top: 5.8rem;
     right: 8px;
-    width: clamp(120px, 35vw, 156px);
+    width: clamp(150px, 43vw, 185px);
   }
 }
 
@@ -1068,6 +1069,6 @@ body[data-page-hidden="true"] .dimension-scene * {
 /* Keep the atom within the compact mobile visual slot in every page state. */
 @media (max-width: 740px) {
   body .dimension-scene .dimension-atom-anchor {
-    width: clamp(120px, 35vw, 156px) !important;
+    width: clamp(150px, 44vw, 190px) !important;
   }
 }
