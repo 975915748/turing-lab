@@ -793,6 +793,8 @@ body[data-view="login"] .dimension-scene {
   height: 100%;
   overflow: visible;
   shape-rendering: geometricPrecision;
+  transform-origin: center;
+  animation: dimension-atom-float 3.6s cubic-bezier(.42,.08,.26,1) infinite;
 }
 
 .dimension-atom .atom-orbit-path {
@@ -813,14 +815,22 @@ body[data-view="login"] .dimension-scene {
 .dimension-atom .atom-nucleus-core {
   fill: var(--cobalt);
   stroke: var(--paper-bright);
-  stroke-width: 1.5;
+  stroke-width: 2;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: dimension-nucleus-pulse 3.1s ease-in-out infinite;
 }
 
-.dimension-atom .atom-nucleus-satellite {
-  fill: var(--cobalt);
-  stroke: var(--paper-bright);
-  stroke-width: 1;
+@keyframes dimension-atom-float {
+  0%, 100% { transform: translateY(0) scale(1); }
+  50% { transform: translateY(-6px) scale(1.012); }
 }
+
+@keyframes dimension-nucleus-pulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.06); }
+}
+
 
 body[data-view="login"] .dimension-atom-anchor {
   top: clamp(6.5rem, 16vh, 10rem);
