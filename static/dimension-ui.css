@@ -901,6 +901,11 @@ body[data-view="center"] .dimension-atom-anchor {
   text-transform: uppercase;
 }
 
+/* The fixed caption is decorative; keep it out of lobby reading content. */
+body[data-view="lobby"] .dimension-caption {
+  display: none;
+}
+
 .dimension-constellation {
   position: absolute;
   inset: 0;
