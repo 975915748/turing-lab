@@ -165,6 +165,11 @@ async function screenshot(page, name) {
     await submit(page, 'register', { username: '普通房主', password: 'host-password' });
     await page.locator('form[data-form="room"]').waitFor({ state: 'attached' });
     await page.waitForFunction(() => document.body.dataset.view === 'lobby');
+    assert.equal(
+      await page.locator('.dimension-caption').evaluate(el => getComputedStyle(el).display),
+      'none',
+      'The fixed Turing caption must not overlap lobby content'
+    );
     await page.waitForFunction(() =>
       document.querySelector('form[data-form="room"]')?.dataset.communityEnhanced === 'true' &&
       document.querySelector('#communityLobbyPanels')
@@ -243,6 +248,12 @@ async function screenshot(page, name) {
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await screenshot(page, 'room-mobile-360.png');
     await page.setViewportSize({ width: 1920, height: 1080 });
+    await page.waitForFunction(() => document.querySelector('details[data-room-auxiliary]')?.open === true);
+    assert.equal(
+      await auxiliary.evaluate(el => el.open),
+      true,
+      'Auxiliary roster and rounds must reopen when returning to desktop width'
+    );
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await screenshot(page, 'room-desktop-1920.png');
     await page.setViewportSize({ width: 1440, height: 1000 });
