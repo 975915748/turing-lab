@@ -125,14 +125,20 @@ def test_grain_overlay_is_non_interactive_and_has_a_dark_theme_variant():
     assert "background-blend-mode: soft-light;" in card
 
 
-def test_card_tilt_only_promotes_the_card_under_the_pointer():
+def test_cards_use_paper_relief_without_pointer_tilt_state():
     css = DIMENSION_CSS.read_text(encoding="utf-8")
+    js = (ROOT / "static" / "dimension-ui.js").read_text(encoding="utf-8")
     base_card = _rule_body(css, ".card")
-    tilted_card = _rule_body(css, ".card.dimension-card-tilting")
+    hover_card = _rule_body(css, ".card:hover")
 
-    assert "will-change" not in base_card
-    assert "transform: none;" in base_card
-    assert "will-change: transform;" in tilted_card
+    assert "dimension-card-tilting" not in css
+    assert "dimension-card-tilting" not in js
+    assert "rotateX" not in css
+    assert "rotateY" not in css
+    assert "transform: translateY(0);" in base_card
+    assert "inset 0 1px 0" in base_card
+    assert "transform: translateY(-2px);" in hover_card
+    assert "inset 0 -2px 0" in hover_card
 
 
 def test_room_subview_drives_the_matching_geometry_node():
@@ -156,6 +162,24 @@ def test_visual_animations_pause_when_hidden_and_reduce_motion_is_supported():
     assert "document.addEventListener('visibilitychange'" in js
     assert "cancelAnimationFrame(frame)" in js
     assert "@media (prefers-reduced-motion: reduce)" in css
+
+
+def test_background_motion_uses_three_low_opacity_meteors_and_restrained_drift():
+    css = DIMENSION_CSS.read_text(encoding="utf-8")
+    js = (ROOT / "static" / "dimension-ui.js").read_text(encoding="utf-8")
+
+    assert js.count('class="dimension-meteor ') == 3
+    assert "dimension-flight" not in js
+    assert ".dimension-flight" not in css
+    assert ".dimension-node" not in css
+    assert "@keyframes dimension-meteor-a" in css
+    assert "@keyframes dimension-meteor-b" in css
+    assert "@keyframes dimension-meteor-c" in css
+    assert "84% { opacity: .5; }" in css
+    assert "dimension-blueprint-drift-a" in css
+    assert "dimension-blueprint-drift-b" in css
+    assert "dimension-guide-breathe" in css
+    assert "dimension-active-node-pulse" in css
 
 
 
