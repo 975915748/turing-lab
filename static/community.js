@@ -270,6 +270,8 @@ ${esc(value)}</textarea><p id="${id}Count" class="hint" data-public-description-
       friends: friends.map(friend => [friend.uid, friend.note || '', friend.display_name || '']),
     });
     if (panel.dataset.signature === signature) return;
+    const active = panel.querySelector('#publicDescriptionEdit:focus');
+    const selection = active ? [active.selectionStart, active.selectionEnd, active.selectionDirection] : null;
     const html = `
       <div class="divider"></div>
       ${visibilityEditable ? `
@@ -308,6 +310,11 @@ ${esc(value)}</textarea><p id="${id}Count" class="hint" data-public-description-
     `;
     panel.innerHTML = html;
     panel.dataset.signature = signature;
+    if (selection) {
+      const replacement = panel.querySelector('#publicDescriptionEdit');
+      replacement?.focus({preventScroll:true});
+      replacement?.setSelectionRange(...selection);
+    }
   }
 
   function ensureLobbyPanels() {
@@ -459,7 +466,7 @@ ${esc(value)}</textarea><p id="${id}Count" class="hint" data-public-description-
   function ensureCommunityUi() {
     const uid = state.me?.user?.uid || null;
     const roomId = state.roomId || null;
-    const matchNumber = state.room?.match_number ?? null;
+    const matchNumber = state.room?.match_number ?? (inviteState.roomId === roomId ? inviteState.matchNumber : null);
     if (inviteState.roomId !== roomId || inviteState.matchNumber !== matchNumber) {
       inviteState.roomId = roomId;
       inviteState.matchNumber = matchNumber;
@@ -704,6 +711,7 @@ ${esc(value)}</textarea><p id="${id}Count" class="hint" data-public-description-
   window.loadRoomInvites = loadRoomInvites;
   window.loadPublicRooms = loadPublicRooms;
   window.refreshCommunityRoomControls = renderRoomManagementControls;
+  window.refreshCommunityRoomUi = ensureCommunityUi;
 
   const observer = new MutationObserver(() => ensureCommunityUi());
   observer.observe(app, { childList: true, subtree: true });

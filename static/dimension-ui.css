@@ -1155,3 +1155,5 @@ body[data-page-hidden="true"] .dimension-scene * {
     width: clamp(150px, 44vw, 190px) !important;
   }
 }
+
+.room-page-layout .room-view-menu .room-menu-toggle [data-room-current] { color:var(--muted); font-size:.83rem; }

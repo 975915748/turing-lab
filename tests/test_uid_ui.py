@@ -55,7 +55,14 @@ def model_site(tmp_path, monkeypatch):
     monkeypatch.setenv('MODEL_CREDENTIAL_KEY', Fernet.generate_key().decode('ascii'))
     monkeypatch.setattr(app_module, 'validate_base_url', lambda value: value.strip().rstrip('/'))
 
+    recovery_attempts = 0
+
     async def fake_chat(profile, messages, api_key):
+        nonlocal recovery_attempts
+        if profile['model'] == 'test-navigation-recovery':
+            recovery_attempts += 1
+            if recovery_attempts == 1:
+                raise app_module.ModelAPIError('本地测试：首次准备失败')
         return {'text': 'OK', 'usage': {'prompt_tokens': 2, 'completion_tokens': 1, 'total_tokens': 3}}
 
     monkeypatch.setattr(app_module, 'chat_completion', fake_chat)

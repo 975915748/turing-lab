@@ -58,7 +58,7 @@ async function revealLobbyAction(page, action, id) {
     await page.goto(site + `/#room=${room.room_id}`);
     await page.locator('#judgeNotice[open]').waitFor();
     await page.locator('#judgeNoticeClose').click();
-    await page.locator('[data-action="room-scene"][data-scene="prepare"]').click();
+    await page.locator('[data-action="room-view"][data-view="prepare"]').click();
     const panels = page.locator('details[data-packet-panel]');
     await panels.waitFor();
     assert.equal(await panels.getAttribute('open'), null);
@@ -79,8 +79,7 @@ async function revealLobbyAction(page, action, id) {
     await page.locator('[data-action="sync"]').click();
     assert.equal(await panels.getAttribute('open'), null);
     await panels.locator('summary').click();
-    await page.locator('[data-action="room-view"][data-view="match"]').click();
-    await page.locator('[data-action="room-scene"][data-scene="prepare"]').click();
+    await page.locator('[data-action="room-view"][data-view="prepare"]').click();
     assert.notEqual(await panels.getAttribute('open'), null);
     await panels.locator('summary').click();
     await page.setViewportSize({width:390,height:844});

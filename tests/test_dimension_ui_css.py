@@ -192,7 +192,9 @@ def test_room_subview_drives_the_matching_geometry_node():
     js = (ROOT / "static" / "dimension-ui.js").read_text(encoding="utf-8")
 
     assert "document.body.dataset.roomView = next.roomView;" in js
-    assert "activeRoomNav?.dataset.view || 'match'" in js
+    assert "app.querySelector('#roomWorkspace')?.dataset.roomPage || 'round'" in js
+    assert "prepare: 'match'" in js and "participants: 'admin'" in js
+    assert "settings: 'admin'" in js
     assert "classList.toggle(" in js
     assert ".dimension-constellation .constellation-node.is-active" in css
     for view in ("match", "human-judges", "ai", "admin"):
@@ -292,13 +294,12 @@ def test_reduced_motion_keeps_a_static_atom_instead_of_hiding_the_scene():
 def test_manager_room_navigation_is_left_of_the_main_workspace():
     css = (ROOT / "static" / "style.css").read_text(encoding="utf-8")
 
-    assert ".admin-room-layout>.right-panel" in css
-    assert "grid-column:1;" in css
-    assert ".admin-room-layout>.stack" in css
-    assert ".admin-room-layout>.aside" in css
+    assert ".room-page-layout.admin-room-layout" in css
+    assert ".room-page-layout > #roomWorkspace" in css
+    assert ".room-page-layout > .aside" in css
     assert ".room-auxiliary>summary" in css
-    assert ".participant-room-layout" in css
-    assert ".judge-room-layout" in css
+    assert ".room-page-layout.participant-room-layout" in css
+    assert '.room-menu-toggle[aria-expanded="false"] + #roomNavGroups' in css
 
 
 def test_lobby_prioritizes_join_and_keeps_create_form_collapsible():

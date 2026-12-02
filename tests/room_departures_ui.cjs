@@ -16,7 +16,7 @@ async function api(c,path,body,match=1){
   const hp=await host.newPage(),pp=await player.newPage(),tp=await third.newPage();
   let cancelHost=false;
   for(const p of [hp,pp,tp]){p.setDefaultTimeout(10000);p.on('dialog',d=>p===hp&&cancelHost?d.dismiss():d.accept());await p.goto(site+'/#room='+room.room_id);}
-  await hp.locator('[data-action=room-view][data-view=admin]').click();
+  await hp.locator('[data-action=room-view][data-view=participants]').click();
   await hp.locator('[data-action=withdraw]').click();
   await hp.waitForFunction(()=>state.room?.mine===null);
   await hp.locator('[data-action=admin-join]').click();
@@ -28,7 +28,7 @@ async function api(c,path,body,match=1){
   cancelHost=false;
   await api(host,base+'/question',{text:'本场保留的问题'});
   await hp.reload();
-  await hp.locator('[data-action=room-view][data-view=admin]').click();
+  await hp.locator('[data-action=room-view][data-view=participants]').click();
   await hp.locator('[data-action=withdraw]').click();
   await hp.waitForFunction(()=>state.room?.mine===null);
   assert.equal(await hp.evaluate(()=>state.room.can_manage),true);

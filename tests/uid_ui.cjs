@@ -300,7 +300,7 @@ async function logout(page) {
       assert(room.invite_code);
 
       await page.locator('[data-action="room-view"][data-view="human-judges"]').click();
-      await page.locator('h2', { hasText: '真人裁判管理' }).waitFor();
+      await page.locator('h2', { hasText: '真人裁判' }).waitFor();
       await page.locator('form[data-form="add-judge"]').count().then(n => assert.equal(n, 0));
       await page.locator('form[data-form="assign-judge"]').count().then(n => assert.equal(n, 0));
       await page.locator('.room-view-menu [data-view="ai"]').click();
@@ -770,8 +770,7 @@ async function logout(page) {
       await page.locator('#app').getByText('手动转录 AI 裁判', { exact: false }).first().waitFor();
 
       assert.equal(await page.locator('[data-action="generate-ai-questions"]').isDisabled(), true);
-      await page.locator('.room-view-menu [data-view="match"]').click();
-      await page.locator('[data-action="room-scene"][data-scene="prepare"]').click();
+      await page.locator('[data-action="room-view"][data-view="prepare"]').click();
       await page.locator('[data-action="start-round"]').waitFor();
       assert.equal(await page.locator('[data-action="start-round"]').isDisabled(), true);
       assert((await page.locator('#app').innerText()).includes('当前仅有 0 位参赛者；至少需要两名在场参赛者才能开始统一作答。'));
@@ -788,8 +787,7 @@ async function logout(page) {
       }
       await page.reload();
       await page.waitForFunction(id => state.room?.id === id && state.room?.humans?.length === 2, roomId);
-      await page.locator('.room-view-menu [data-view="match"]').click();
-      await page.locator('[data-action="room-scene"][data-scene="prepare"]').click();
+      await page.locator('[data-action="room-view"][data-view="prepare"]').click();
       await page.waitForFunction(() => {
         const button = document.querySelector('[data-action="start-round"]');
         return button && !button.disabled;
@@ -899,9 +897,9 @@ async function logout(page) {
         '管理名字、密码和个人模型 API',
       ]) assert.equal(initialAdminText.includes(phrase), false, '不应显示已删除文案：' + phrase);
       const navButtons = await page.locator('.room-view-menu [data-action="room-view"]').all();
-      assert.equal(navButtons.length, 4);
+      assert.equal(navButtons.length, 6);
       for (let index = 0; index < navButtons.length; index++) {
-        const expected = ['比赛现场', '真人裁判管理', 'AI 管理', '参赛者管理'][index];
+        const expected = ['本轮','开局准备','参赛者','真人裁判','AI 席位','房间设置'][index];
         assert.equal((await navButtons[index].innerText()).trim(), expected);
       }
       await screenshot(page, 'copy-cleanup-admin-desktop-light.png');
@@ -915,7 +913,7 @@ async function logout(page) {
       assert(playerBindingText.includes('更换或解除绑定不会删除 AI 席位及其匿名代号、历史回答。'));
 
       await page.locator('[data-action="room-view"][data-view="human-judges"]').click();
-      await page.getByRole('heading', { name: '真人裁判管理', exact: true }).waitFor();
+      await page.getByRole('heading', { name: '真人裁判', exact: true }).waitFor();
       await page.getByText('0 位真人裁判', { exact: true }).waitFor();
       const humanJudgeText = await page.locator('#app').innerText();
       assert.equal(humanJudgeText.includes('尚无真人裁判。'), false);
@@ -931,9 +929,8 @@ async function logout(page) {
       await page.locator('.feed-item').filter({ hasText: '文案验收 AI 裁判' }).waitFor();
       await screenshot(page, 'copy-cleanup-ai-judges-desktop-light.png');
 
-      await page.locator('.room-view-menu [data-view="match"]').click();
-      await page.locator('[data-action="room-scene"][data-scene="prepare"]').click();
-      await page.getByRole('heading', { name: '本轮准备', exact: true }).waitFor();
+      await page.locator('[data-action="room-view"][data-view="prepare"]').click();
+      await page.getByRole('heading', { name: '开局准备', exact: true }).waitFor();
       const workflowText = await page.locator('#app').innerText();
       for (const phrase of [
         '仍需完成全部轮次。',
@@ -946,17 +943,16 @@ async function logout(page) {
         '人数不足时必须保留统一作答的实际限制');
       assert(workflowText.includes('当前仅有 1 位参赛者；至少需要两名在场参赛者才能开始统一作答。'));
       assert.equal(await page.locator('[data-action="admin-join"]').count(),0);
-      await page.locator('.room-view-menu [data-view="admin"]').click();
+      await page.locator('.room-view-menu [data-view="participants"]').click();
       assert.equal(await page.locator('[data-action="admin-join"]').count(), 1,
-        '参赛者管理中的实际参赛入口必须保留');
+        '参赛者中的实际参赛入口必须保留');
       await screenshot(page, 'copy-cleanup-workflow-desktop-light.png');
 
-      await page.locator('[data-action="room-view"][data-view="match"]').click();
-      await page.locator('[data-action="room-scene"][data-scene="round"]').click();
+      await page.locator('[data-action="room-view"][data-view="round"]').click();
       const matchText = await page.locator('#app').innerText();
       assert.equal(matchText.includes('人类玩家互相可见真实账号身份；裁判包仅含匿名代号。'), false);
       assert.equal(matchText.includes('房主若希望亲自参赛，请在右侧点击“作为人类玩家加入”（仅开局前）。'), false);
-      assert.equal(matchText.includes('在参赛者管理选择以人类身份加入。'), true);
+      assert.equal(matchText.includes('在「参赛者」选择以人类身份加入。'), true);
       assert.equal(matchText.includes('点击轮次可查看历史记录。'), false);
       assert.equal(await page.locator('.roster-person').count(), 1, '精简说明不能删除参赛者身份卡片');
       await screenshot(page, 'copy-cleanup-match-desktop-light.png');
@@ -1007,8 +1003,7 @@ async function logout(page) {
       });
       await page.goto(site + '/#room=' + roomA.room_id);
       await page.getByRole('heading', { name: '异步开局目标 A', exact: true }).waitFor();
-      await page.locator('.room-view-menu [data-view="match"]').click();
-      await page.locator('[data-action="room-scene"][data-scene="prepare"]').click();
+      await page.locator('[data-action="room-view"][data-view="prepare"]').click();
 
       let releaseQuestion;
       let questionStarted;
@@ -1040,8 +1035,7 @@ async function logout(page) {
       await page.locator('[data-action="back"]').click();
       await page.locator('[data-action="open"][data-id="' + roomA.room_id + '"]').click();
       await page.getByRole('heading', { name: '异步开局目标 A', exact: true }).waitFor();
-      await page.locator('.room-view-menu [data-view="match"]').click();
-      await page.locator('[data-action="room-scene"][data-scene="prepare"]').click();
+      await page.locator('[data-action="room-view"][data-view="prepare"]').click();
       await page.evaluate(() => {
         const toast = document.querySelector('#toast');
         if (toast) { toast.textContent = ''; toast.classList.remove('visible'); }
@@ -1528,7 +1522,7 @@ async function logout(page) {
       assert.equal(revealed.status(), 200, await revealed.text());
 
       await judgePage.reload();
-      await judgePage.getByRole('button', { name: 'AI 管理', exact: true }).click();
+      await judgePage.getByRole('button', { name: 'AI 席位', exact: true }).click();
       await judgePage.getByRole('heading', { name: '本场 AI 席位人设', exact: true }).waitFor();
       const revealedJudgeText = await judgePage.locator('#app').innerText();
       assert(revealedJudgeText.includes(customStyle));
@@ -1544,7 +1538,7 @@ async function logout(page) {
 
       await page.reload();
       await page.locator('#match-results-title').waitFor();
-      for (const view of ['match', 'human-judges', 'admin']) {
+      for (const view of ['round', 'human-judges', 'participants']) {
         await page.locator(`.room-view-menu [data-view="${view}"]`).click();
         assert.equal(await page.getByRole('heading', { name: '本场 AI 席位人设', exact: true }).count(), 0);
       }
@@ -1552,7 +1546,7 @@ async function logout(page) {
       await page.getByRole('heading', { name: '本场 AI 席位人设', exact: true }).waitFor();
       assert.equal(await page.getByRole('heading', {
         name: '本场 AI 席位人设', exact: true,
-      }).count(), 1, '多裁判模式应仅在 AI 管理展示一次人设详情');
+      }).count(), 1, '多裁判模式应仅在 AI 席位展示一次人设详情');
 
       await screenshot(page, 'ai-seat-personas-desktop-light.png');
       await page.goto(site + '/#profile?room=' + roomId + '&view=ai-judges&round=1&match=1');

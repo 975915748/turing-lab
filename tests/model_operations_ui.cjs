@@ -26,10 +26,10 @@ const { chromium } = require('playwright-core');
 
     const me = await page.evaluate(async () => (await fetch('/api/me')).json());
     const csrf = me.user.csrf;
-    const api = async (method, url, data) => {
+    const api = async (method, url, data, headers = {}) => {
       const response = await context.request.fetch(site + url, {
         method,
-        headers: method === 'GET' ? {} : { 'X-CSRF-Token': csrf },
+        headers: method === 'GET' ? headers : { ...headers,'X-CSRF-Token': csrf },
         data,
       });
       const text = await response.text();
@@ -85,9 +85,8 @@ const { chromium } = require('playwright-core');
 
     await page.goto(site + '/#room=' + room.room_id);
     await page.getByRole('heading', { name: '模型调用管理浏览器验收', exact: true }).waitFor();
-    await page.locator('.room-view-menu [data-view="match"]').click();
-    await page.locator('[data-action="room-scene"][data-scene="prepare"]').click();
-    await page.getByRole('heading', { name: '本轮准备', exact: true }).waitFor();
+    await page.locator('[data-action="room-view"][data-view="prepare"]').click();
+    await page.getByRole('heading', { name: '开局准备', exact: true }).waitFor();
     assert((await page.locator('.readiness-grid').innerText()).includes('2 人已加入'));
     assert((await page.locator('.readiness-grid').innerText()).includes('已尝试 0 / 1'));
 
@@ -98,11 +97,10 @@ const { chromium } = require('playwright-core');
     assert.equal(await page.locator('.operation-status.blocked').count(), 1);
     assert((await page.locator('#app').innerText()).includes('本场模型请求次数已达上限'));
 
-    await page.locator('.room-view-menu [data-view="match"]').click();
-    await page.locator('[data-action="room-scene"][data-scene="prepare"]').click();
-    assert.equal(await page.locator('.operation-status.blocked').count(),1);
+    await page.locator('[data-action="room-view"][data-view="prepare"]').click();
+    assert.equal(await page.locator('.operation-status').count(),0,'model tasks belong only to AI seats');
     assert.equal(await page.locator('[data-action="retry-model-operation"]').count(),0);
-    await page.locator('[data-action="room-scene"][data-scene="settings"]').click();
+    await page.locator('[data-action="room-view"][data-view="settings"]').click();
     const limitForm = page.locator('form[data-form="model-request-limit"]');
     await limitForm.locator('[name="limit"]').fill('2');
     await limitForm.locator('button[type="submit"]').click();
@@ -116,8 +114,7 @@ const { chromium } = require('playwright-core');
     assert.equal(await page.locator('.operation-status.blocked').count(), 1,
       'the original blocked attempt remains in history');
 
-    await page.locator('.room-view-menu [data-view="match"]').click();
-    await page.locator('[data-action="room-scene"][data-scene="prepare"]').click();
+    await page.locator('[data-action="room-view"][data-view="prepare"]').click();
     const start = page.locator('[data-action="start-round"][data-generate-questions="false"]');
     await start.waitFor();
     await start.click();
@@ -183,6 +180,29 @@ const { chromium } = require('playwright-core');
       'personal operation records must not overflow a narrow viewport');
     await page.screenshot({ path: path.join(artifacts, 'model-operations-mobile.png'),
       fullPage: true, animations: 'disabled' });
+    const recovery = await api('POST','/api/rooms',{ title:'独立工作区恢复准备' });
+    const recoveryBase = '/api/rooms/'+recovery.room_id;
+    const recoveryProfile = await api('POST','/api/me/models',{
+      name:'恢复准备测试',base_url:'https://api.example.com/v1',
+      model:'test-navigation-recovery',api_key:'sk-local-test'
+    });
+    await api('POST','/api/join',{code:recovery.code});
+    await api('POST',recoveryBase+'/ai',{name:'手动参赛者'});
+    await api('POST',recoveryBase+'/ai-judges',{name:'待恢复测试裁判',model_profile_id:recoveryProfile.id});
+    const workflow = await api('POST',recoveryBase+'/round-workflows',{
+      match_number:1,round_number:1,include_ai_questions:true,mode:'prepare_only',
+    },{'Idempotency-Key':'phase1-navigation-resume'});
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await page.goto(site+'/#room='+recovery.room_id+'&view=prepare&match=1');
+    await page.waitForFunction(()=>state.room?.round_workflow?.state==='failed');
+    const resume=page.locator('#roomWorkspace [data-action="resume-round-workflow"]');
+    assert.equal(Number(await resume.getAttribute('data-id')),workflow.workflow.id);
+    await resume.click();
+    await page.waitForFunction(()=>state.room?.round_workflow?.state==='completed');
+    await resume.waitFor({state:'detached'});
+    const prepared = await api('GET',recoveryBase);
+    assert.equal(prepared.rounds[0].questions.length,1);
+    assert.equal(prepared.rounds[0].status,'draft');
     assert.deepEqual(errors, []);
     console.log('Model operations browser acceptance passed');
   } finally {

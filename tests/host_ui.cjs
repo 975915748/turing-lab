@@ -28,8 +28,9 @@ async function submit(page, form, fields) {
   await node.locator('[type="submit"]').click();
 }
 async function scene(page,name){
-  await page.locator('.room-view-menu [data-view="match"]').click();
-  await page.locator('[data-action="room-scene"][data-scene="'+name+'"]').click();
+  const menu=page.locator('[data-action="room-menu"]');
+  if(await menu.isVisible()&&await menu.getAttribute('aria-expanded')==='false')await menu.click();
+  await page.locator('.room-view-menu [data-view="'+name+'"]').click();
 }
 async function screenshot(page, name) {
   await page.screenshot({ path: path.join(artifacts, name), fullPage: true, animations: 'disabled' });
@@ -212,18 +213,18 @@ async function screenshot(page, name) {
     await page.locator('[data-action="show-create-form"]').click();
     assert.equal(await page.locator('#createRoomDetails').evaluate(el => el.open), true);
     await submit(page, 'room', { title: '房间重复使用验收' });
-    for (const view of ['match', 'human-judges', 'ai', 'admin']) {
+    for (const [view,node] of [['round','match'],['prepare','match'],['human-judges','human-judges'],['ai','ai'],['settings','admin'],['participants','admin']]) {
       await page.locator(`[data-action="room-view"][data-view="${view}"]`).click();
       await page.waitForFunction(
         expected => document.body.dataset.view === 'room' && document.body.dataset.roomView === expected,
         view
       );
-      await page.waitForFunction(view => {
-        const node = document.querySelector('.dimension-constellation .node-' + view);
+      await page.waitForFunction(nodeName => {
+        const node = document.querySelector('.dimension-constellation .node-' + nodeName);
         return node?.classList.contains('is-active') && Number(getComputedStyle(node).opacity) >= 0.8;
-      }, view);
+      }, node);
     }
-    await page.getByRole('heading', { name: '参赛者管理', exact: true }).waitFor();
+    await page.getByRole('heading', { name: '参赛者', exact: true }).waitFor();
     const roomColumns = await page.evaluate(() => {
       const nav = document.querySelector('.room-view-menu').getBoundingClientRect();
       const main = document.querySelector('.room-layout > .stack').getBoundingClientRect();
@@ -245,6 +246,7 @@ async function screenshot(page, name) {
     const auxiliary = page.locator('details[data-room-auxiliary]');
     if (await auxiliary.evaluate(el => el.open)) await auxiliary.locator('summary').click();
     assert.equal(await auxiliary.evaluate(el => el.open), false);
+    await page.locator('[data-action="room-menu"]').click();
     await page.locator('.room-view-menu [data-view="ai"]').click();
     assert.equal(await auxiliary.evaluate(el => el.open), false, 'Auxiliary collapse state must survive room rerenders');
     await page.setViewportSize({ width: 360, height: 800 });
@@ -277,8 +279,8 @@ async function screenshot(page, name) {
     await page.locator('[data-action="sync"]').click();
 
     // Hovering filled controls must not replace their selected/danger colors in either theme.
-    await page.locator('[data-action="room-view"][data-view="admin"]').click();
-    const selectedNav = page.locator('.room-view-menu button.room-view-link.active[data-view="admin"]');
+    await page.locator('[data-action="room-view"][data-view="participants"]').click();
+    const selectedNav = page.locator('.room-view-menu button.room-view-link.active[data-view="participants"]');
     await page.evaluate(() => {
       const button = document.createElement('button');
       button.id = 'danger-hover-probe';
@@ -291,7 +293,7 @@ async function screenshot(page, name) {
     await selectedNav.waitFor({ state: 'visible' });
     await dangerButton.waitFor({ state: 'visible' });
 
-    const selectedNavSelector = '.room-view-menu button.room-view-link.active[data-view="admin"]';
+    const selectedNavSelector = '.room-view-menu button.room-view-link.active[data-view="participants"]';
     const dangerButtonSelector = '#danger-hover-probe';
 
     async function waitForExpectedColors(selector, theme, background, border) {
@@ -378,7 +380,7 @@ async function screenshot(page, name) {
     await dangerButton.evaluate(el => { el.hidden = true; });
 
     // Room public chat is live across pages, persists on refresh, and renders plain text safely.
-    await page.locator('[data-action="room-view"][data-view="match"]').click();
+    await page.locator('[data-action="room-view"][data-view="round"]').click();
     await playerPage.goto(site + `#room=${rid}`);
     await playerPage.locator('.chat-card').waitFor();
     const longChat = '字'.repeat(2000) + '🙂';
@@ -509,7 +511,7 @@ async function screenshot(page, name) {
 
     await submit(page, 'question', { question: '第一场的问题' });
     await mutate(playerContext, base + '/answers', { text: '第一场的回答' });
-    await page.locator('.room-view-menu [data-view="admin"]').click();
+    await page.locator('.room-view-menu [data-view="participants"]').click();
     const removeInProgress=page.locator('[data-action="remove-human"]');
     await removeInProgress.waitFor();
     assert(await removeInProgress.isDisabled());
@@ -521,7 +523,7 @@ async function screenshot(page, name) {
     await page.locator('#judgeNoticeClose').click();
     await scene(page,'prepare');
     await submit(page, 'verdict', { 'pred-A': 'AI', 'pred-B': 'Human', evidence: '判断依据' });
-    await page.locator('.room-view-menu [data-view="match"]').click();
+    await page.locator('.room-view-menu [data-view="round"]').click();
     const reveal = page.locator('[data-action="reveal"]');
     await reveal.waitFor();
     assert.equal(await reveal.count(), 1);
@@ -642,8 +644,9 @@ async function screenshot(page, name) {
       data: { uid: 'TL00000003', password: 'changed-password' } })).status(), 401);
     await page.locator('[data-action="personal-back"]').click();
     await page.locator(`[data-action="open"][data-id="${rid}"]`).click();
-    await page.locator('[data-action="room-view"][data-view="admin"]').click();
-    await page.getByRole('heading', { name: '参赛者管理', exact: true }).waitFor();
+    await page.locator('[data-action="room-menu"]').waitFor();
+    await scene(page,'participants');
+    await page.getByRole('heading', { name: '参赛者', exact: true }).waitFor();
     assert.deepEqual(errors, []);
     console.log('Browser acceptance passed: ordinary hosts, reuse, manager-only record deletion, admin accounts');
   } finally { await browser.close(); }
