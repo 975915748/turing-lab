@@ -25,6 +25,18 @@ async function call(context,route,data={},method='POST',expected=200,extraHeader
  const nav=page=>page.locator('.room-view-menu [data-action="room-view"]');
  const active=page=>nav(page).and(page.locator('[aria-current="page"]'));
  const at=(page,id)=>workspace(page).and(page.locator('[data-room-page="'+id+'"]')).waitFor();
+ const navigateRoomFragment=async(page,fragment,id)=>{
+  // Same-document navigation returns before openRoom has fetched and rendered.
+  // The old workspace may already have the requested page ID.
+  const previous=await workspace(page).elementHandle();
+  try{
+   await page.evaluate(hash=>{location.hash=hash;},fragment);
+   await page.waitForFunction(({previous,id})=>{
+    const current=document.getElementById('roomWorkspace');
+    return current&&current!==previous&&current.dataset.roomPage===id;
+   },{previous,id});
+  }finally{await previous.dispose();}
+ };
  const go=async(page,id)=>{
   const menu=page.locator('[data-action="room-menu"]');
   if(await menu.isVisible()&&await menu.getAttribute('aria-expanded')==='false')await menu.click();
@@ -60,15 +72,13 @@ async function call(context,route,data={},method='POST',expected=200,extraHeader
   }
   for(const [legacy,id] of [['match&scene=round','round'],['match&scene=prepare','prepare'],['match&scene=settings','settings'],
     ['match&scene=results','round'],['admin','participants'],['ai-judges','ai'],['settings','settings'],['unexpected','round']]){
-   await h.goto(site+hash+'&view='+legacy+'&match=1');
-   await at(h,id);
+   await navigateRoomFragment(h,hash.slice(1)+'&view='+legacy+'&match=1',id);
    assert.equal(await h.evaluate(()=>location.hash.includes('scene=')),false);
    await h.reload();await at(h,id);
   }
   // The old writer omitted view=match for a non-default scene.
   for(const scene of ['prepare','settings']){
-   await h.goto(site+hash+'&scene='+scene+'&match=1');
-   await at(h,scene);
+   await navigateRoomFragment(h,hash.slice(1)+'&scene='+scene+'&match=1',scene);
    assert.equal(await h.evaluate(()=>new URLSearchParams(location.hash.slice(1)).get('view')),scene);
   }
   await p.goto(site+hash+'&view=admin&match=1');await at(p,'round');
@@ -155,15 +165,15 @@ async function call(context,route,data={},method='POST',expected=200,extraHeader
   await h.locator('[data-action=personal-back]').click();
   await at(h,'prepare');
   assert.equal(await h.locator('#manual-question-form label').first().innerText(),'录入裁判的第 2 轮问题');
-  await h.goto(site+hash+'&view=match&scene=round&round=1&match=1');
-  await at(h,'round');await h.getByText('第一轮实际问题',{exact:true}).waitFor();
+  await navigateRoomFragment(h,hash.slice(1)+'&view=match&scene=round&round=1&match=1','round');
+  await h.getByText('第一轮实际问题',{exact:true}).waitFor();
   await h.locator('[data-action=personal-center]').first().click();
   await h.locator('[data-action=personal-back]').click();
   await at(h,'round');await h.getByText('第一轮实际问题',{exact:true}).waitFor();
   assert(await h.evaluate(()=>new URLSearchParams(location.hash.slice(1)).get('round')==='1'));
   await go(h,'prepare');
   assert.equal(await h.locator('#manual-question-form label').first().innerText(),'录入裁判的第 2 轮问题');
-  await h.goto(site+hash+'&view=settings&round=1&match=99');await at(h,'round');
+  await navigateRoomFragment(h,hash.slice(1)+'&view=settings&round=1&match=99','round');
   assert.equal(await h.evaluate(()=>new URLSearchParams(location.hash.slice(1)).get('round')),null);
 
   await call(host,base+'/question',{text:'第二轮实际问题'});
@@ -189,8 +199,8 @@ async function call(context,route,data={},method='POST',expected=200,extraHeader
   await shot(h,'desktop-results');
   await h.setViewportSize({width:390,height:850});
   await shot(h,'mobile-results');
-  await h.goto(site+hash+'&view=match&scene=results&match=1');
-  await at(h,'results');
+  await navigateRoomFragment(h,hash.slice(1)+'&view=match&scene=results&match=1','results');
+  assert.equal(await h.evaluate(()=>location.hash.includes('scene=')),false);
 
   const blind=await call(host,'/api/rooms',{title:'专用盲评导航'});
   await call(judge,'/api/join',{code:blind.code,role:'judge'});
@@ -210,8 +220,7 @@ async function call(context,route,data={},method='POST',expected=200,extraHeader
    match_number:1,round_number:1,include_ai_questions:false,mode:'prepare_only'
   },'POST',202,{'Idempotency-Key':'navigation-workflow-cancel'});
   await h.setViewportSize({width:1440,height:900});
-  await h.goto(site+'/#room='+blind.room_id+'&view=prepare&match=1');
-  await at(h,'prepare');
+  await navigateRoomFragment(h,'#room='+blind.room_id+'&view=prepare&match=1','prepare');
   await h.waitForFunction(()=>state.room?.round_workflow?.state==='waiting_input');
   assert.equal(await workspace(h).locator('[data-action=resume-round-workflow]').count(),0,'待提交人工题目不允许手动恢复');
   const cancel=workspace(h).locator('[data-action=cancel-round-workflow]');
