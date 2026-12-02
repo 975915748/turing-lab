@@ -52,17 +52,17 @@ body[data-theme="dark"] {
   --dim: #929aa5;
   --line: rgba(148, 163, 184, .22);
   --line2: rgba(148, 163, 184, .26);
-  --line-strong: rgba(122, 162, 247, .55);
-  --brand: #9dc6c1;
-  --brand2: #7aa2f7;
-  --button: #9dc6c1;
+  --line-strong: rgba(242, 176, 30, .58);
+  --brand: #f2b01e;
+  --brand2: #f7c95c;
+  --button: #f2b01e;
   --buttontext: #171c22;
   --success: #95c6a9;
   --danger: #f39981;
   --paper: #171c22;
   --paper-bright: #202832;
   --ink: #f0e8dd;
-  --cobalt: #8cb5ff;
+  --cobalt: #f2b01e;
   --split: rgba(8, 12, 18, .96);
   --radius: 3px 22px 3px 22px;
   --glow: 0 24px 70px rgba(0, 0, 0, .28);
@@ -739,7 +739,7 @@ body[data-view="login"] .dimension-scene {
 }
 
 body[data-theme="dark"] .dimension-scene {
-  --dimension-accent: #e6b85c;
+  --dimension-accent: #f2b01e;
 }
 
 .dimension-blueprint {

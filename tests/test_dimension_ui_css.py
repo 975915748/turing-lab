@@ -357,7 +357,7 @@ def test_dark_theme_uses_warm_yellow_only_for_dimension_decorations():
 
     assert "--dimension-accent: var(--cobalt);" in scene
     assert "color: var(--dimension-accent);" in scene
-    assert "--dimension-accent: #e6b85c;" in dark_scene
+    assert "--dimension-accent: #f2b01e;" in dark_scene
     assert "color: var(--cobalt);" in _rule_body(css, ".hero-mark")
     assert "var(--dimension-accent)" in _rule_body(css, ".dimension-atom .atom-orbit-path")
     assert "var(--dimension-accent)" in _rule_body(css, ".dimension-atom .atom-electron")
@@ -365,3 +365,16 @@ def test_dark_theme_uses_warm_yellow_only_for_dimension_decorations():
     assert "var(--dimension-accent)" in _rule_body(css, ".dimension-meteor")
     assert "var(--dimension-accent)" in _standalone_rule_body(css, ".dimension-spiral-track")
     assert "var(--dimension-accent)" in _rule_body(css, ".dimension-constellation .constellation-node")
+
+
+
+def test_dark_theme_uses_saturated_gold_for_nonsemantic_accents():
+    css = DIMENSION_CSS.read_text(encoding="utf-8")
+    dark = _rule_body(css, 'body[data-theme="dark"]')
+
+    assert "--brand: #f2b01e;" in dark
+    assert "--brand2: #f7c95c;" in dark
+    assert "--button: #f2b01e;" in dark
+    assert "--cobalt: #f2b01e;" in dark
+    assert "--line-strong: rgba(242, 176, 30, .58);" in dark
+    assert "--success: #95c6a9;" in dark
