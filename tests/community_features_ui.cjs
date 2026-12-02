@@ -87,8 +87,9 @@ async function createRoom(page, title, isPublic) {
 }
 
 async function scene(page,name){
-  await page.locator('.room-view-menu [data-view="match"]').click();
-  await page.locator('[data-action="room-scene"][data-scene="'+name+'"]').click();
+  const menu=page.locator('[data-action="room-menu"]');
+  if(await menu.isVisible()&&await menu.getAttribute('aria-expanded')==='false')await menu.click();
+  await page.locator('.room-view-menu [data-view="'+name+'"]').click();
 }
 async function paste(page,input,value){
   await input.fill('');
@@ -166,8 +167,8 @@ async function shot(page,name){
     await publicJoin.click();
     await player.waitForFunction(id => state.roomId === id, publicRoomId);
     await player.waitForFunction(() => state.dmSocket?.__sessionReady);
-    assert.equal(await player.locator('[data-scene="settings"],[data-scene="prepare"]').count(),0);
-    await host.locator('.room-view-menu [data-view="admin"]').click();
+    assert.equal(await player.locator('[data-view="settings"],[data-view="prepare"]').count(),0);
+    await host.locator('.room-view-menu [data-view="participants"]').click();
     const removal=host.locator('.member-management-row').filter({hasText:playerUid}).locator('[data-action="remove-human"]');
     await removal.waitFor();
     assert(await removal.isEnabled(),'the only participant can be removed before the match starts');
@@ -207,11 +208,11 @@ async function shot(page,name){
     await host.waitForFunction(() => state.room?.public_listing === false);
     assert.equal((await api(host,'GET','/api/rooms/'+publicRoomId)).public_description,limit);
     await host.reload();
-    await host.locator('[data-scene="settings"][aria-current="page"]').waitFor();
+    await host.locator('[data-view="settings"][aria-current="page"]').waitFor();
     await host.locator('[data-action="personal-center"]').first().click();
     await host.reload();
     await host.locator('[data-action="personal-back"]').click();
-    await host.locator('[data-scene="settings"][aria-current="page"]').waitFor();
+    await host.locator('[data-view="settings"][aria-current="page"]').waitFor();
     for(const [device,width] of [['desktop',1440],['mobile',390]]){
       await host.setViewportSize({width,height:900});
       for(const font of ['15','22']){
@@ -352,6 +353,8 @@ async function shot(page,name){
     assert.equal(await roundTwoDraft.inputValue(),'');
     await roundTwoDraft.fill('第 2 轮独立草稿');
     assert.equal(await judge.evaluate(()=>Object.entries(state.drafts).find(([key])=>key.endsWith(':2:judge-question'))?.[1]),'第 2 轮独立草稿');
+    const auxiliary=judge.locator('details[data-room-auxiliary]');
+    if(!(await auxiliary.evaluate(el=>el.open)))await auxiliary.locator('summary').click();
     await judge.locator('[data-action="round"][data-id="1"]').click();
     await draftArea.waitFor({state:'detached'});
     await judge.locator('[data-action="round"][data-id="2"]').click();

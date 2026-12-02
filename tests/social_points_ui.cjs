@@ -125,7 +125,7 @@ async function openFriendDm(page, uid) {
 
     await pageA.locator('[data-action="friend-from-room"]').waitFor();
     assert.equal(await pageA.locator('[data-action="personal-center"]').count(), 1);
-    assert(await pageA.getByText('参赛者管理', { exact: false }).count() > 0);
+    assert(await pageA.getByText('参赛者', { exact: false }).count() > 0);
     assert.equal(await pageA.getByText('房主管理台', { exact: false }).count(), 0);
     assert.equal(await pageA.getByText('人类玩家互相可见真实账号身份；裁判包仅含匿名代号。', { exact: false }).count(), 0);
     assert.equal(await pageA.getByText('真人裁判自行注册并使用 UID 登录', { exact: false }).count(), 0);

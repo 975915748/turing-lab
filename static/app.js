@@ -1,7 +1,7 @@
 'use strict';
 const $ = (selector) => document.querySelector(selector);
 const app = $('#app');
-const state = {me:null,room:null,roomId:null,selectedRound:null,ws:null,reconnect:null,tab:'login',legacyLogin:false,roomView:'match',roomScene:'round',drafts:{},typing:{},lastTyping:null,accounts:[],profileSection:'basic',profileDrafts:{},profileLoads:{},profileMeVersion:0,dmDrafts:{},dmPendings:{},dmReadPositions:{},dmCatchupVersion:0,dmEventIds:new Set(),friendEventIds:new Set(),packetPanels:{},chat:[],chatDraft:'',personalModels:[],modelApiEnabled:true,personalReturn:null,personalModelExpanded:{},personalModelDrafts:{},personalModelUrlErrors:{},modelTestResults:{},personalModelTestVersions:{},personalModelTestPending:{},personalModelSavePending:{},social:null,dmMessages:[],dmBeforeId:null,dmHasMore:false,dmSocket:null,personalModelEpoch:0,modelOperationRecords:[],modelOperationStats:{},modelOperationProfileOptions:[],modelOperationTotal:0,modelOperationOffset:0,modelOperationFilters:{profile_id:'',purpose:'',status:''},modelOperationRequestVersion:0,modelOperationHistoryPanels:{},personaDrafts:{},personaEditorOpen:{},serverTimeOffset:0,dmUid:null,dmOtherName:'',dmCanSend:false,dmPending:null,dmDraft:'',dmReconnect:null,dmLoadVersion:0,socialEpoch:0,pointsLedgerEntries:[],pointsLedgerBeforeId:null,pointsLedgerHasMore:false,pointsLedgerLoaded:false,roomContextEpoch:0,roomRefreshVersion:0,personalModelListRequestVersion:0,pendingIdempotencyKeys:{}};
+const state = {me:null,room:null,roomId:null,selectedRound:null,ws:null,reconnect:null,tab:'login',legacyLogin:false,roomPage:null,drafts:{},roomEditorPositions:{},typing:{},lastTyping:null,accounts:[],profileSection:'basic',profileDrafts:{},profileLoads:{},profileMeVersion:0,dmDrafts:{},dmPendings:{},dmReadPositions:{},dmCatchupVersion:0,dmEventIds:new Set(),friendEventIds:new Set(),packetPanels:{},chat:[],chatDraft:'',personalModels:[],modelApiEnabled:true,personalReturn:null,personalModelExpanded:{},personalModelDrafts:{},personalModelUrlErrors:{},modelTestResults:{},personalModelTestVersions:{},personalModelTestPending:{},personalModelSavePending:{},social:null,dmMessages:[],dmBeforeId:null,dmHasMore:false,dmSocket:null,personalModelEpoch:0,modelOperationRecords:[],modelOperationStats:{},modelOperationProfileOptions:[],modelOperationTotal:0,modelOperationOffset:0,modelOperationFilters:{profile_id:'',purpose:'',status:''},modelOperationRequestVersion:0,modelOperationHistoryPanels:{},personaDrafts:{},personaEditorOpen:{},serverTimeOffset:0,dmUid:null,dmOtherName:'',dmCanSend:false,dmPending:null,dmDraft:'',dmReconnect:null,dmLoadVersion:0,socialEpoch:0,pointsLedgerEntries:[],pointsLedgerBeforeId:null,pointsLedgerHasMore:false,pointsLedgerLoaded:false,roomContextEpoch:0,roomRefreshVersion:0,personalModelListRequestVersion:0,pendingIdempotencyKeys:{}};
 ;
 const esc = (v) => String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const shortDate = s => s ? new Date(s).toLocaleString('zh-CN',{hour12:false}) : '';
@@ -33,7 +33,7 @@ $('#themeBtn').addEventListener('click',()=>{localStorage.setItem('turing_theme'
 $('#fontSize').addEventListener('input',e=>{localStorage.setItem('turing_font',e.target.value);applyPrefs()});
 function discardAccount(){
  state.me=null;state.room=null;state.roomId=null;state.selectedRound=null;
- clearPersonalModelState();stopWs();state.chat=[];state.chatDraft='';state.drafts={};state.typing={};state.packetPanels={};
+ clearPersonalModelState();stopWs();state.chat=[];state.chatDraft='';state.drafts={};state.roomEditorPositions={};state.typing={};state.packetPanels={};
  state.personalReturn=null;state.tab='login';state.legacyLogin=false;$('#toast').classList.remove('visible');$('#toast').textContent='';
  const dialog=$('#judgeNotice');if(dialog?.open)dialog.close();
  history.replaceState(null,'',location.pathname);
@@ -142,13 +142,15 @@ async function refreshRoom(expectedContext=null){
   const r=await api(`/api/rooms/${roomId}`);
   if(!current())return false;
   state.serverTimeOffset=Date.parse(r.server_now||new Date().toISOString())-Date.now();
-  if(!state.room||r.current_round!==state.room.current_round||r.match_number!==state.room.match_number){state.selectedRound=r.current_round;state.lastTyping=null;state.typing={};}
-  if(state.room&&(r.match_number!==state.room.match_number||(!state.room.records_deleted&&r.records_deleted))){for(const key of Object.keys(state.drafts))if(key.startsWith(`${r.id}:`))delete state.drafts[key];const dialog=$('#judgeNotice');if(dialog?.open)dialog.close();state.roomView='match';state.roomScene='round';state.chat=[];state.chatDraft='';}
-  if(r.revealed_at&&!state.room?.revealed_at){
-   state.roomView='match';state.roomScene='results';
-   const dialog=$('#judgeNotice');if(dialog?.open)dialog.close();
-  }
+  const previous=state.room;
+  const newMatch=previous&&(r.match_number!==previous.match_number||(!previous.records_deleted&&r.records_deleted));
+  const revealed=r.revealed_at&&!previous?.revealed_at;
+  if(!previous||r.current_round!==previous.current_round||newMatch){state.lastTyping=null;state.typing={};}
+  if(newMatch)clearRoomDrafts(r.id);
+  if(newMatch||revealed){const dialog=$('#judgeNotice');if(dialog?.open)dialog.close();}
+  const round=previous&&state.selectedRound!==previous.current_round?state.selectedRound:null;
   state.room=r;
+  applyRoomRoute(r,newMatch||revealed?{}:{view:state.roomPage,round});
   if(r.is_judge||r.status==='finished'){state.chat=[];state.chatDraft='';}else await loadRoomChat().catch(()=>{});
   if(!current())return false;
   if(r.can_manage&&!r.revealed_at)await loadPersonalModels().catch(()=>{});
@@ -193,7 +195,7 @@ function renderAuth(){
 }
 function renderLobby(){
  state.roomContextEpoch=(state.roomContextEpoch||0)+1;state.roomRefreshVersion=(state.roomRefreshVersion||0)+1;
- stopWs();state.roomId=null;state.room=null;state.roomView='match';state.typing={};$('#logoutBtn').classList.remove('hide');setConnection('大厅',false);
+ stopWs();state.roomId=null;state.room=null;state.roomPage=null;state.typing={};$('#logoutBtn').classList.remove('hide');setConnection('大厅',false);
  const isAdmin=!!state.me?.user?.is_admin;
  const rooms=state.me.rooms||[];
  const completed=state.me.finished_rooms||[];
@@ -231,11 +233,11 @@ async function leaveCurrentRoom(){
  if(state.exitingRoom)return false;
  const back=state.personalReturn;
  const r=state.room||(back?.roomId?await api('/api/rooms/'+back.roomId):null);
- if(r?.is_owner&&r.status==='open'&&!confirm('返回大厅将关闭房间，所有人退出当前比赛；记录保留，不结算积分。仅想退出参赛请取消，并到参赛者管理选择退赛。确定关闭房间？'))return false;
+ if(r?.is_owner&&r.status==='open'&&!confirm('返回大厅将关闭房间，所有人退出当前比赛；记录保留，不结算积分。仅想退出参赛请取消，并到参赛者选择退赛。确定关闭房间？'))return false;
  state.exitingRoom=true;
  try{
   if(r)await api('/api/rooms/'+r.id+'/leave',{method:'POST',body:{match_number:back?.matchNumber??r.match_number,confirm:true}});
-  if(r)for(const key of Object.keys(state.drafts))if(key.startsWith(r.id+':'))delete state.drafts[key];
+  if(r)clearRoomDrafts(r.id);
   const notice=$('#judgeNotice');if(notice?.open)notice.close();
   await loadLobby();
   return true;
@@ -244,28 +246,50 @@ async function leaveCurrentRoom(){
 function renderClosedRoom(r){
  const rounds=r.rounds.map(round=>'<section class="card"><h2>第 '+round.number+' 轮</h2><div class="question">'+esc(round.question||(round.questions||[]).map(q=>q.text).join('\n\n')||'尚未开启作答')+'</div><div class="feed spaced">'+Object.entries(round.answers||{}).map(([alias,a])=>'<article class="feed-item"><strong>'+esc(alias)+'</strong><div class="feed-text">'+esc(a.text)+'</div></article>').join('')+'</div><button class="small" data-action="closed-round-log" data-round="'+round.number+'">下载本轮 Log</button></section>').join('');
  const packets=r.can_manage&&r.packets?.length?'<section class="card"><details><summary>单轮裁判包快照（'+r.packets.length+'）</summary><div class="feed spaced">'+r.packets.map(p=>'<div class="label-line"><strong>第 '+p.through_round+' 轮 · v'+p.version+'</strong><button class="small" data-action="view-packet" data-id="'+p.id+'">查看 / 复制</button></div>').join('')+'</div></details></section>':'';
- app.innerHTML='<div class="pagehead"><div><h1>'+esc(r.title)+'</h1><h2>房间已关闭</h2><p class="muted">比赛已停止，记录保留，未结算积分。</p></div><div class="buttonrow"><button data-action="personal-center">个人中心</button><button data-action="back">← 返回大厅</button></div></div><div class="buttonrow spaced"><button data-action="download-full-log">下载整场 Log</button>'+(r.can_manage?'<button class="primary" data-action="restart-match">再次开赛</button>':'')+'</div><div class="stack spaced">'+rounds+packets+renderPublicChat(r)+'</div>';
+ app.innerHTML='<div class="pagehead" data-room-ui="closed"><div><h1>'+esc(r.title)+'</h1><h2>房间已关闭</h2><p class="muted">比赛已停止，记录保留，未结算积分。</p></div><div class="buttonrow"><button data-action="personal-center">个人中心</button><button data-action="back">← 返回大厅</button></div></div><div class="buttonrow spaced"><button data-action="download-full-log">下载整场 Log</button>'+(r.can_manage?'<button class="primary" data-action="restart-match">再次开赛</button>':'')+'</div><div class="stack spaced">'+rounds+packets+(r.is_judge?'':renderPublicChat(r))+'</div>';
 }
 function renderReadyRoom(r){
- app.innerHTML=`<div class="pagehead"><div><div class="overline">ROOM ${r.id} · 第 ${r.match_number} 场</div><h1>${esc(r.title)}</h1></div><div class="buttonrow"><button data-action="personal-center">个人中心</button><button data-action="back">← 返回大厅</button></div></div>${renderMyPointsResult(r)}<section class="card"><h2>${r.can_manage?'开始下一场比赛':'等待再次开赛'}</h2>${finishedActions(r)}</section>`;
+ app.innerHTML=`<div class="pagehead" data-room-ui="cleared"><div><div class="overline">ROOM ${r.id} · 第 ${r.match_number} 场</div><h1>${esc(r.title)}</h1></div><div class="buttonrow"><button data-action="personal-center">个人中心</button><button data-action="back">← 返回大厅</button></div></div>${renderMyPointsResult(r)}<section class="card"><h2>${r.can_manage?'开始下一场比赛':'等待再次开赛'}</h2>${finishedActions(r)}</section>`;
 }
-function normalizeRoomView(view){return view==='ai-judges'?'ai':view;}
-function roomRouteFromHash(){
- if(!/^#room=\d+(?:&|$)/.test(location.hash))return null;
- const params=new URLSearchParams(location.hash.slice(1));
- const roomId=Number(params.get('room'));
- return {roomId,view:normalizeRoomView(params.get('view')||'match'),scene:params.get('scene'),
+function normalizeRoomPage(view,scene){
+ if(!view||view==='match'){
+  if(['round','prepare','settings','results'].includes(scene))return scene;
+  return view==='match'?'round':null;
+ }
+ if(view==='admin')return 'participants';
+ if(view==='ai-judges')return 'ai';
+ return view||null;
+}
+function defaultRoomPage(r){return !r.is_judge&&r.revealed_at?'results':'round';}
+function applyRoomRoute(r,{view,scene,round,matchNumber}={}){
+ const sameMatch=!matchNumber||matchNumber===r.match_number;
+ const page=sameMatch?normalizeRoomPage(view,scene):null;
+ state.roomPage=page&&roomNavigation(r).some(entry=>entry.id===page)?page:defaultRoomPage(r);
+ state.selectedRound=sameMatch&&r.rounds.some(item=>item.number===round)?round:r.current_round;
+}
+function readRoomRoute(params){
+ return {roomId:Number(params.get('room')),view:normalizeRoomPage(params.get('view'),params.get('scene')),
   round:Number(params.get('round'))||null,matchNumber:Number(params.get('match'))||null};
+}
+function roomRouteFromHash(){
+ return /^#room=\d+(?:&|$)/.test(location.hash)?readRoomRoute(new URLSearchParams(location.hash.slice(1))):null;
 }
 function writeRoomHash(){
  const r=state.room;if(!r||!location.hash.startsWith('#room='))return;
  const params=new URLSearchParams({room:r.id});
- if(state.roomView!=='match')params.set('view',state.roomView);
- if(state.roomScene!==(r.revealed_at?'results':'round'))params.set('scene',state.roomScene);
- if(state.selectedRound!==r.current_round)params.set('round',state.selectedRound);
+ if(!r.records_deleted&&r.status!=='closed'){
+  if(state.roomPage!==defaultRoomPage(r))params.set('view',state.roomPage);
+  if(state.selectedRound!==r.current_round)params.set('round',state.selectedRound);
+ }
  if(params.size>1)params.set('match',r.match_number);
  const next='#'+params.toString();
  if(location.hash!==next)history.replaceState(null,'',next);
+}
+function clearRoomDrafts(roomId){
+ for(const drafts of [state.drafts,state.roomEditorPositions,state.personaDrafts,state.personaEditorOpen]){
+  for(const key of Object.keys(drafts))if(key.startsWith(roomId+':'))delete drafts[key];
+ }
+ state.chat=[];state.chatDraft='';
 }
 function hasRevealedPersonas(r){return !!(r.personas_revealed&&r.seat_personas?.length);}
 function focusMatchResults(){
@@ -274,18 +298,18 @@ function focusMatchResults(){
 }
 async function openRoom(id,options={}){
  clearDmState();const epoch=++state.roomContextEpoch,accountEpoch=state.personalModelEpoch,uid=state.me?.user?.uid,csrf=state.me?.user?.csrf;
- state.roomRefreshVersion=(state.roomRefreshVersion||0)+1;state.roomId=id;state.room=null;state.selectedRound=options.round||null;state.roomView=normalizeRoomView(options.view||'match');state.chat=[];state.chatDraft='';
+ const previous=state.room;
+ state.roomRefreshVersion++;state.roomId=id;state.room=null;state.roomPage=null;state.selectedRound=null;state.chat=[];
+ if(previous?.id!==id)state.chatDraft='';
  const current=()=>state.roomContextEpoch===epoch&&state.personalModelEpoch===accountEpoch&&state.roomId===id&&state.me?.user?.uid===uid&&state.me?.user?.csrf===csrf;
  try{
   const r=await api(`/api/rooms/${id}`);if(!current())return;
   state.serverTimeOffset=Date.parse(r.server_now||new Date().toISOString())-Date.now();state.room=r;state.typing={};
-  const sameMatch=!options.matchNumber||options.matchNumber===r.match_number;
-  if(!sameMatch)state.roomView='match';
-  state.roomScene=(sameMatch&&options.scene)||(r.revealed_at?'results':'round');
-  state.selectedRound=options.round&&(!options.matchNumber||options.matchNumber===r.match_number)&&r.rounds.some(x=>x.number===options.round)?options.round:r.current_round;history.replaceState(null,'',`#room=${id}`);
+  if((previous?.id===id&&previous.match_number!==r.match_number)||(options.matchNumber&&options.matchNumber!==r.match_number))clearRoomDrafts(id);
+  applyRoomRoute(r,options);history.replaceState(null,'',`#room=${id}`);
   if(r.can_manage&&!r.revealed_at)await loadPersonalModels().catch(()=>{});if(!current())return;
   if(!r.is_judge&&r.status!=='finished')await loadRoomChat().catch(()=>{});if(!current())return;
-  renderRoom();connectWs(id);maybeNotifyJudge();
+  renderRoom({returnToEditor:!!options.returnToEditor});connectWs(id);maybeNotifyJudge();
  }catch(e){if(!current())return;state.roomId=null;state.room=null;state.chat=[];history.replaceState(null,'',location.pathname);toast(e.message);await loadLobby();}
 }
 async function loadLobby(){
@@ -374,7 +398,14 @@ function renderPublicChat(r){
  ${r.status==='open'?messageComposer('chat','roomChatInput',state.chatDraft,'输入公共聊天消息'):'<p class="hint spaced">'+(r.status==='closed'?'房间已关闭，聊天记录保留。':'本场比赛已完赛，公共聊天已关闭。')+'</p>'}
  </section>`;
 }
-const myDraft=(name,defaultText='')=>esc(state.drafts[`${state.roomId}:${state.room?.match_number}:${state.selectedRound}:${name}`]??defaultText);
+function roomDraftKey(name,round=state.selectedRound){
+ return `${state.roomId}:${state.room?.match_number}:${round}:${name}`;
+}
+const myDraft=(name,defaultText='',round=state.selectedRound)=>esc(state.drafts[roomDraftKey(name,round)]??defaultText);
+const selectedDraftOption=(name,value,round)=>state.drafts[roomDraftKey(name,round)]===value?'selected':'';
+function currentEditorRound(){
+ return ['ai','prepare','settings'].includes(state.roomPage)?state.room?.current_round:state.selectedRound;
+}
 function sendTypingFromDraft(){
  const r=state.room;
  if(!r?.mine||r.status!=='open'||r.rounds.find(x=>x.number===r.current_round)?.status!=='collecting')return;
@@ -429,13 +460,15 @@ function makeRoster(r){
 }
 function profileHashParams(){return new URLSearchParams(location.hash.split('?')[1]||'');}
 function profileReturnFromHash(){
- const params=profileHashParams(),roomId=Number(params.get('room'));
- return Number.isSafeInteger(roomId)&&roomId>0?{roomId,view:normalizeRoomView(params.get('view')||'match'),scene:params.get('scene'),
-  round:Number(params.get('round'))||1,matchNumber:Number(params.get('match'))||null}:null;
+ const route=readRoomRoute(profileHashParams());
+ return Number.isSafeInteger(route.roomId)&&route.roomId>0?route:null;
 }
 function writeProfileHash(){
  const params=new URLSearchParams(),back=state.personalReturn;
- if(back?.roomId){params.set('room',back.roomId);params.set('view',back.view);if(back.scene)params.set('scene',back.scene);params.set('round',back.round||1);if(back.matchNumber)params.set('match',back.matchNumber);}
+ if(back?.roomId){
+  params.set('room',back.roomId);if(back.view)params.set('view',back.view);
+  if(back.round)params.set('round',back.round);if(back.matchNumber)params.set('match',back.matchNumber);
+ }
  if(state.profileSection!=='basic')params.set('section',state.profileSection);
  history.replaceState(null,'','#profile'+(params.size?'?'+params:''));
 }
@@ -785,7 +818,7 @@ function openPersonalCenter(options={}){
  if(!state.me)return;
  ++state.roomContextEpoch;++state.roomRefreshVersion;
  state.personalReturn=options.fromHash?profileReturnFromHash():state.roomId&&state.room?{
-  roomId:state.roomId,view:state.roomView,scene:state.roomScene,round:state.selectedRound,matchNumber:state.room.match_number}:null;
+  roomId:state.roomId,view:state.roomPage,round:state.selectedRound,matchNumber:state.room.match_number}:null;
  const requested=normalizeProfileSection(options.fromHash?profileHashParams().get('section'):options.section);
  state.profileSection=profileNavigation().some(g=>g.items.some(([id])=>id===requested))?requested:'basic';
  stopWs();writeProfileHash();loadProfileSection({enteringProfile:true});renderPersonalCenter();connectDmWs();
@@ -794,7 +827,7 @@ function openPersonalCenter(options={}){
 }
 async function returnFromPersonalCenter(){
  const back=state.personalReturn;state.personalReturn=null;clearDmState();
- if(back?.roomId){await openRoom(back.roomId,{view:back.view,scene:back.scene,round:back.round,matchNumber:back.matchNumber});return;}
+ if(back?.roomId){await openRoom(back.roomId,{...back,returnToEditor:true});return;}
  history.replaceState(null,'',location.pathname);state.roomId=null;state.room=null;await loadLobby();
 }
 function credentialStatusLabel(p){if(!state.modelApiEnabled)return '模型 API 暂不可用，请联系管理员。';return ({ok:'API Key 已保存（可解密）',missing:'缺少 API Key',needs_repair:'需要重新录入 API Key',key_unavailable:'服务器密钥不可用',owner_unavailable:'配置所属账号不可用'})[p.credential_status]||'状态未知';}
@@ -1106,7 +1139,7 @@ function bindingLabel(item){
 
 function renderHumanJudgeAdminPanel(r){
  const judges=(r.judges||[]).filter(j=>j.kind==='human');
- return '<section class="card compact"><div class="label-line"><h2>真人裁判管理</h2><span class="pill">'+judges.length+' 位真人裁判</span></div>'+
+ return '<section class="card compact"><div class="label-line"><h2>真人裁判</h2><span class="pill">'+judges.length+' 位真人裁判</span></div>'+
  '<div class="feed">'+judges.map(j=>'<div class="feed-item"><div class="label-line"><strong>'+esc(j.label)+'</strong><span class="pill '+(j.locked?'ok':'')+'">'+(j.locked?'✓ 已锁定':'未锁定')+'</span></div><div class="tiny muted">UID：'+esc(j.uid||'不可用')+'</div><button class="small spaced" data-action="copy-uid" data-uid="'+esc(j.uid||'')+'">复制 UID</button></div>').join('')+'</div></section>';
 }
 function personaDraftKey(type,key,roomId=state.roomId,matchNumber=state.room?.match_number){
@@ -1230,7 +1263,7 @@ function renderPersonaPreparationControl(r){
 function renderRoundRecovery(r){
  const wf=r.round_workflow;if(!wf)return '';
  const actions=[];
- if(wf.can_resume)actions.push('<button class="small primary" data-action="resume-round-workflow" data-id="'+wf.id+'">继续准备或作答</button>');
+ if(wf.can_resume&&(wf.state!=='waiting_input'||wf.requires_unknown_confirmation))actions.push('<button class="small primary" data-action="resume-round-workflow" data-id="'+wf.id+'">继续准备或作答</button>');
  if(wf.can_cancel)actions.push('<button class="small danger" data-action="cancel-round-workflow" data-id="'+wf.id+'">取消本轮准备</button>');
  if(!actions.length)return '';
  const message=wf.error_message||wf.waiting_reason;
@@ -1278,7 +1311,7 @@ function updateRoundCountdown(){
 function renderReadinessPanel(r){
  const recovery=renderRoundRecovery(r);
  const x=r.readiness;
- if(!x||x.phase!=='draft')return '<section class="card compact"><h2>本轮准备</h2>'+D(x?.phase==='collecting'?'本轮已开始，参赛者正在作答。':'本轮回答已公开，可处理裁判判断或开启下一轮。')+recovery+'</section>';
+ if(!x||x.phase!=='draft')return '<section class="card compact"><h2>开局准备</h2>'+D(x?.phase==='collecting'?'本轮已开始，参赛者正在作答。':'本轮回答已公开，可处理裁判判断或开启下一轮。')+recovery+'</section>';
  const limit=x.model_request_limit===null?'不限':x.model_request_limit;
  const blockers=(x.blockers||[]).map(message=>'<li>'+esc(message)+'</li>').join('');
  const notices=(x.notices||[]).map(message=>'<li>'+esc(message)+'</li>').join('');
@@ -1291,11 +1324,12 @@ function renderReadinessPanel(r){
  else if(x.can_start)actions+='<button data-action="start-round" data-generate-questions="false">按已提交问题开始</button>';
  else actions+='<button data-action="start-round" disabled>开始本轮</button>';
  if(!workflowBlocksNew&&!x.can_start&&!x.can_generate_and_start){
-  if(x.participant_count<2)actions+='<button class="small" data-action="room-view" data-view="ai">前往 AI 管理补充 AI 参赛席</button>';
+  const suggested=roomNavigation(r).find(page=>page.id===normalizeRoomPage(x.suggested_view));
+  if(x.participant_count<2)actions+=(suggested?roomPageButton(suggested.id,'前往'+suggested.label):'')+roomPageButton('ai','去 AI 席位补充人数');
   if(x.manual_question_required)actions+='<button class="small" data-action="focus-manual-question">前往外部裁判问题录入</button>';
-  else if(x.participant_count>=2&&x.suggested_view&&x.suggested_view!=='admin')actions+='<button class="small" data-action="room-view" data-view="'+esc(normalizeRoomView(x.suggested_view))+'">'+(normalizeRoomView(x.suggested_view)==='ai'?'前往 AI 管理':'前往真人裁判管理')+'</button>';
+  else if(x.participant_count>=2&&suggested&&suggested.id!=='prepare')actions+=roomPageButton(suggested.id,'前往'+suggested.label);
  }
- return '<section class="card compact readiness-card"><div class="label-line"><h2>本轮准备</h2><span class="pill">'+(x.can_start?'可以开始':'尚未就绪')+'</span></div>'+
+ return '<section class="card compact readiness-card"><div class="label-line"><h2>开局准备</h2><span class="pill">'+(x.can_start?'可以开始':'尚未就绪')+'</span></div>'+
   '<div class="readiness-grid"><div><span class="tiny muted">参赛者</span><strong>'+x.participant_count+' 人已加入</strong></div>'+
   '<div><span class="tiny muted">裁判问题</span><strong>已提交 '+x.submitted_judges+' / '+x.total_judges+' 位裁判 · '+x.question_count+' 份</strong></div>'+
   '<div><span class="tiny muted">自动席位</span><strong>'+x.auto_pending+' 位可用模型 AI 裁判待出题'+(x.unavailable_ai_pending?' · '+x.unavailable_ai_pending+' 位配置不可用':'')+'</strong></div>'+
@@ -1308,7 +1342,7 @@ function renderRoomSettings(r){
  const manager=r.can_manage;
  if(!manager)return '';
  const limit=r.readiness?.model_request_limit??r.model_request_limit??null;
- return '<section class="card compact" id="roomSettings"><h2>房间管理</h2>'+
+ return '<section class="card compact" id="roomSettings"><h2>房间设置</h2>'+
   (r.invite_code?`<div class="notice"><div class="muted tiny">房间邀请码（房主 / 管理员可见）</div><div class="label-line"><strong class="code">${esc(r.invite_code)}</strong><button class="small" data-action="copy-code">复制</button></div></div>`:'')+
   '<div id="communityRoomSettings"></div></section>'+renderRoundTimerSettings(r)+
   (r.status==='open'?'<section class="card compact"><h2>本场模型请求上限</h2><p class="hint">每个实际进入模型请求阶段的席位尝试计 1 次；失败和超时也计入。留空表示不限。</p>'+
@@ -1341,15 +1375,11 @@ function renderMatchCloseout(r){
  if(!r.can_manage||r.status!=='open')return '';
  const pendingRounds=r.rounds.filter(x=>x.status!=='revealed').length;
  const judges=r.judges||[],pendingJudges=judges.length?judges.filter(j=>!j.locked).length:Number(!r.verdict_locked);
- return '<section class="notice match-closeout"><div><strong>比赛收尾</strong><div class="hint">'+
+ return '<section class="notice match-closeout" '+(pendingRounds||pendingJudges?'data-pending-closeout':'')+'><div><strong>比赛收尾</strong><div class="hint">'+
   (pendingRounds||pendingJudges?('待公开回答 '+pendingRounds+' 轮 · 待锁定判决 '+pendingJudges+' 位裁判'):'轮次与裁判判决均已完成。')+
   '</div></div>'+(!pendingRounds&&!pendingJudges?'<button class="danger" data-action="reveal">正式揭晓</button>':'')+'</section>';
 }
-function renderJudgeRoom(r){
- if(state.roomView==='ai'&&hasRevealedPersonas(r)){
-  app.innerHTML='<div class="pagehead"><div><div class="overline">ROOM '+r.id+'</div><h1>'+esc(r.title)+'</h1></div><div class="buttonrow"><button data-action="personal-center">个人中心</button><button data-action="room-view" data-view="match">← 返回我的裁判视图</button></div></div>'+renderRevealedSeatPersonas(r);
-  return;
- }
+function renderJudgeRound(r){
  const n=state.selectedRound||r.current_round;
  const round=r.rounds.find(x=>x.number===n)||r.rounds[r.rounds.length-1];
  const active=n===r.current_round;
@@ -1362,17 +1392,14 @@ function renderJudgeRoom(r){
  const questions=(round.questions||[]).map(q=>`<div class="feed-item"><strong>${esc(q.judge)}</strong><div class="feed-text">${esc(q.text)}</div></div>`).join('')||D('尚无裁判提交问题');
  const answers=round.status==='revealed'?aliases.map(a=>`<div class="answer-card"><strong>匿名参与者 ${esc(a)}</strong>${round.timed_out?.includes(a)?'<span class="pill">超时未提交</span>':''}${round.answers[a]?.edited_at?'<span class="pill">本轮答复已修订</span>':''}<div class="answer-content">${esc(round.answers[a]?.text||(round.timed_out?.includes(a)?'（超时未提交）':'（未提交）'))}</div></div>`).join(''):
  `<div class="notice">🔒 尚未全部提交：${round.submitted.length}/${aliases.length}。在所有回答统一公开前，裁判同样不能读取任何回答正文。</div>`;
- const buttons=r.rounds.map(x=>`<button class="small ${x.number===n?'active':''}" data-action="round" data-id="${x.number}">第 ${x.number} 轮 ${x.status==='revealed'?'✓':''}</button>`).join('');
  const form=canLock?`<form data-form="judge-verdict"><p class="hint">只根据匿名回答判断。所有预测只保存在你的独立记录中，其他裁判始终无法通过网站读取。</p>${aliases.map(a=>`<div class="label-line" style="margin:8px 0"><label>参与者 ${esc(a)}</label><select name="pred-${esc(a)}" required><option value="">选择</option><option value="Human">人类</option><option value="AI">AI</option></select></div>`).join('')}<label class="field">判断依据</label><textarea name="evidence" data-draft="judge-evidence" required maxlength="5000">${myDraft('judge-evidence')}</textarea><label class="field">置信度 (0-100)</label><input name="confidence" type="number" min="0" max="100" value="50" required><label class="field">最弱环节（可选）</label><textarea name="weakness" maxlength="5000"></textarea><label class="field">可能误判原因（可选）</label><textarea name="possible_error" maxlength="5000"></textarea><div class="form-actions"><button class="primary" type="submit">锁定我自己的判断</button></div></form>`:
  r.my_verdict?`<div class="locked">🔒 你的判决已锁定，不能修改。其他裁判的判断对你保密。</div><div class="answer-card"><strong>我的判断</strong><div class="answer-content">${aliases.map(a=>a+'：'+predictionLabel(r.my_verdict.predictions?.[a])).join('\n')}</div><div class="hint">置信度 ${esc(r.my_verdict.confidence)}%</div><div class="question spaced">${esc(r.my_verdict.evidence)}</div>${renderVerdictNotes(r.my_verdict)}</div>`:
  '';
- app.innerHTML=`<div class="pagehead"><div><div class="overline">INDEPENDENT JUDGE / ROOM ${r.id}</div><h1>${esc(r.title)}</h1><div class="stat-row"><span class="pill">独立裁判 · ${esc(r.my_judge_label)}</span><span class="pill">${aliases.length} 位匿名参赛者</span><span class="pill">${finished?'比赛已结束':'匿名盲测中'}</span></div></div><div class="buttonrow"><button data-action="personal-center">个人中心</button><button data-action="back" class="ghost">← 返回大厅</button><button data-action="sync">↻ 刷新</button></div></div>
- ${finishedActions(r)}${hasRevealedPersonas(r)?'<div class="buttonrow spaced"><button data-action="room-view" data-view="ai">AI 管理</button></div>':''}<div class="room-layout judge-room-layout"><aside class="aside"><section class="card flat"><h2>匿名参赛者</h2><p class="hint">仅显示固定代号，隐藏所有账号、昵称和真实身份。即使比赛结束，此视图也不显示真实身份。</p>${aliases.map(a=>`<div class="roster-person"><span class="alias">${esc(a)}</span><span>匿名参赛者</span></div>`).join('')}</section><section class="card flat"><h2>比赛轮次</h2><div class="round-tags">${buttons}</div></section></aside>
- <div class="stack"><section class="card"><div class="label-line"><h2>第 ${n} 轮问题</h2><span class="pill">${round.status==='draft'?'收集问题中':round.status==='collecting'?'等待答复':'回答已公开'}</span></div><div class="feed">${questions}</div>${round.question?`<div class="question spaced">${esc(round.question)}</div>${renderRoundTimer(r,round,active)}`:''}<div class="buttonrow spaced"><button data-action="download-log" class="small">↓ 下载匿名 Log</button>${finished?'<button data-action="download-full-log" class="small">↓ 下载整场匿名 Log</button>':''}</div></section>
- <section class="card"><h2>匿名回答</h2>${answers}</section></div>
- <div class="right-panel"><section class="card"><h2>我的裁判操作</h2>${active&&pending&&!questionSubmitted?`<form data-form="judge-question" data-round="${round.number}"><p class="hint">每位裁判每轮最多提交一个问题，房主统一开启本轮作答。</p><textarea name="text" data-draft="judge-question" maxlength="3000" required placeholder="输入你要向所有参赛者提出的问题…">
+ return `<section class="card"><div class="label-line"><h2>第 ${n} 轮问题</h2><span class="pill">${round.status==='draft'?'收集问题中':round.status==='collecting'?'等待答复':'回答已公开'}</span></div><div class="feed">${questions}</div>${round.question?`<div class="question spaced">${esc(round.question)}</div>${renderRoundTimer(r,round,active)}`:''}<div class="buttonrow spaced"><button data-action="download-log" class="small">↓ 下载匿名 Log</button>${finished?'<button data-action="download-full-log" class="small">↓ 下载整场匿名 Log</button>':''}</div></section>
+ <section class="card"><h2>匿名回答</h2>${answers}</section>
+ <section class="card"><h2>我的裁判操作</h2>${active&&pending&&!questionSubmitted?`<form data-form="judge-question" data-round="${round.number}"><p class="hint">每位裁判每轮最多提交一个问题，房主统一开启本轮作答。</p><textarea name="text" data-draft="judge-question" maxlength="3000" required placeholder="输入你要向所有参赛者提出的问题…">
 ${myDraft('judge-question')}</textarea><div class="form-actions"><button class="primary" type="submit">提交并实时同步问题</button></div></form>`:pending?D('你已提交本轮问题，等待房主开启作答。'):D('本轮已经开始作答，不能再添加新问题。')}
- <div class="divider"></div><h3>独立身份判决</h3>${form}</section></div></div>`;
+ ${form?'<div class="divider"></div><h3>独立身份判决</h3>'+form:''}</section>`;
 }
 function renderRevealedSeatPersonas(r){
  if(!r.personas_revealed||!r.seat_personas?.length)return '';
@@ -1392,40 +1419,45 @@ function renderMultiResults(r,roster){
   return `<div class="answer-card"><div class="label-line"><h3>${esc(v.judge)} <span class="tiny muted">${v.kind==='ai'?'AI 裁判':v.kind==='human'?'真人裁判':''}</span></h3><span class="pill ok">${count} / ${roster.length} 正确</span></div><div class="hint">置信度 ${esc(v.confidence)}%</div>${roster.map(p=>`<div class="hint">${esc(p.alias)} · ${esc(p.label)} · 真实身份：${p.role} · 判断：${predictionLabel(v.predictions?.[p.alias])} ${correct(p)?'✓':'✗'}</div>`).join('')}<div class="question spaced">${esc(v.evidence)}</div>${renderVerdictNotes(v)}</div>`;
  }).join('')||D('本场没有保存的裁判判决。')}</section>`;
 }
-function renderRoomNav(r,finished){
- const views=r.can_manage?[['match','比赛现场'],['human-judges','真人裁判管理'],['ai','AI 管理'],['admin','参赛者管理']]:
-  [['match','比赛现场'],['ai','AI 管理']];
- return '<nav class="card flat room-view-menu" aria-label="房间页面导航"><div class="overline">房间导航 / NAVIGATION</div><h2>'+ (r.can_manage?'操作页面':'赛后页面')+'</h2>'+
- views.map(([view,title])=>'<button type="button" class="room-view-link '+(state.roomView===view?'active':'')+'" data-action="room-view" data-view="'+view+'" '+(state.roomView===view?'aria-current="page"':'')+'><strong>'+title+'</strong></button>').join('')+
- '<div class="room-view-hint">第 '+r.current_round+' 轮 · '+(finished?'比赛已结束':'比赛进行中')+'</div></nav>';
+function roomNavigation(r){
+ const live=!r.records_deleted&&r.status!=='closed';
+ const manage=live&&!r.is_judge&&r.can_manage;
+ return [
+  {group:'比赛',id:'round',label:r.is_judge?'独立裁判':'本轮',visible:live,render:r.is_judge?renderJudgeRound:renderRoomRound},
+  {group:'比赛',id:'prepare',label:'开局准备',visible:manage&&r.status==='open',render:renderRoomPreparation},
+  {group:'比赛',id:'results',label:'赛后结果',visible:live&&!r.is_judge&&!!r.revealed_at,render:renderRoomResults},
+  {group:'席位',id:'participants',label:'参赛者',visible:manage,render:renderRoomParticipants},
+  {group:'席位',id:'human-judges',label:'真人裁判',visible:manage,render:renderHumanJudgeAdminPanel},
+  {group:'席位',id:'ai',label:'AI 席位',visible:manage||(live&&hasRevealedPersonas(r)),render:renderRoomAi},
+  {group:'管理',id:'settings',label:'房间设置',visible:manage,render:renderRoomSettings}
+ ].filter(page=>page.visible);
 }
-function matchScenes(r){
- return [['round','本轮问答'],
-  ...(r.can_manage&&r.status==='open'?[['prepare','本轮准备']]:[]),
-  ...(r.can_manage?[['settings','房间管理']]:[]),
-  ...(r.revealed_at?[['results','赛后结果']]:[])];
+function roomPageButton(page,label){
+ return '<button type="button" class="small" data-action="room-view" data-view="'+page+'">'+esc(label)+'</button>';
 }
-function renderMatchSceneMenu(r){
- const scenes=matchScenes(r);if(scenes.length===1)return '';
- return '<nav class="card flat match-scene-menu" aria-label="比赛现场菜单">'+scenes.map(([id,title])=>
-  '<button type="button" class="small '+(state.roomScene===id?'active':'')+'" data-action="room-scene" data-scene="'+id+'" '+(state.roomScene===id?'aria-current="page"':'')+'>'+title+'</button>').join('')+'</nav>';
+function renderRoomNav(pages){
+ const groups=new Map();for(const entry of pages){if(!groups.has(entry.group))groups.set(entry.group,[]);groups.get(entry.group).push(entry);}
+ return '<nav class="card flat room-view-menu" aria-label="房间页面导航">'+
+  '<button type="button" class="room-menu-toggle" data-action="room-menu" aria-controls="roomNavGroups" aria-expanded="'+String(!!state.roomMenuOpen)+'"><strong>房间菜单</strong><span data-room-current></span></button>'+
+  '<div id="roomNavGroups">'+[...groups].map(([label,entries])=>
+   '<div class="room-nav-group"><h2 class="room-nav-group-title">'+label+'</h2>'+entries.map(({id,label})=>
+    '<button type="button" class="room-view-link" data-action="room-view" data-view="'+id+'"><strong>'+label+'</strong></button>').join('')+'</div>').join('')+'</div></nav>';
 }
-function setRoomScene(scene){
- if(!state.room||!matchScenes(state.room).some(([id])=>id===scene))return false;
- state.roomView='match';state.roomScene=scene;
- if(scene==='prepare')state.selectedRound=state.room.current_round;
- renderRoom();return true;
+function setRoomPage(view,{round}={}){
+ const r=state.room,page=normalizeRoomPage(view);
+ if(!r||!roomNavigation(r).some(entry=>entry.id===page))return false;
+ storeRoomEditorFocus();
+ const selected=round&&r.rounds.some(rd=>rd.number===round)?round:state.selectedRound;
+ const changed=state.roomPage!==page||selected!==state.selectedRound;
+ applyRoomRoute(r,{view:page,round:selected});
+ if(changed)renderRoom({workspaceOnly:true,returnToEditor:true,roundChanged:!!round});
+ return true;
 }
-function restoreRoomFocus(selector,range,judgeRound){
- if(!selector)return;
- const restore=()=>{
-  const next=app.querySelector(selector);
-  if(!next||(judgeRound&&next.closest('form[data-form="judge-question"]')?.dataset.round!==judgeRound))return;
-  next.focus({preventScroll:true});
-  if(range)next.setSelectionRange(...range);
- };
- if(selector.startsWith('[data-community-'))queueMicrotask(restore);else restore();
+function roomRound(r,number=r.current_round){return r.rounds.find(round=>round.number===number);}
+function roomRoster(r){
+ return [...r.humans.map(p=>({...p,role:'人类',label:p.name})),...r.ais.map(p=>({...p,role:'AI',label:p.name}))].sort((a,b)=>a.alias.localeCompare(b.alias));
 }
+function roomVerdictLocked(r){return !!r.verdict_locked||(r.judges||[]).some(j=>j.locked);}
 function renderHumanRemoval(r,locked){
  const reason=r.status!=='open'?'比赛已结束，不能移除参赛者。':locked?'裁判已锁定判断，不能移除参赛者。':
   r.match_started&&r.humans.length+r.ais.length<=2?'开赛后须保留至少两名参赛者。':'';
@@ -1439,61 +1471,163 @@ function renderSavedPackets(r){
  if(!r.can_manage||!r.packets.length)return '';
  return '<section class="card compact">'+(r.packets.length?`<details class="packet-panel" data-packet-panel data-key="${r.id}:${r.match_number}" ${state.packetPanels[`${r.id}:${r.match_number}`]?'open':''}><summary><strong>单轮裁判包快照</strong><span class="pill">${r.packets.length} 份</span></summary><div class="packet-panel-body"><p class="hint">每份快照仅包含该轮裁判问题和参赛者答复，生成后内容固定；修订回复后请重新生成快照。</p>${r.packets.slice(0,6).map(p=>`<div class="feed-item" style="margin-top:7px"><div class="label-line"><strong>仅第 ${p.through_round} 轮 · v${p.version}</strong><span class="pill ${p.sent_at?'ok':''}">${p.sent_at?'已确认发送':'待发送'}</span></div><div class="tiny muted">SHA256: ${esc(p.sha256.slice(0,16))}…</div><div class="buttonrow spaced"><button class="small" data-action="view-packet" data-id="${p.id}">查看 / 复制</button>${p.sent_at?'':`<button class="small" data-action="mark-sent" data-id="${p.id}">标记已发送</button>`}</div></div>`).join('')}</div></details>`:'')+'</section>';
 }
-function renderRoom(){
- const editing=document.activeElement;
- const editingDraft=editing?.dataset?.draft,resultFocused=editing?.id==='match-results-title';
- const communityField=['question-search','question-category'].find(field=>editing?.hasAttribute('data-community-'+field));
- const focused=editingDraft?`[data-draft="${editingDraft}"]`:communityField?`[data-community-${communityField}]`:null;
- const editingRange=typeof editing?.selectionStart==='number'?[editing.selectionStart,editing.selectionEnd,editing.selectionDirection]:null;
- const judgeRound=editing?.closest('form[data-form="judge-question"]')?.dataset.round;
- const r=state.room;if(!r)return;
- state.roomView=normalizeRoomView(state.roomView);
- if(!['match','human-judges','ai','admin'].includes(state.roomView)||(!r.can_manage&&!(state.roomView==='ai'&&hasRevealedPersonas(r))))state.roomView='match';if(r.status==='closed'){renderClosedRoom(r);return;}if(r.records_deleted){renderReadyRoom(r);return;}if(r.is_judge){writeRoomHash();renderJudgeRoom(r);restoreRoomFocus(focused,editingRange,judgeRound);return;}
- if(!matchScenes(r).some(([id])=>id===state.roomScene))state.roomScene='round';
- writeRoomHash();const n=state.selectedRound||r.current_round;const round=r.rounds.find(x=>x.number===n)||r.rounds[r.rounds.length-1];const active=n===r.current_round;const finished=r.status==='finished';const canManage=r.can_manage;const humans=r.humans.length,ais=r.ais.length;const submitted=new Set(round.submitted);const locked=!!r.verdict_locked||(r.judges||[]).some(j=>j.locked);
- const showNav=canManage||hasRevealedPersonas(r);
- const auxiliaryCompact=matchMedia('(max-width: 1150px)').matches;const auxiliaryOpen=!auxiliaryCompact||(state.roomAuxiliaryUserToggled?!!state.roomAuxiliaryOpen:false);
- const rtab=r.rounds.map(x=>`<button class="small ${x.number===n?'active':''}" data-action="round" data-id="${x.number}">第 ${x.number} 轮 ${x.status==='revealed'?'✓':''}</button>`).join('');
- const roster=[...r.humans.map(p=>({...p,role:'人类',label:p.name})),...r.ais.map(p=>({...p,role:'AI',label:p.name}))].sort((a,b)=>a.alias.localeCompare(b.alias));
+function renderRoomAi(r){
+ if(!r.can_manage||r.is_judge)return renderRevealedSeatPersonas(r);
+ const round=roomRound(r),finished=r.status==='finished',locked=roomVerdictLocked(r);
+ const submitted=new Set(round.submitted),ais=r.ais.length;
+ const aiParticipantBox=`<section class="card compact"><div class="label-line"><h2>AI 参赛者</h2><span class="pill">${ais} 个席位</span></div>
+ ${round.status==='collecting'&&!finished&&r.ais.some(a=>a.model_profile_id&&a.model_profile?.credential_status==='ok'&&!submitted.has(a.alias))?`<div class="divider"></div><button class="primary" data-action="generate-ai-answers">自动生成模型 AI 回复</button>`:''}
+  ${round.status==='collecting'&&!finished&&r.ais.some(a=>(!a.model_profile_id||a.model_profile?.credential_status!=='ok')&&!submitted.has(a.alias))?`<div class="divider"></div><form data-form="ai-answer"><label class="field">录入 AI 原始回答</label><select name="alias" data-draft="ai-answer-alias">${r.ais.filter(a=>(!a.model_profile_id||a.model_profile?.credential_status!=='ok')&&!submitted.has(a.alias)).map(a=>`<option value="${a.alias}" ${selectedDraftOption('ai-answer-alias',a.alias,r.current_round)}>${a.alias} · ${esc(a.name)}</option>`).join('')}</select><label class="field">AI 回答（复制原文）</label><textarea name="answer" data-draft="ai-answer" maxlength="12000" required placeholder="请粘贴 AI 原样回答，不做修改…">
+${myDraft('ai-answer', '', r.current_round)}</textarea><div class="form-actions"><button class="primary" type="submit">录入 AI 回答</button></div></form>`:''}
+ ${(r.rounds[0].status==='draft'||r.roster_recovery)&&!finished&&(!r.personas_frozen||(r.roster_recovery&&r.match_started))?`<div class="divider"></div><label class="field">${r.roster_recovery?'补足本轮参赛者（至少 2 人）':'增加 AI 参赛位（最多总计 8 人）'}</label><form data-form="add-ai"><input type="text" name="name" maxlength="60" placeholder="AI 来源，如 GPT-6" required>${r.personas_frozen?'<p class="hint">比赛已经开始；账号删除导致人数不足时，只能补入使用默认人设的手动 AI 席位。</p>':'<label class="field">模型配置</label><select name="model_profile_id">'+modelProfileOptions(r)+'</select>'}<div class="form-actions"><button type="submit">＋ 添加 AI</button></div></form>${r.roster_recovery?'<p class="hint">账号退赛后人数不足，可补齐至 2 人再开启本轮；历史代号和回答保留。</p>':''}`:''}
+ ${renderAIBindingControls(r)}
+ ${!finished&&!locked&&['collecting','revealed'].includes(round.status)&&r.ais.some(a=>submitted.has(a.alias))?`<div class="divider"></div><form data-form="edit-ai-answer"><h3>修订 AI 参赛者回复</h3><p class="hint">仅能修改当前轮、下一轮开始之前的 AI 回复。已公开的修改将实时通知裁判，历史修订保留供审计；已锁定判决时不可修改。</p><label class="field">AI 参赛者</label><select name="alias" data-ai-edit-select data-draft="ai-edit-alias">${r.ais.filter(a=>submitted.has(a.alias)).map(a=>`<option value="${esc(a.alias)}" ${selectedDraftOption('ai-edit-alias',a.alias,r.current_round)}>${esc(a.alias)} · ${esc(a.name)}</option>`).join('')}</select><label class="field">修改后的回复</label><textarea name="text" data-ai-edit-text data-draft="ai-edit-text" maxlength="12000" required>
+${myDraft('ai-edit-text',r.ai_edits?.[r.ais.find(a=>submitted.has(a.alias))?.alias]||'',r.current_round)}</textarea><div class="form-actions"><button type="submit">保存修订并同步</button></div></form>`:''}</section>`;
+ return renderPersonaPreparationControl(r)+aiParticipantBox+judgeAdminPanel(r)+renderModelOperationPanel(r,{allowRetry:true})+renderRevealedSeatPersonas(r);
+}
+function renderRoomParticipants(r){
+ const finished=r.status==='finished';
+ return `<section class="card compact"><div class="label-line"><h2>参赛者</h2><span class="pill">${r.is_owner?'房主':'管理员'}</span></div>
+ ${renderHumanRemoval(r,roomVerdictLocked(r))}
+ <div class="divider"></div><h3>AI 参赛者 · ${r.ais.length} 席</h3>
+ ${r.ais.length?'<ul>'+r.ais.map(a=>'<li>'+esc(a.alias)+' · '+esc(a.name)+'</li>').join('')+'</ul>':D('尚无 AI 参赛席。')}
+ ${r.roster_recovery?D('人数不足，补齐至两名参赛者后才能继续；已有记录保留。'):''}
+ ${!finished?roomPageButton('ai','前往 AI 席位') :''}
+ ${!r.mine&&(!r.self_withdrawn||!r.match_started)&&(r.rounds[0].status==='draft'||r.roster_recovery)&&(!r.personas_frozen||r.roster_recovery)&&!finished?`<button class="small" data-action="admin-join">作为人类玩家加入</button>`:''}
+ ${r.mine&&!finished?'<div class="divider"></div><button class="danger" data-action="withdraw">退赛（保留管理权限）</button>':''}
+ </section>`;
+}
+function renderRoomPreparation(r){
+ const n=r.current_round,round=roomRound(r),roster=roomRoster(r),locked=roomVerdictLocked(r);
+ const preparationControls=`
+ ${round.status==='draft'&&!round.questions?.length&&!(r.judges||[]).length?`<form id="manual-question-form" data-form="question"><label class="field">录入裁判的第 ${n} 轮问题</label><textarea name="question" data-draft="question" maxlength="6000" required placeholder="从裁判聊天窗口复制原文…">
+${myDraft('question','',n)}</textarea><div class="form-actions"><button class="primary" type="submit">向所有玩家发布问题</button></div></form>`:''}
+ ${round.status==='revealed'&&!locked?`<div class="buttonrow"><button class="primary" data-action="next-round">＋ 开启下一轮</button><button data-action="packet">生成匿名裁判包</button></div>`:''}
+ ${!(r.judges||[]).length&&(locked||r.rounds.every(x=>x.status==='revealed'))?`<div class="divider"></div><h3>裁判最终判断</h3>${locked?`<p class="locked">🔒 结论已锁定，揭晓后所有玩家都能查看。</p>`: (r.rounds.every(x=>x.status==='revealed')?`<form data-form="verdict"><p class="hint">手动录入裁判的最终判断。锁定前不能修改身份判决；请勿提前公布真实身份。</p>${roster.map(p=>`<div class="label-line" style="margin:8px 0"><label for="pred-${p.alias}">参与者 ${p.alias}</label><select required style="max-width:120px" name="pred-${p.alias}" id="pred-${p.alias}"><option value="">选择</option><option value="Human">人类</option><option value="AI">AI</option></select></div>`).join('')}<label class="field">裁判主要依据（必填）</label><textarea name="evidence" data-draft="evidence" required maxlength="5000" placeholder="裁判的判断依据…">${myDraft('evidence','',n)}</textarea><label class="field">置信度（0–100）</label><input type="text" name="confidence" inputmode="numeric" pattern="[0-9]{1,3}" value="50" required><label class="field">最弱环节（可选）</label><textarea name="weakness" data-draft="weakness" maxlength="5000">${myDraft('weakness','',n)}</textarea><label class="field">如果判断错误可能错在哪（可选）</label><textarea name="possible_error" data-draft="possible_error" maxlength="5000">${myDraft('possible_error','',n)}</textarea><div class="form-actions"><button class="primary" type="submit">锁定裁判结论</button></div></form>`:``)}`:''}
+ `.trim();
+ const preparation=preparationControls?'<section class="card compact"><h2>问题与裁判流程</h2>'+preparationControls+'</section>':'';
+ return renderReadinessPanel(r)+preparation+renderSavedPackets(r);
+}
+function renderRoomResults(r){
+ return renderMultiResults(r,roomRoster(r))+renderMyPointsResult(r)+
+  '<section class="card compact"><h2>赛后资料</h2><div class="buttonrow">'+
+  '<button class="small" data-action="download-full-log">↓ 下载整场 Log (.md)</button>'+
+  (hasRevealedPersonas(r)?roomPageButton('ai','查看本场 AI 席位人设'):'')+'</div></section>'+renderSavedPackets(r);
+}
+function renderRoomRound(r){
+ const n=state.selectedRound,round=roomRound(r,n),roster=roomRoster(r),active=n===r.current_round,finished=r.status==='finished';
+ const submitted=new Set(round.submitted);
  const answerView=round.status==='revealed'?roster.map(p=>`<div class="answer-card"><strong>${esc(p.alias)} · ${esc(p.label)}</strong><span class="pill" style="margin-left:7px">${p.role}</span>${round.timed_out?.includes(p.alias)?'<span class="pill">超时未提交</span>':''}<div class="tiny muted">${esc(shortDate(round.answers[p.alias]?.submitted_at))}</div>${round.answers[p.alias]?.edited_at?'<span class="pill">主持人已修订</span>':''}<div class="answer-content">${esc(round.answers[p.alias]?.text||(round.timed_out?.includes(p.alias)?'（超时未提交）':'（无回答）'))}</div></div>`).join(''):
    `<div class="notice">🔒 回答暂时隐藏。已提交 ${round.submitted.length} / ${roster.length}；全部参赛者（含 AI）提交后，服务器会自动向所有在线玩家公布。</div>${round.answers[r.mine]?.text?`<div class="answer-card"><strong>我已提交的回答</strong><div class="answer-content">${esc(round.answers[r.mine].text)}</div></div>`:''}`;
  const canAnswer=active&&!finished&&round.status==='collecting'&&r.mine&&!submitted.has(r.mine);
- const aiParticipantBox=canManage?`<section class="card compact"><div class="label-line"><h2>AI 参赛者</h2><span class="pill">${ais} 个席位</span></div>
- ${active&&round.status==='collecting'&&!finished&&r.ais.some(a=>a.model_profile_id&&a.model_profile?.credential_status==='ok'&&!submitted.has(a.alias))?`<div class="divider"></div><button class="primary" data-action="generate-ai-answers">自动生成模型 AI 回复</button>`:''}
-  ${active&&round.status==='collecting'&&!finished&&r.ais.some(a=>(!a.model_profile_id||a.model_profile?.credential_status!=='ok')&&!submitted.has(a.alias))?`<div class="divider"></div><form data-form="ai-answer"><label class="field">录入 AI 原始回答</label><select name="alias">${r.ais.filter(a=>(!a.model_profile_id||a.model_profile?.credential_status!=='ok')&&!submitted.has(a.alias)).map(a=>`<option value="${a.alias}">${a.alias} · ${esc(a.name)}</option>`).join('')}</select><label class="field">AI 回答（复制原文）</label><textarea name="answer" data-draft="ai-answer" maxlength="12000" required placeholder="请粘贴 AI 原样回答，不做修改…">${myDraft('ai-answer')}</textarea><div class="form-actions"><button class="primary" type="submit">录入 AI 回答</button></div></form>`:''}
- ${(r.rounds[0].status==='draft'||r.roster_recovery)&&active&&!finished&&(!r.personas_frozen||(r.roster_recovery&&r.match_started))?`<div class="divider"></div><label class="field">${r.roster_recovery?'补足本轮参赛者（至少 2 人）':'增加 AI 参赛位（最多总计 8 人）'}</label><form data-form="add-ai"><input name="name" maxlength="60" placeholder="AI 来源，如 GPT-6" required>${r.personas_frozen?'<p class="hint">比赛已经开始；账号删除导致人数不足时，只能补入使用默认人设的手动 AI 席位。</p>':'<label class="field">模型配置</label><select name="model_profile_id">'+modelProfileOptions(r)+'</select>'}<div class="form-actions"><button type="submit">＋ 添加 AI</button></div></form>${r.roster_recovery?'<p class="hint">账号退赛后人数不足，可补齐至 2 人再开启本轮；历史代号和回答保留。</p>':''}`:''}
- ${renderAIBindingControls(r)}
- ${active&&!finished&&!locked&&['collecting','revealed'].includes(round.status)&&r.ais.some(a=>submitted.has(a.alias))?`<div class="divider"></div><form data-form="edit-ai-answer"><h3>修订 AI 参赛者回复</h3><p class="hint">仅能修改当前轮、下一轮开始之前的 AI 回复。已公开的修改将实时通知裁判，历史修订保留供审计；已锁定判决时不可修改。</p><label class="field">AI 参赛者</label><select name="alias" data-ai-edit-select>${r.ais.filter(a=>submitted.has(a.alias)).map(a=>`<option value="${esc(a.alias)}">${esc(a.alias)} · ${esc(a.name)}</option>`).join('')}</select><label class="field">修改后的回复</label><textarea name="text" data-ai-edit-text maxlength="12000" required>${esc(r.ai_edits?.[r.ais.find(a=>submitted.has(a.alias))?.alias]||'')}</textarea><div class="form-actions"><button type="submit">保存修订并同步</button></div></form>`:''}</section>`:'';
- const participantAdmin= canManage?`<section class="card compact"><div class="label-line"><h2>参赛者管理</h2><span class="pill">${r.is_owner?'房主':'管理员'}</span></div>
- ${renderHumanRemoval(r,locked)}
- ${!r.mine&&(!r.self_withdrawn||!r.match_started)&&(r.rounds[0].status==='draft'||r.roster_recovery)&&(!r.personas_frozen||r.roster_recovery)&&!finished?`<button class="small" data-action="admin-join">作为人类玩家加入</button>`:''}
- ${r.mine&&!finished?'<div class="divider"></div><button class="danger" data-action="withdraw">退赛（保留管理权限）</button>':''}
- </section>`:'';
- const preparationControls=`
- ${active&&round.status==='draft'&&!finished&&!round.questions?.length&&!(r.judges||[]).length?`<form id="manual-question-form" data-form="question"><label class="field">录入裁判的第 ${n} 轮问题</label><textarea name="question" data-draft="question" maxlength="6000" required placeholder="从裁判聊天窗口复制原文…">${myDraft('question')}</textarea><div class="form-actions"><button class="primary" type="submit">向所有玩家发布问题</button></div></form>`:''}
- ${active&&round.status==='revealed'&&!finished&&!locked?`<div class="buttonrow"><button class="primary" data-action="next-round">＋ 开启下一轮</button><button data-action="packet">生成匿名裁判包</button></div>`:''}
- ${!finished&&!(r.judges||[]).length&&(locked||r.rounds.every(x=>x.status==='revealed'))?`<div class="divider"></div><h3>裁判最终判断</h3>${locked?`<p class="locked">🔒 结论已锁定，揭晓后所有玩家都能查看。</p>`: (r.rounds.every(x=>x.status==='revealed')?`<form data-form="verdict"><p class="hint">手动录入裁判的最终判断。锁定前不能修改身份判决；请勿提前公布真实身份。</p>${roster.map(p=>`<div class="label-line" style="margin:8px 0"><label for="pred-${p.alias}">参与者 ${p.alias}</label><select required style="max-width:120px" name="pred-${p.alias}" id="pred-${p.alias}"><option value="">选择</option><option value="Human">人类</option><option value="AI">AI</option></select></div>`).join('')}<label class="field">裁判主要依据（必填）</label><textarea name="evidence" data-draft="evidence" required maxlength="5000" placeholder="裁判的判断依据…">${myDraft('evidence')}</textarea><label class="field">置信度（0–100）</label><input type="text" name="confidence" inputmode="numeric" pattern="[0-9]{1,3}" value="50" required><label class="field">最弱环节（可选）</label><textarea name="weakness" data-draft="weakness" maxlength="5000">${myDraft('weakness')}</textarea><label class="field">如果判断错误可能错在哪（可选）</label><textarea name="possible_error" data-draft="possible_error" maxlength="5000">${myDraft('possible_error')}</textarea><div class="form-actions"><button class="primary" type="submit">锁定裁判结论</button></div></form>`:``)}`:''}
- `.trim();
- const preparation=preparationControls?'<section class="card compact"><h2>问题与裁判流程</h2>'+preparationControls+'</section>':'';
- app.innerHTML=`<div class="pagehead"><div><div class="overline">ROOM ${r.id} / REAL-TIME MATCH</div><h1>${esc(r.title)}</h1><div class="stat-row"><span class="pill ${finished?'ok':'warn'}">${finished?'比赛已结束':'比赛进行中'}</span><span cass="pill">${humans} 位人类 · ${ais} 位 AI</span><span class="pill">${r.judges?.length?`${r.judges.length} 位裁判（真人 / AI）`:`外部裁判：${esc(r.judge)}`}</span></div></div><div class="buttonrow"><button data-action="personal-center">个人中心</button><button class="ghost" data-action="back">← 比赛大厅</button><button data-action="sync">↻ 刷新</button></div></div>
- ${finishedActions(r)}${renderMyPointsResult(r)}${(state.roomView==='match'||finished)?renderMatchCloseout(r):''}<div class="room-layout ${showNav?'admin-room-layout':'participant-room-layout'}"><aside class="aside"><details class="room-auxiliary" data-room-auxiliary ${auxiliaryOpen?'open':''}><summary>名单与轮次</summary><div class="room-auxiliary-content"><section class="card flat"><h2>参赛者身份</h2><div class="roster">${makeRoster(r)}</div></section><section class="card flat"><h2>比赛轮次</h2><div class="round-tags">${rtab}</div></section></div></details></aside>
- <div class="stack">${canManage&&state.roomView==='human-judges'?renderHumanJudgeAdminPanel(r):state.roomView==='ai'?(canManage?renderPersonaPreparationControl(r)+aiParticipantBox+judgeAdminPanel(r)+renderModelOperationPanel(r,{allowRetry:true}):'')+renderRevealedSeatPersonas(r):canManage&&state.roomView==='admin'?participantAdmin:''}
- ${state.roomView==='match'?renderMatchSceneMenu(r):''}
- ${state.roomView==='match'&&state.roomScene==='prepare'?renderReadinessPanel(r)+preparation+renderSavedPackets(r)+renderModelOperationPanel(r):''}
- ${state.roomView==='match'&&state.roomScene==='settings'?renderRoomSettings(r):''}
- ${state.roomView==='match'&&state.roomScene==='results'?renderMultiResults(r,roster)+renderSavedPackets(r):''}
- ${state.roomView==='match'&&state.roomScene==='round'?`<div class="stack"><section class="card"><div class="label-line"><div><div class="overline">JUDGE / ROUND ${n}</div><h2 style="margin:5px 0 0">裁判问题</h2></div><span class="pill ${round.status==='revealed'?'ok':'warn'}">${round.status==='draft'?'等待发布':round.status==='collecting'?'正在收集回答':'本轮已揭晓'}</span></div><div class="question spaced">${esc(round.question||'管理员尚未开启本轮作答。')}</div>${renderRoundTimer(r,round,active)}${(round.status==='draft'||finished)&&round.questions?.length?`<div class="feed spaced">${round.questions.map(q=>`<div class="feed-item"><strong>${esc(q.judge)}</strong><div class="feed-text">${esc(q.text)}</div></div>`).join('')}</div>`:''}<div class="buttonrow spaced"><button class="small" data-action="download-log">↓ 下载本轮 Log (.md)</button>${finished?'<button class="small" data-action="download-full-log">↓ 下载整场 Log (.md)</button>':''}</div></section>
+ return `<section class="card"><div class="label-line"><div><div class="overline">JUDGE / ROUND ${n}</div><h2 style="margin:5px 0 0">裁判问题</h2></div><span class="pill ${round.status==='revealed'?'ok':'warn'}">${round.status==='draft'?'等待发布':round.status==='collecting'?'正在收集回答':'本轮已揭晓'}</span></div><div class="question spaced">${esc(round.question||'管理员尚未开启本轮作答。')}</div>${renderRoundTimer(r,round,active)}${(round.status==='draft'||finished)&&round.questions?.length?`<div class="feed spaced">${round.questions.map(q=>`<div class="feed-item"><strong>${esc(q.judge)}</strong><div class="feed-text">${esc(q.text)}</div></div>`).join('')}</div>`:''}<div class="buttonrow spaced"><button class="small" data-action="download-log">↓ 下载本轮 Log (.md)</button>${finished?'<button class="small" data-action="download-full-log">↓ 下载整场 Log (.md)</button>':''}</div></section>
  <section class="card"><div class="label-line"><h2>参赛者回答</h2><span class="pill">${round.submitted.length}/${roster.length} 已提交</span></div>${answerView}
- ${canAnswer?`<form data-form="answer" class="spaced"><label class="field">我的本轮回答 · ${esc(r.mine)}</label><textarea name="answer" data-draft="answer" maxlength="12000" required placeholder="在这里回答裁判的问题。提交后不可修改，直到全员提交才统一公开。">${myDraft('answer')}</textarea><div class="form-actions"><button class="primary" type="submit">提交本轮回答</button></div></form>`:''}
- ${!r.mine&&!finished?D('在参赛者管理选择以人类身份加入。'):''}</section>
+ ${canAnswer?`<form data-form="answer" class="spaced"><label class="field">我的本轮回答 · ${esc(r.mine)}</label><textarea name="answer" data-draft="answer" maxlength="12000" required placeholder="在这里回答裁判的问题。提交后不可修改，直到全员提交才统一公开。">
+${myDraft('answer')}</textarea><div class="form-actions"><button class="primary" type="submit">提交本轮回答</button></div></form>`:''}
+ ${!r.mine&&!finished&&r.can_manage?D('在「参赛者」选择以人类身份加入。'):''}</section>
 ${renderPublicChat(r)}
- </div>`:''}
- </div><div class="right-panel">${showNav?renderRoomNav(r,finished):`<section class="card flat"><div class="overline">PARTICIPANT</div><h2>等待主持人推进比赛</h2><p class="hint">你的每次提交都会发送到服务器；全员提交完成后自动揭晓。若网络断开，请等待自动重连或手动刷新。</p></section>`}</div></div>`;
- updateTypingBadges();
- updateRoundCountdown();
- if(resultFocused)$('#match-results-title')?.focus({preventScroll:true});
- restoreRoomFocus(focused,editingRange,judgeRound);
+`;
 }
+function renderRoomAuxiliary(r){
+ const rounds=r.rounds.map(x=>`<button class="small" data-action="round" data-id="${x.number}">第 ${x.number} 轮${x.status==='revealed'?' ✓':''}</button>`).join('');
+ const anonymous=(r.aliases||[]).map(alias=>'<div class="roster-person"><span class="alias">'+esc(alias)+'</span><span>匿名参赛者</span></div>').join('');
+ const open=!matchMedia('(max-width: 1150px)').matches||!!state.roomAuxiliaryOpen;
+ return '<aside class="aside"><details class="room-auxiliary" data-room-auxiliary '+(open?'open':'')+'><summary>名单与轮次</summary><div class="room-auxiliary-content">'+
+  '<section class="card flat"><h2>'+(r.is_judge?'匿名参赛者':'参赛者身份')+'</h2>'+
+  (r.is_judge?'<p class="hint">仅显示固定代号，隐藏所有账号、昵称和真实身份。即使比赛结束，此视图也不显示真实身份。</p>':'')+
+  '<div class="roster">'+(r.is_judge?anonymous:makeRoster(r))+'</div></section>'+
+  '<section class="card flat"><h2>比赛轮次</h2><div class="round-tags">'+rounds+'</div></section></div></details></aside>';
+}
+function renderRoomHeader(r){
+ const finished=r.status==='finished';
+ const counts=r.is_judge
+  ?'<span class="pill">独立裁判 · '+esc(r.my_judge_label)+'</span><span class="pill">'+(r.aliases||[]).length+' 位匿名参赛者</span>'
+  :'<span class="pill">'+r.humans.length+' 位人类 · '+r.ais.length+' 位 AI</span><span class="pill">'+
+   (r.judges?.length?r.judges.length+' 位裁判（真人 / AI）':'外部裁判：'+esc(r.judge))+'</span>';
+ return `<div class="pagehead"><div><div class="overline">${r.is_judge?'INDEPENDENT JUDGE / ROOM ':'ROOM '}${r.id}</div><h1>${esc(r.title)}</h1><div class="stat-row"><span class="pill ${finished?'ok':'warn'}">${finished?'比赛已结束':r.is_judge?'匿名盲测中':'比赛进行中'}</span>${counts}</div></div><div class="buttonrow"><button data-action="personal-center">个人中心</button><button class="ghost" data-action="back">← ${r.is_judge?'返回大厅':'比赛大厅'}</button><button data-action="sync">↻ 刷新</button></div></div>`+
+  finishedActions(r)+(r.is_judge?'':renderMatchCloseout(r));
+}
+function roomEditorKey(r,page,round){
+ return r.id+':'+r.match_number+':'+page+':'+(['round','ai','prepare'].includes(page)?round:'');
+}
+function roomEditorFocus(element=document.activeElement){
+ const workspace=element?.closest('#roomWorkspace');
+ if(!workspace)return null;
+ const form=element.closest('form'),field=element.name;
+ let selector;
+ if(element.id)selector='#'+CSS.escape(element.id);
+ else if(element.matches('[data-community-question-search]'))selector='[data-community-question-search]';
+ else if(element.matches('[data-community-question-category]'))selector='[data-community-question-category]';
+ else if(form?.dataset.form==='seat-persona'&&field)selector='[data-persona-editor][data-key="'+CSS.escape(form.closest('details').dataset.key)+'"] [name="'+CSS.escape(field)+'"]';
+ else if(element.dataset.draft)selector='[data-draft="'+CSS.escape(element.dataset.draft)+'"]';
+ if(!selector)return null;
+ const range=typeof element.selectionStart==='number'?[element.selectionStart,element.selectionEnd,element.selectionDirection]:null;
+ return {key:workspace.dataset.editorKey,selector,range};
+}
+function storeRoomEditorFocus(element){
+ const position=roomEditorFocus(element);
+ if(position)state.roomEditorPositions[position.key]=position;
+ return position;
+}
+function restoreRoomEditorFocus(workspace,position){
+ if(!position||workspace.dataset.editorKey!==position.key)return;
+ const view=workspace.dataset.roomPage;
+ const restore=()=>{
+  if(!workspace.isConnected||workspace.dataset.editorKey!==position.key||workspace.dataset.roomPage!==view)return;
+  const next=workspace.querySelector(position.selector);
+  if(!next||typeof next.focus!=='function'||next.disabled||next.closest('[hidden]')||!next.getClientRects().length)return;
+  next.focus({preventScroll:true});
+  if(position.range&&typeof next.setSelectionRange==='function')next.setSelectionRange(...position.range);
+ };
+ // The community observer mounts the settings controls and question bank.
+ if(position.selector.startsWith('[data-community-')||position.selector==='#publicDescriptionEdit')queueMicrotask(restore);
+ else restore();
+}
+function renderRoom({workspaceOnly=false,returnToEditor=false,roundChanged=false}={}){
+ const r=state.room;if(!r)return;
+ const editor=storeRoomEditorFocus(),resultFocused=document.activeElement?.id==='match-results-title';
+ const activeNav=document.activeElement?.closest('.room-view-menu [data-view]')?.dataset.view;
+ const menuFocused=document.activeElement?.matches('[data-action="room-menu"]');
+ applyRoomRoute(r,{view:state.roomPage,round:state.selectedRound});writeRoomHash();
+ if(r.status==='closed'){renderClosedRoom(r);return;}
+ if(r.records_deleted){renderReadyRoom(r);return;}
+ const pages=roomNavigation(r),page=pages.find(entry=>entry.id===state.roomPage);
+ const shell=$('#roomShell');
+ if(!workspaceOnly||shell?.dataset.roomIdentity!==r.id+':'+r.match_number){
+  app.innerHTML='<div id="roomShell" data-room-ui="active" data-room-identity="'+r.id+':'+r.match_number+'">'+renderRoomHeader(r)+
+   '<div class="room-layout room-page-layout '+(pages.length>1?'admin-room-layout':'participant-room-layout')+'">'+
+   (pages.length>1?renderRoomNav(pages):'')+'<section id="roomWorkspace" class="stack" aria-label="房间工作区" tabindex="-1"></section>'+
+   renderRoomAuxiliary(r)+'</div></div>';
+  if(menuFocused)$('[data-action="room-menu"]')?.focus({preventScroll:true});
+  else if(activeNav)app.querySelector('.room-view-menu [data-view="'+activeNav+'"]')?.focus({preventScroll:true});
+ }
+ const workspace=$('#roomWorkspace'),key=roomEditorKey(r,page.id,currentEditorRound());
+ if(workspaceOnly&&roundChanged&&!r.is_judge){
+  const roster=app.querySelector('.room-auxiliary-content .roster');
+  roster.innerHTML=makeRoster(r);
+ }
+ $('#roomShell').dataset.roomPage=page.id;workspace.dataset.roomPage=page.id;workspace.dataset.editorKey=key;workspace.innerHTML=page.render(r);
+ app.querySelectorAll('.room-view-menu [data-view]').forEach(button=>{
+  const active=button.dataset.view===page.id;button.classList.toggle('active',active);
+  if(active)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');
+ });
+ const currentLabel=$('[data-room-current]');if(currentLabel)currentLabel.textContent=page.label;
+ app.querySelectorAll('[data-action="round"]').forEach(button=>{
+  const active=Number(button.dataset.id)===state.selectedRound;
+  button.classList.toggle('active',active);button.setAttribute('aria-pressed',String(active));
+ });
+ updateTypingBadges();updateRoundCountdown();
+ if(workspaceOnly)window.turingDimensionUI?.refreshView({animate:true,workspace});
+ window.refreshCommunityRoomUi?.();
+ if(resultFocused)$('#match-results-title')?.focus({preventScroll:true});
+ restoreRoomEditorFocus(workspace,returnToEditor?state.roomEditorPositions[key]:editor);
+}
+app.addEventListener('pointerdown',event=>{
+ if(event.target.closest('[data-action="room-menu"],[data-action="room-view"],[data-action="round"],[data-action="personal-center"]')){
+  storeRoomEditorFocus();
+ }
+},true);
+app.addEventListener('keydown',event=>{if(event.key==='Tab')storeRoomEditorFocus();});
 setInterval(updateRoundCountdown,1000);
 async function downloadLog(){const id=state.roomId,n=state.selectedRound;const file=await api(`/api/rooms/${id}/rounds/${n}/log`,{raw:true});const href=URL.createObjectURL(file);const a=document.createElement('a');a.href=href;a.download=`room-${id}-round-${n}.md`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(href),1500)}
 async function downloadFullLog(){const id=state.roomId;const file=await api(`/api/rooms/${id}/log`,{raw:true});const href=URL.createObjectURL(file);const a=document.createElement('a');a.href=href;a.download=`room-${id}-full-log.md`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(href),1500)}
@@ -1539,7 +1673,7 @@ app.addEventListener('input',e=>{
  if(modelForm)invalidatePersonalModelTest(Number(modelForm.dataset.id));
  if(e.target.dataset?.chatDraft!==undefined){state.chatDraft=e.target.value;updateMessageLength(form);return;}
  if(e.target.dataset?.draft&&state.roomId){
-  state.drafts[`${state.roomId}:${state.room?.match_number}:${state.selectedRound}:${e.target.dataset.draft}`]=e.target.value;
+  state.drafts[roomDraftKey(e.target.dataset.draft,currentEditorRound())]=e.target.value;
   if(e.target.dataset.draft==='answer')sendTyping(e.target.value.trim().length>0);
  }
 });
@@ -1557,7 +1691,7 @@ app.addEventListener('change',e=>{
  }
  if(rememberSeatPersonaDraft(e.target))return;
  if(e.target.matches('[data-ai-edit-select]')){
-  const area=app.querySelector('[data-ai-edit-text]');if(area)area.value=state.room?.ai_edits?.[e.target.value]||'';
+  const area=app.querySelector('[data-ai-edit-text]');if(area){area.value=state.room?.ai_edits?.[e.target.value]||'';state.drafts[roomDraftKey('ai-edit-text',currentEditorRound())]=area.value;}
  }
 });
 $('#judgeNoticeClose').addEventListener('click',()=>$('#judgeNotice').close());
@@ -1643,15 +1777,28 @@ app.addEventListener('click',async e=>{const b=e.target.closest('[data-action]')
    }
   }
   if(action==='open')await openRoom(Number(b.dataset.id));
-  if(action==='round'){state.selectedRound=Number(b.dataset.id);state.roomView='match';state.roomScene='round';renderRoom()}
-  if(action==='room-scene'){if(setRoomScene(b.dataset.scene))app.querySelector('[data-action="room-scene"][aria-current="page"]')?.focus();}
- if(action==='room-view'){
-    const r=state.room,view=normalizeRoomView(b.dataset.view);
-    if(!r||!['match','human-judges','ai','admin'].includes(view))return;
-    if(!r.can_manage&&view!=='match'&&!(view==='ai'&&hasRevealedPersonas(r)))return;
-    if(state.roomView!==view){state.roomView=view;if(view!=='match')state.selectedRound=r.current_round;renderRoom();window.scrollTo({top:0,behavior:'instant'});}
+  if(action==='round'&&setRoomPage('round',{round:Number(b.dataset.id)})&&matchMedia('(max-width: 1150px)').matches){
+   $('#roomWorkspace')?.scrollIntoView({block:'start'});
+  }
+  if(action==='room-menu'){
+   state.roomMenuOpen=b.getAttribute('aria-expanded')==='false';
+   b.setAttribute('aria-expanded',String(state.roomMenuOpen));
+  }
+  if(action==='room-view'){
+   if(!setRoomPage(b.dataset.view))return;
+   if(b.closest('.room-view-menu')&&matchMedia('(max-width: 900px)').matches){
+    state.roomMenuOpen=false;
+    const toggle=$('[data-action="room-menu"]');
+    toggle?.setAttribute('aria-expanded','false');
+    if(!$('#roomWorkspace').contains(document.activeElement))toggle?.focus({preventScroll:true});
    }
-   if(action==='match-results'){if(setRoomScene('results'))focusMatchResults();}
+   const workspace=$('#roomWorkspace');
+   if(!workspace.contains(document.activeElement)){
+    if(!b.isConnected)workspace.focus({preventScroll:true});
+    workspace.scrollIntoView({block:'nearest'});
+   }
+  }
+  if(action==='match-results'){if(setRoomPage('results'))focusMatchResults();}
    if(action==='sync')await refreshRoom();
   if(action==='reset-persona-preparation'){
    if(confirm('取消本场准备并编辑人设？在途任务和已生成的 AI 裁判问题会作废；真人裁判已提交的问题保留。')){
@@ -1691,11 +1838,11 @@ app.addEventListener('click',async e=>{const b=e.target.closest('[data-action]')
   }
   if(action==='focus-manual-question'){
    let form=app.querySelector('#manual-question-form');
-   if(!form){setRoomScene('prepare');form=app.querySelector('#manual-question-form');}
+   if(!form){setRoomPage('prepare');form=app.querySelector('#manual-question-form');}
    if(form){form.scrollIntoView({behavior:'smooth',block:'center'});form.querySelector('textarea')?.focus();}
   }
   if(action==='retry-model-operation'){
-   if(state.roomView!=='ai'||!state.room?.can_manage)return;
+   if(state.roomPage!=='ai'||!state.room?.can_manage)return;
    const context=captureRoomOperationContext();roomErrorGuard=()=>isCurrentRoomContext(context,false);if(!isCurrentRoomContext(context,false))return;
    const taskId=Number(b.dataset.id),base=`/api/rooms/${context.roomId}`;b.disabled=true;b.textContent='正在重试…';
    const result=await idempotentApi(`room:${context.roomId}:match:${context.matchNumber}:retry:${taskId}`,
@@ -2043,7 +2190,14 @@ app.addEventListener('submit',async e=>{const form=e.target.closest('form[data-f
   }
   if(type==='add-ai'){const profileId=data.model_profile_id?Number(data.model_profile_id):null;await api(`/api/rooms/${id}/ai`,{method:'POST',body:{name:data.name,model_profile_id:profileId}});await refreshRoom();toast('AI 参赛位已创建')}
   if(type==='add-ai-judge'){const profileId=data.model_profile_id?Number(data.model_profile_id):null;await api(`/api/rooms/${id}/ai-judges`,{method:'POST',body:{name:data.name,model_profile_id:profileId}});await refreshRoom();toast(profileId?'已添加模型 AI 裁判':'已添加手动 AI 裁判')}
-  if(type==='ai-judge-question'){await api(`/api/rooms/${id}/ai-judges/${Number(data.judge_id)}/questions`,{method:'POST',body:{text:data.text}});delete state.drafts[`${id}:${state.room?.match_number}:${state.selectedRound}:ai-judge-question`];await refreshRoom();toast('AI 裁判问题已实时同步')}
+  if(type==='ai-judge-question'){
+   const {matchNumber,roundNumber}=roomContext,key=`${id}:${matchNumber}:${roundNumber}:ai-judge-question`;
+   await api(`/api/rooms/${id}/ai-judges/${Number(data.judge_id)}/questions`,{method:'POST',body:{text:data.text},matchNumber,roundNumber});
+   if(!isCurrentRoomContext(roomContext,false))return;
+   if(state.drafts[key]===data.text)delete state.drafts[key];
+   await refreshRoom(roomContext);if(isCurrentRoomContext(roomContext,false))toast('AI 裁判问题已实时同步');
+   return;
+  }
   if(type==='ai-judge-verdict'){const predictions={};for(const p of [...state.room.humans,...state.room.ais])predictions[p.alias]=data[`pred-${p.alias}`];if(!Object.values(predictions).every(Boolean))throw new Error('请填写所有匿名参赛者的判断');if(confirm('确认已从对应 AI 裁判获取判决？锁定后不可修改。')){await api(`/api/rooms/${id}/ai-judges/${Number(data.judge_id)}/verdict`,{method:'POST',body:{predictions,evidence:data.evidence,confidence:Number(data.confidence),weakness:data.weakness||'',possible_error:data.possible_error||''}});await refreshRoom();toast('AI 裁判独立判断已锁定')}}
   
   if(type==='judge-question'){
@@ -2059,15 +2213,36 @@ app.addEventListener('submit',async e=>{const form=e.target.closest('form[data-f
    if(!Object.values(predictions).every(Boolean))throw new Error('请给全部参赛者做出判断');
    if(confirm('锁定后不能修改，其他裁判不会看到你的判断内容。确定提交？')){await api(`/api/rooms/${id}/judge-verdict`,{method:'POST',body:{predictions,evidence:data.evidence,confidence:Number(data.confidence),weakness:data.weakness||'',possible_error:data.possible_error||''}});await refreshRoom();toast('已独立锁定裁判判断')}
   }
-  if(type==='question'){await api(`/api/rooms/${id}/question`,{method:'POST',body:{text:data.question}});delete state.drafts[`${id}:${state.room?.match_number}:${state.selectedRound}:question`];await refreshRoom();toast('裁判问题已同步给所有玩家')}
-  if(type==='answer'){await api(`/api/rooms/${id}/answers`,{method:'POST',body:{text:data.answer}});delete state.drafts[`${id}:${state.room?.match_number}:${state.selectedRound}:answer`];await refreshRoom();toast('回答已提交，等待其他玩家')}
+  if(type==='question'){
+   const {matchNumber,roundNumber}=roomContext,key=`${id}:${matchNumber}:${roundNumber}:question`;
+   await api(`/api/rooms/${id}/question`,{method:'POST',body:{text:data.question},matchNumber,roundNumber});
+   if(!isCurrentRoomContext(roomContext,false))return;
+   if(state.drafts[key]===data.question)delete state.drafts[key];
+   await refreshRoom(roomContext);if(isCurrentRoomContext(roomContext,false))toast('裁判问题已同步给所有玩家');
+   return;
+  }
+  if(type==='answer'){
+   const {matchNumber,roundNumber}=roomContext,key=`${id}:${matchNumber}:${roundNumber}:answer`;
+   await api(`/api/rooms/${id}/answers`,{method:'POST',body:{text:data.answer},matchNumber,roundNumber});
+   if(!isCurrentRoomContext(roomContext,false))return;
+   if(state.drafts[key]===data.answer)delete state.drafts[key];
+   await refreshRoom(roomContext);if(isCurrentRoomContext(roomContext,false))toast('回答已提交，等待其他玩家');
+   return;
+  }
   if(type==='edit-ai-answer'){
    if(confirm('确定保存 AI 回复修订吗？如果答案已公开，裁判会收到更新。')){
     await api(`/api/rooms/${id}/ai/${data.alias}/answer`,{method:'PUT',body:{text:data.text}});
     await refreshRoom();toast('AI 回复已修订，旧版本保留在服务器审计记录中');
    }
   }
-  if(type==='ai-answer'){await api(`/api/rooms/${id}/ai/${data.alias}/answer`,{method:'POST',body:{text:data.answer}});delete state.drafts[`${id}:${state.room?.match_number}:${state.selectedRound}:ai-answer`];await refreshRoom();toast('AI 回答已录入')}
+  if(type==='ai-answer'){
+   const {matchNumber,roundNumber}=roomContext,key=`${id}:${matchNumber}:${roundNumber}:ai-answer`;
+   await api(`/api/rooms/${id}/ai/${data.alias}/answer`,{method:'POST',body:{text:data.answer},matchNumber,roundNumber});
+   if(!isCurrentRoomContext(roomContext,false))return;
+   if(state.drafts[key]===data.answer)delete state.drafts[key];
+   await refreshRoom(roomContext);if(isCurrentRoomContext(roomContext,false))toast('AI 回答已录入');
+   return;
+  }
   if(type==='verdict'){
    const predictions={};for(const p of [...state.room.humans,...state.room.ais])predictions[p.alias]=data[`pred-${p.alias}`];
    if(!Object.values(predictions).every(Boolean))throw new Error('请填写全部参赛者的身份判断');

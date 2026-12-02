@@ -91,12 +91,8 @@
 
   function detectView() {
     if (app.querySelector('.auth')) return { view: 'login', roomView: '' };
-    if (app.querySelector('.room-layout, .room-view-menu, .round-timer, .question')) {
-      const activeRoomNav = app.querySelector(
-        '.room-view-menu [data-action="room-view"].active[data-view], ' +
-        '.room-view-menu [data-action="room-view"][aria-current="page"][data-view]'
-      );
-      return { view: 'room', roomView: activeRoomNav?.dataset.view || 'match' };
+    if (app.querySelector('[data-room-ui]')) {
+      return { view: 'room', roomView: app.querySelector('#roomWorkspace')?.dataset.roomPage || 'round' };
     }
     if (app.querySelector('.personal-layout, #dmPanel, .personal-model-card, .uid-row')) {
       return { view: 'center', roomView: '' };
@@ -107,7 +103,12 @@
   let activeView = '';
   let activeRoomView = '';
 
-  function syncView(animate) {
+  const roomNodes = {
+    round: 'match', prepare: 'match', results: 'match', participants: 'admin',
+    'human-judges': 'human-judges', ai: 'ai', settings: 'admin'
+  };
+
+  function syncView(animate, workspace) {
     const next = detectView();
     const changed = next.view !== activeView || next.roomView !== activeRoomView;
     document.body.dataset.view = next.view;
@@ -117,7 +118,7 @@
     const activeNodeClass = next.view === 'lobby'
       ? 'node-lobby'
       : next.view === 'room'
-        ? `node-${next.roomView}`
+        ? `node-${roomNodes[next.roomView] || 'match'}`
         : '';
     scene.querySelectorAll('.constellation-node').forEach(node => {
       node.classList.toggle(
@@ -127,7 +128,8 @@
     });
 
     if (animate && changed && !reducedMotion.matches) {
-      [...app.children].forEach((target, index) => {
+      const targets = workspace ? [...workspace.children] : [...app.children];
+      targets.forEach((target, index) => {
         if (typeof target.animate !== 'function') return;
         target.animate([
           { opacity: 0, transform: 'translate3d(0, 9px, 0)', filter: 'blur(2px)' },
@@ -214,7 +216,7 @@
 
   window.turingDimensionUI = Object.freeze({
     version: '1.2.1',
-    refreshView() { syncView(false); },
+    refreshView({ animate = false, workspace } = {}) { syncView(animate, workspace); },
     destroy() {
       observer.disconnect();
       lifecycle.abort();

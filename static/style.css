@@ -18,26 +18,19 @@ main{min-height:calc(100vh - 170px);padding:32px 0 44px}.card{background:var(--p
 .judge-modal::backdrop{background:#171410a8}
 
 /* v1.3.2: right-side navigation with dedicated large working panes. */
-.admin-room-layout{grid-template-columns:235px minmax(0,1fr) 230px}
-.admin-room-layout > .stack{min-width:0}
-.admin-room-layout .right-panel{position:sticky;top:18px;min-width:0}
 .admin-room-layout .room-view-menu{padding:15px}
 .room-view-menu h2{margin:6px 0 14px}
 .room-view-link{display:flex;flex-direction:column;align-items:flex-start;text-align:left;width:100%;margin:8px 0;gap:4px;border-radius:10px;padding:13px 12px;background:var(--pane);border-color:var(--line2);color:var(--dark)}
 .room-view-link span{font-size:.77rem;color:var(--muted);font-weight:400;line-height:1.35}
 .room-view-link.active{background:var(--button);border-color:var(--button);color:var(--buttontext)}
 .room-view-link.active span{color:var(--buttontext);opacity:.84}
-.room-view-hint{margin-top:16px;border-top:1px solid var(--line2);padding-top:11px;font-size:.78rem;color:var(--muted)}
 .packet-panel{border:1px solid var(--line2);border-radius:10px;background:var(--pane)}
 .packet-panel summary{cursor:pointer;padding:12px 14px;color:var(--brand);font-size:1rem}
 .packet-panel summary .pill{margin-left:10px;font-weight:400}
 .packet-panel summary:focus-visible{outline:3px solid var(--brand2);outline-offset:2px;border-radius:10px}
 .packet-panel-body{padding:0 14px 14px}
 /* Work forms live in the wider center column rather than the cramped right rail. */
-.admin-room-layout .stack > .card textarea{min-height:125px}
-@media(max-width:1150px){.admin-room-layout{grid-template-columns:195px minmax(0,1fr) 185px;gap:13px}.admin-room-layout .right-panel{grid-column:auto}.admin-room-layout .room-view-menu{padding:12px}.room-view-link{padding:12px 9px}}
-@media(max-width:900px){.admin-room-layout{display:flex;flex-direction:column}.admin-room-layout .right-panel{order:-3;position:static;width:100%;margin:0}.admin-room-layout > .stack{order:-2;width:100%}.admin-room-layout .aside{order:-1;width:100%}.room-view-menu{display:flex;flex-wrap:wrap;align-items:center;gap:7px}.room-view-menu h2,.room-view-menu .overline,.room-view-hint{display:none}.room-view-link{width:auto;flex:1 1 150px;margin:0;min-width:0}}
-@media(max-width:740px){.admin-room-layout > .stack,.admin-room-layout > .aside,.admin-room-layout > .right-panel{margin-top:0}.admin-room-layout > .stack,.admin-room-layout > .aside{margin-top:14px}.room-view-link span{font-size:.7rem}.admin-room-layout .room-view-menu{padding:10px}.admin-room-layout .stack > .card textarea{min-height:115px}}
+#roomWorkspace > .card textarea{min-height:115px}
 
 
 /* Room public chat and account personal center */
@@ -212,9 +205,6 @@ main{min-height:calc(100vh - 170px);padding:32px 0 44px}.card{background:var(--p
  .profile-nav-group + .profile-nav-group{border:0;margin:0;padding:0}
 }
 
-.match-scene-menu{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 12px}
-.match-scene-menu button{flex:1 0 auto}
-.match-scene-menu button.active,.match-scene-menu button.active:hover:not(:disabled){background:var(--cobalt);border-color:var(--cobalt);color:var(--buttontext);box-shadow:none}
 .member-management-row{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin:8px 0}
 /* 2026-11-30 workspace layout: compact lobby, left room navigation, wide work area. */
 main#app { min-width: 0; }
@@ -271,10 +261,6 @@ main#app { min-width: 0; }
 /* The manager's navigation sits left; the question/answer workspace owns the width. */
 .room-layout { gap:16px; min-width:0; }
 .room-layout>* { min-width:0; }
-.admin-room-layout { grid-template-columns:minmax(195px,215px) minmax(0,1fr) minmax(185px,205px); gap:16px; }
-.admin-room-layout>.right-panel { grid-column:1; grid-row:1; position:sticky; top:16px; min-width:0; }
-.admin-room-layout>.stack { grid-column:2; grid-row:1; min-width:0; }
-.admin-room-layout>.aside { grid-column:3; grid-row:1; position:sticky; top:16px; min-width:0; }
 .admin-room-layout .room-view-menu { padding:13px; }
 .admin-room-layout .room-view-link { padding:10px 11px; margin:5px 0; }
 .admin-room-layout .room-view-link.active { background:var(--button); border-color:var(--button); color:var(--buttontext); }
@@ -286,13 +272,6 @@ main#app { min-width: 0; }
 .room-auxiliary-content>.card h2 { font-size:1rem; margin-bottom:9px; }
 .room-auxiliary-content .roster-person { padding:7px; border-radius:7px; }
 .room-auxiliary-content .alias { width:28px; height:28px; }
-.participant-room-layout { grid-template-columns:minmax(0,1fr) minmax(190px,220px); }
-.participant-room-layout>.right-panel { grid-column:1 / -1; grid-row:1; }
-.participant-room-layout>.stack { grid-column:1; grid-row:2; }
-.participant-room-layout>.aside { grid-column:2; grid-row:2; }
-.judge-room-layout { grid-template-columns:minmax(190px,215px) minmax(0,1fr) minmax(250px,285px); }
-.judge-room-layout>.aside { position:sticky; top:16px; }
-.judge-room-layout>.stack,.judge-room-layout>.right-panel { min-width:0; }
 
 /* Personal center: narrow grouped navigation, consistent and wider content column. */
 .personal-layout { grid-template-columns:minmax(190px,215px) minmax(0,1fr); gap:24px; }
@@ -305,22 +284,9 @@ main#app { min-width: 0; }
 #profileContent>.card { width:100%; max-width:none; }
 #profileContent:is([data-section="basic"],[data-section="requests"])>.card { max-width:58rem; }
 @media(max-width:1150px) {
- .admin-room-layout { grid-template-columns:200px minmax(0,1fr); gap:14px; }
- .admin-room-layout>.right-panel { grid-column:1; grid-row:1; }
- .admin-room-layout>.stack { grid-column:2; grid-row:1; }
- .admin-room-layout>.aside { grid-column:2; grid-row:2; position:static; }
  .admin-room-layout .room-view-menu { padding:11px; }
  .room-auxiliary>summary { display:flex; align-items:center; justify-content:space-between; }
  .room-auxiliary-content>.card { padding:12px; }
- .participant-room-layout { grid-template-columns:minmax(0,1fr); }
- .participant-room-layout>.right-panel,.participant-room-layout>.stack,.participant-room-layout>.aside { grid-column:1; }
- .participant-room-layout>.right-panel { grid-row:1; }
- .participant-room-layout>.stack { grid-row:2; }
- .participant-room-layout>.aside { grid-row:3; }
- .judge-room-layout { grid-template-columns:190px minmax(0,1fr); }
- .judge-room-layout>.right-panel { grid-column:2; grid-row:2; }
- .judge-room-layout>.stack { grid-column:2; grid-row:1; }
- .judge-room-layout>.aside { grid-column:1; grid-row:1 / span 2; }
 }
 @media(max-width:900px) {
  .personal-layout { grid-template-columns:minmax(0,1fr); gap:12px; }
@@ -336,16 +302,6 @@ main#app { min-width: 0; }
  .lobby-room-actions>button { white-space:nowrap; }
  .lobby-more { align-self:flex-end; }
  .completed-record-row { grid-template-columns:minmax(0,1fr) auto; }
- .admin-room-layout,.participant-room-layout,.judge-room-layout { display:flex; flex-direction:column; gap:12px; }
- .admin-room-layout>.right-panel { order:-3; position:static; width:100%; }
- .admin-room-layout>.stack { order:-2; width:100%; }
- .admin-room-layout>.aside { order:-1; width:100%; position:static; }
- .participant-room-layout>.right-panel { order:-3; width:100%; }
- .participant-room-layout>.stack { order:-2; width:100%; }
- .participant-room-layout>.aside { order:-1; width:100%; }
- .judge-room-layout>.stack { order:-3; width:100%; }
- .judge-room-layout>.right-panel { order:-2; width:100%; }
- .judge-room-layout>.aside { order:-1; width:100%; position:static; }
  .room-auxiliary>summary { display:flex; }
  .room-auxiliary-content { gap:10px; }
  .room-auxiliary-content>.card { padding:12px; }
@@ -358,4 +314,49 @@ main#app { min-width: 0; }
  .lobby-room-meta .pill { font-size:.72rem; }
  .lobby-create-body { padding:0 13px 14px; }
  .lobby-create-details>summary { padding:14px; }
+}
+
+
+/* Room workspaces: one left menu, with the roster and rounds on the right. */
+.room-page-layout { align-items:start; }
+#roomShell:not([data-room-page="round"],[data-room-page="prepare"]) .match-closeout[data-pending-closeout] { display:none; }
+.room-page-layout.admin-room-layout { grid-template-columns: minmax(180px, 220px) minmax(0, 1fr) minmax(185px, 230px); }
+.room-page-layout.participant-room-layout { grid-template-columns:minmax(0,1fr) minmax(185px,230px); }
+.room-page-layout > #roomWorkspace { min-width:0; width:100%; grid-column:1; grid-row:1; }
+.room-page-layout > .room-view-menu { grid-column:1; grid-row:1; }
+.room-page-layout > .aside { grid-column:2; grid-row:1; }
+.room-page-layout.admin-room-layout > #roomWorkspace { grid-column:2; }
+.room-page-layout.admin-room-layout > .aside { grid-column:3; }
+.room-page-layout > .room-view-menu,.room-page-layout > .aside { position:sticky; top:16px; min-width:0; }
+.room-menu-toggle { display:none; }
+.room-view-menu #roomNavGroups { display:grid; gap:14px; }
+.room-view-menu h2.room-nav-group-title { margin:0 0 5px; color:var(--muted); font-size:.72rem; font-weight:650; }
+.room-page-layout .room-view-menu .room-view-link { width:100%; margin:0 0 3px; padding:9px 10px; min-height:37px; }
+.room-page-layout .room-view-menu .room-view-link:last-child { margin-bottom:0; }
+.room-page-layout .room-auxiliary-content .roster-person { flex-wrap:wrap; }
+.room-page-layout .room-auxiliary-content .person-left { flex:1 1 120px; }
+.room-page-layout #roomWorkspace input,.room-page-layout #roomWorkspace textarea,.room-page-layout #roomWorkspace select { min-width:0; max-width:100%; }
+
+@media(max-width:1150px) {
+ .room-page-layout.admin-room-layout { grid-template-columns:minmax(170px,195px) minmax(0,1fr); }
+ .room-page-layout.participant-room-layout { grid-template-columns:minmax(0,1fr); }
+ .room-page-layout > #roomWorkspace { grid-row:1; }
+ .room-page-layout > .aside,.room-page-layout.admin-room-layout > .aside { grid-column:-2; grid-row:2; position:static; }
+}
+@media(max-width:900px) {
+ .room-page-layout.admin-room-layout,.room-page-layout.participant-room-layout { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; }
+ .room-page-layout > .room-view-menu,.room-page-layout > #roomWorkspace,.room-page-layout > .aside,
+ .room-page-layout.admin-room-layout > #roomWorkspace,.room-page-layout.admin-room-layout > .aside { grid-column:1; margin:0; }
+ .room-page-layout > .room-view-menu { grid-row:1; display:block; position:static; width:100%; padding:9px; }
+ .room-page-layout > #roomWorkspace { grid-row:2; }
+ .room-page-layout > .aside,.room-page-layout.admin-room-layout > .aside { grid-row:3; }
+ .room-view-menu .room-menu-toggle { display:flex; width:100%; align-items:center; justify-content:space-between; gap:7px; text-align:left; }
+ .room-view-menu .room-menu-toggle::after { content:'＋'; }
+ .room-view-menu .room-menu-toggle[aria-expanded="true"]::after { content:'−'; }
+ .room-view-menu .room-menu-toggle[aria-expanded="false"] + #roomNavGroups { display:none; }
+ .room-view-menu #roomNavGroups { margin-top:10px; }
+ .room-view-menu h2.room-nav-group-title { display:block; }
+ .room-page-layout .room-nav-group { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px; }
+ .room-page-layout .room-nav-group-title { grid-column:1/-1; }
+ .room-page-layout .room-view-menu .room-view-link { margin:0; }
 }
