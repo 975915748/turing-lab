@@ -309,10 +309,11 @@ def test_block_mutations_require_authentication_and_csrf_before_uid_validation(e
 
     for method in ("POST", "DELETE"):
         path = "/api/me/blocks/not-a-uid"
-        response = unauthenticated.request(method, path, json={})
+        headers = {"Origin": "http://testserver"}
+        response = unauthenticated.request(method, path, json={}, headers=headers)
         assert response.status_code == 401
         # A logged-in caller still needs CSRF even when the target UID is invalid.
-        response = authenticated.request(method, path, json={})
+        response = authenticated.request(method, path, json={}, headers=headers)
         assert response.status_code == 403
 
     post(authenticated, "/api/me/blocks/not-a-uid", status=404)
