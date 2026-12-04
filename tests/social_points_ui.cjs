@@ -66,7 +66,7 @@ async function closePersonalCenter(page) {
   await page.locator('[data-action="personal-back"]').click();
 }
 async function switchAccount(page, uid) {
-  await page.locator('#logoutBtn').click();
+  await logout(page);
   await visible(page.locator('form[data-form="login"]'));
   await page.locator('form[data-form="login"] [name="uid"]').fill(uid);
   await page.locator('form[data-form="login"] [name="password"]').fill('browser-password');
@@ -77,6 +77,27 @@ async function openFriendDm(page, uid) {
   await section(page, 'friends');
   await page.locator('#socialFriends [data-action="dm-open"][data-uid="' + uid + '"]').click();
   await visible(page.locator('form[data-form="dm-send"]'));
+}
+
+async function logout(page) {
+  const button=page.locator('[data-action="profile-logout"]');
+  if(!(await button.count())){
+    const profile=page.locator('[data-action="personal-center"]');
+    if(await profile.count()&&await profile.isEnabled())await profile.click();
+  }
+  if(!(await button.count())){
+    const basic=page.locator('[data-profile-section="basic"]');
+    if(await basic.count()){
+      if(!(await basic.isVisible())){
+        const menu=page.locator('[data-action="profile-menu"]');
+        if(await menu.count()&&await menu.getAttribute('aria-expanded')==='false')await menu.click();
+      }
+      await basic.click();
+    }
+  }
+  await button.waitFor({state:'visible'});
+  await button.click();
+  await page.locator('form[data-form="login"]').waitFor();
 }
 
 (async () => {
@@ -467,7 +488,7 @@ async function openFriendDm(page, uid) {
     // until after the account switch; register before releasing that gate.
     const delayedResponsePromise = pageA.waitForResponse(response =>
       response.url().endsWith(delayedPath) && response.request().method() === 'POST', { timeout: 30000 });
-    await pageA.locator('#logoutBtn').click();
+    await logout(pageA);
     await pageA.locator('form[data-form="login"]').waitFor();
     await pageA.locator('form[data-form="login"] [name="uid"]').fill(uidC);
     await pageA.locator('form[data-form="login"] [name="password"]').fill('browser-password');

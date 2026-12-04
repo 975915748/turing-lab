@@ -428,7 +428,7 @@ async function dmNavigationWithoutSocket(browser, a, b, page, uidA, uidB) {
     await section('friends');
     await section('messages');
     const previousAccount=await page.evaluateHandle(()=>({promise:window.navigationDmResult}));
-    await page.locator('#logoutBtn').click();
+    await logout(page);
     const form=page.locator('[data-form="login"]');
     await form.locator('[name=uid]').fill(uidC);
     await form.locator('[name=password]').fill('test-only-password');
@@ -448,6 +448,27 @@ async function dmNavigationWithoutSocket(browser, a, b, page, uidA, uidB) {
     assert.equal(reads.length,readsBeforeSwitch,'late responses cannot mark an old account message read');
     assert.equal(await getUnread(),0);
   }finally{signedOut.release();}
+}
+
+async function logout(page) {
+  const button=page.locator('[data-action="profile-logout"]');
+  if(!(await button.count())){
+    const profile=page.locator('[data-action="personal-center"]');
+    if(await profile.count()&&await profile.isEnabled())await profile.click();
+  }
+  if(!(await button.count())){
+    const basic=page.locator('[data-profile-section="basic"]');
+    if(await basic.count()){
+      if(!(await basic.isVisible())){
+        const menu=page.locator('[data-action="profile-menu"]');
+        if(await menu.count()&&await menu.getAttribute('aria-expanded')==='false')await menu.click();
+      }
+      await basic.click();
+    }
+  }
+  await button.waitFor({state:'visible'});
+  await button.click();
+  await page.locator('form[data-form="login"]').waitFor();
 }
 
 (async () => {
@@ -482,7 +503,7 @@ async function dmNavigationWithoutSocket(browser, a, b, page, uidA, uidB) {
       await page.locator('[data-form="change-password"] [name="new_password"]').fill('A-unsent-password');
       await page.waitForFunction(() => state.social?.friends?.length === 1);
       await dropConnection(page);
-      await otherTab.locator('#logoutBtn').click();
+      await logout(otherTab);
       const form = otherTab.locator('[data-form="login"]');
       await form.locator('[name=uid]').fill(uidC);
       await form.locator('[name=password]').fill('test-only-password');
@@ -515,7 +536,7 @@ async function dmNavigationWithoutSocket(browser, a, b, page, uidA, uidB) {
         await sendDuringSocketCheck(b,third,uidA,probe);
         assert.deepEqual(await page.evaluate(()=>window.accountNotices),[]);
         if(otherTab){
-          await otherTab.locator('#logoutBtn').click();
+          await logout(otherTab);
           const form=otherTab.locator('[data-form="login"]');
           await form.locator('[name=uid]').fill(uidC);
           await form.locator('[name=password]').fill('test-only-password');

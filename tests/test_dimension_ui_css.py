@@ -302,17 +302,38 @@ def test_manager_room_navigation_is_left_of_the_main_workspace():
     assert '.room-menu-toggle[aria-expanded="false"] + #roomNavGroups' in css
 
 
-def test_lobby_prioritizes_join_and_keeps_create_form_collapsible():
+def test_lobby_prioritizes_existing_matches_and_keeps_create_form_collapsible():
     app = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
     community = (ROOT / "static" / "community.js").read_text(encoding="utf-8")
 
-    assert "lobby-action-grid" in app
-    assert "id='joinRoomForm' data-form='join'" in app
-    assert "id='createRoomDetails' class='lobby-create-details'" in app
-    assert "data-action='focus-join-form'" in app
-    assert "data-action='show-create-form'" in app
+    assert 'id="lobbyMyMatches"' in app
+    assert 'id="lobbyJoinSection"' in app
+    assert 'id="joinRoomForm" data-form="join"' in app
+    assert 'id="createRoomDetails"' in app
+    assert "data-lobby-community-anchor" in app
     assert "[data-lobby-community-anchor]" in community
     assert "anchor.after(panels)" in community
+
+
+def test_global_navigation_and_merged_personal_resources_are_present():
+    app = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+    index = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
+    css = DIMENSION_CSS.read_text(encoding="utf-8")
+    dimension = (ROOT / "static" / "dimension-ui.js").read_text(encoding="utf-8")
+
+    assert 'id="globalNav"' in index
+    assert 'id="globalLobby"' in index
+    assert 'id="globalCurrentRoom"' in index
+    assert 'id="globalProfile"' in index
+    assert "function syncGlobalNavigation()" in app
+    assert "function leaveCurrentRoom()" in app
+    assert "if(section==='model-create')return 'models';" in app
+    assert "if(['requests','search'].includes(section))return 'friends';" in app
+    assert "data-action=\"toggle-model-create\"" in app
+    assert "data-action=\"toggle-friend-search\"" in app
+    assert "{label:'社交'" in app
+    assert ".global-nav button" in css
+    assert "#profileContent" in dimension
 
 
 def test_font_default_moves_to_sixteen_without_overwriting_saved_preference():

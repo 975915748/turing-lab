@@ -94,7 +94,7 @@
     if (app.querySelector('[data-room-ui]')) {
       return { view: 'room', roomView: app.querySelector('#roomWorkspace')?.dataset.roomPage || 'round' };
     }
-    if (app.querySelector('.personal-layout, #dmPanel, .personal-model-card, .uid-row')) {
+    if (app.querySelector('.personal-layout, #profileContent, #dmPanel, .personal-model-card, .uid-row')) {
       return { view: 'center', roomView: '' };
     }
     return { view: 'lobby', roomView: '' };

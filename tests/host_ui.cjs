@@ -35,6 +35,27 @@ async function scene(page,name){
 async function screenshot(page, name) {
   await page.screenshot({ path: path.join(artifacts, name), fullPage: true, animations: 'disabled' });
 }
+async function logout(page) {
+  const button=page.locator('[data-action="profile-logout"]');
+  if(!(await button.count())){
+    const profile=page.locator('[data-action="personal-center"]');
+    if(await profile.count()&&await profile.isEnabled())await profile.click();
+  }
+  if(!(await button.count())){
+    const basic=page.locator('[data-profile-section="basic"]');
+    if(await basic.count()){
+      if(!(await basic.isVisible())){
+        const menu=page.locator('[data-action="profile-menu"]');
+        if(await menu.count()&&await menu.getAttribute('aria-expanded')==='false')await menu.click();
+      }
+      await basic.click();
+    }
+  }
+  await button.waitFor({state:'visible'});
+  await button.click();
+  await page.locator('form[data-form="login"]').waitFor();
+}
+
 (async () => {
   const browserOptions = { headless: true };
   if (process.env.PLAYWRIGHT_CHANNEL !== 'default') browserOptions.channel = process.env.PLAYWRIGHT_CHANNEL || 'msedge';
@@ -614,7 +635,7 @@ async function screenshot(page, name) {
     await scene(page,'round');
     await page.locator('.question').filter({ hasText: '已删裁判保留的问题' }).waitFor();
     // Admin account controls and access to rooms owned by others.
-    await page.locator('#logoutBtn').click();
+    await logout(page);
     await page.locator('[data-action="toggle-legacy-login"]').click();
     await submit(page, 'login', { username: 'browser_admin', password: 'browser-password' });
     assert.equal(await page.locator('[data-action="manage-users"]').count(), 0);
