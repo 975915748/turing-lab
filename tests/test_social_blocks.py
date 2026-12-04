@@ -182,7 +182,7 @@ def test_blocks_are_directional_unblock_does_not_restore_friendship_and_third_pa
 
     new_request = post(first, "/api/friends/requests", {"uid": second_uid})
     post(second, f"/api/friends/requests/{new_request['request_id']}/accept")
-    assert first.get("/api/me/social").json()["friends"][0]["uid"] == second_uid
+    assert second_uid in [friend["uid"] for friend in first.get("/api/me/social").json()["friends"]]
     assert first.get(f"/api/messages/{second_uid}").json()["can_send"] is True
     post(first, f"/api/messages/{second_uid}", {
         "text": "重新建立好友后可以发送",
