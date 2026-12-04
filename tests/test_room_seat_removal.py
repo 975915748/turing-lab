@@ -50,6 +50,7 @@ def test_nonadmin_owner_can_remove_all_seat_types_and_preserve_history(lab):
 
     # A removed human judge cannot rejoin this match with the same invite code.
     post(judge, "/api/join", {"code": room["code"], "role": "judge"}, status=403)
+    post(host, base + "/judges/assign", {"uid": judge_uid, "label": "重新绑定"}, status=409)
     assert judge.get(base).status_code == 403
 
     post(player, base + "/answers", {"text": "参赛者一回答"})
