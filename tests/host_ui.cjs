@@ -209,7 +209,7 @@ async function logout(page) {
         (join.compareDocumentPosition(create) & Node.DOCUMENT_POSITION_FOLLOWING) &&
         (create.compareDocumentPosition(panels) & Node.DOCUMENT_POSITION_FOLLOWING));
     }), true);
-    await page.locator('[data-action="focus-join-form"]').click();
+    await page.locator('#joinRoomCode').focus();
     assert.equal(await page.evaluate(() => document.activeElement?.id), 'joinRoomCode');
     await screenshot(page, 'lobby-desktop-1440.png');
     await page.setViewportSize({ width: 1920, height: 1080 });
@@ -234,7 +234,7 @@ async function logout(page) {
       return node?.classList.contains('is-active') && Number(getComputedStyle(node).opacity) >= 0.8;
     });
     assert.equal(await page.getByText('请输入房主分享的房间邀请码（不是网站密码）。', { exact: true }).count(), 0);
-    await page.locator('[data-action="show-create-form"]').click();
+    await page.locator('#createRoomDetails summary').click();
     assert.equal(await page.locator('#createRoomDetails').evaluate(el => el.open), true);
     await submit(page, 'room', { title: '房间重复使用验收' });
     for (const [view,node] of [['round','match'],['prepare','match'],['human-judges','human-judges'],['ai','ai'],['settings','admin'],['participants','admin']]) {

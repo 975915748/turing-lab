@@ -852,6 +852,7 @@ function openPersonalCenter(options={}){
   state.profileFocusTarget=params?.get('focus')||legacyFocus[rawRequested]||'';
   if(rawRequested==='model-create')state.personalModelCreateOpen=true;
   if(rawRequested==='search')state.friendSearchOpen=true;
+  else if(rawRequested==='requests')state.friendSearchOpen=false;
   state.profileSection=profileNavigation().some(g=>g.items.some(([id])=>id===requested))?requested:'basic';
   stopWs();writeProfileHash();syncGlobalNavigation();loadProfileSection({enteringProfile:true});renderPersonalCenter();connectDmWs();
   if(state.profileSection==='messages')syncOpenDm({afterCurrent:true})?.catch(()=>{});
