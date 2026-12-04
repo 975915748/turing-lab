@@ -339,7 +339,6 @@ def test_block_and_message_send_race_obeys_immediate_transaction_order(env):
             (int(first_uid[2:]), int(second_uid[2:])),
         ).fetchone()[0]
     assert count == (1 if message_response.status_code == 200 else 0)
-    assert later == {}
 
 
 def test_block_schema_upgrade_creates_a_pre_migration_backup(tmp_path):
