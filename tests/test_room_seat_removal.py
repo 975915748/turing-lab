@@ -89,7 +89,7 @@ def test_nonadmin_owner_can_remove_all_seat_types_and_preserve_history(lab):
 
 
 def test_seat_removal_waits_for_any_inflight_ai_model_task(lab):
-    path, _, _, host, _, _, judge, room, base = lab
+    path, _, _, host, _, third, judge, room, base = lab
     judge_uid = judge.get("/api/me").json()["user"]["uid"]
     judge_id = int(judge_uid[2:])
     alias = post(host, base + "/ai", {"name": "模型任务目标"})
