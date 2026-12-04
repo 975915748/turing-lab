@@ -1,7 +1,5 @@
 """Room owners can remove live contestant and judge seats without losing match history."""
 import pytest
-from fastapi.testclient import TestClient
-
 from app import create_app, db_open
 from test_social_points import fixture_clients, post
 
@@ -18,12 +16,13 @@ def lab(tmp_path):
 
 def test_nonadmin_owner_can_remove_all_seat_types_and_preserve_history(lab):
     path, _, _, host, player, third, judge, room, base = lab
-    assert not host.get("/api/me").json()["user"]["is_admin"]
-    assert host.get(base).json()["can_manage"]
+    room_info = host.get(base).json()
+    assert not room_info["is_admin"] and room_info["can_manage"] and room_info["is_owner"]
 
     ai_alias = post(host, base + "/ai", {"name": "待移除 AI"})["alias"]
     judge_uid = judge.get("/api/me").json()["user"]["uid"]
-    judge_id = judge.get("/api/me").json()["user"]["id"]
+    with db_open(path) as db:
+        judge_id = db.execute("SELECT id FROM users WHERE uid=?", (judge_uid,)).fetchone()["id"]
     post(host, base + "/judges/assign", {"uid": judge_uid, "label": "真人裁判甲"})
     ai_judge_id = post(host, base + "/ai-judges", {"name": "AI 裁判甲"})["id"]
 
