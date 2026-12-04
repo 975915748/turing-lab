@@ -414,7 +414,7 @@ def init_db(path):
                 db.execute(f'ALTER TABLE {table} ADD COLUMN removed_at TEXT')
         db.execute('CREATE INDEX IF NOT EXISTS idx_ai_players_active ON ai_players(room_id,removed_at,alias)')
         db.execute('CREATE INDEX IF NOT EXISTS idx_ai_judges_active ON ai_judges(room_id,removed_at,id)')
-        db.execute('CREATE INDEX IF NOT EXISTS idx_room_judges_active ON room_judges(room_id,left_at,removed_at,user_id)')
+        db.execute('CREATE INDEX IF NOT EXISTS idx_room_judges_active ON room_judges(room_id,removed_at,user_id)')
         if 'client_message_id' not in {x['name'] for x in db.execute('PRAGMA table_info(chat_messages)')}:
             db.execute('ALTER TABLE chat_messages ADD COLUMN client_message_id TEXT')
         db.execute('''CREATE UNIQUE INDEX IF NOT EXISTS idx_chat_messages_client_message
