@@ -5197,7 +5197,7 @@ def create_app(db_path=None):
                 JOIN model_profiles mp ON mp.id=j.model_profile_id AND mp.ownership_issue IS NULL
                 JOIN users profile_owner ON profile_owner.id=mp.owner_user_id AND profile_owner.deleted_at IS NULL
                 LEFT JOIN ai_judge_verdicts v ON v.room_id=j.room_id AND v.ai_judge_id=j.id
-                WHERE j.room_id=? AND v.ai_judge_id IS NULL ORDER BY j.id''',(room_id,)).fetchall()
+                WHERE j.room_id=? AND j.removed_at IS NULL AND v.ai_judge_id IS NULL ORDER BY j.id''',(room_id,)).fetchall()
             if target_judge_id is not None:
                 rows=[row for row in rows if row['judge_id']==target_judge_id]
             match_number=room['match_number']
