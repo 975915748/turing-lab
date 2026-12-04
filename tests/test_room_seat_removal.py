@@ -109,6 +109,8 @@ def test_seat_removal_waits_for_any_inflight_ai_model_task(lab):
         )
 
     # A queued task for one AI seat blocks removal of every seat in the room.
+    third_id = int(third.get("/api/me").json()["user"]["uid"][2:])
+    post(host, base + f"/members/{third_id}/remove", status=409)
     post(host, base + f"/ai/{alias}/remove", status=409)
     post(host, base + f"/judges/{judge_id}/remove", status=409)
 
