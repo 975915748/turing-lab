@@ -1125,10 +1125,12 @@ def check_judge_registration(db, room, user_id, viewer=None):
             raise HTTPException(404, '用户不存在或账号已删除。')
         if account['is_admin']:
             raise HTTPException(403, '管理员账号不能作为独立真人裁判加入。')
-        prior=db.execute('SELECT removed_at FROM room_judges WHERE room_id=? AND user_id=?',
+        prior=db.execute('SELECT left_at,removed_at FROM room_judges WHERE room_id=? AND user_id=?',
                          (room['id'],user_id)).fetchone()
         if prior and prior['removed_at'] is not None:
             raise HTTPException(409,'该用户已被房主移出本场比赛，不能重新加入。')
+        if prior and prior['left_at'] is not None and room['match_started_at']:
+            raise HTTPException(409,'该裁判已退出本场比赛，下一场可以重新加入。')
         check_no_other_active_judge_room(db, user_id, room['id'], viewer)
     if db.execute('SELECT 1 FROM members WHERE room_id=? AND user_id=?',(room['id'],user_id)).fetchone():
         raise HTTPException(409, '本房间的参赛者不能同时担任裁判。')
