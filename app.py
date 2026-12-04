@@ -3862,8 +3862,8 @@ def create_app(db_path=None):
             if not room:
                 raise HTTPException(404,'房间不存在。')
             check_match_number(room,body.match_number)
-            member=db.execute('SELECT * FROM members WHERE room_id=? AND user_id=?',(room_id,u['id'])).fetchone()
-            judge=db.execute('SELECT * FROM room_judges WHERE room_id=? AND user_id=?',(room_id,u['id'])).fetchone()
+            member=db.execute('SELECT * FROM members WHERE room_id=? AND user_id=? AND removed_at IS NULL',(room_id,u['id'])).fetchone()
+            judge=db.execute('SELECT * FROM room_judges WHERE room_id=? AND user_id=? AND left_at IS NULL AND removed_at IS NULL',(room_id,u['id'])).fetchone()
             manager=can_manage_room(room,u)
             if not (member or judge or manager):
                 raise HTTPException(403,'你不属于这个房间。')
