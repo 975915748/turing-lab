@@ -1157,3 +1157,172 @@ body[data-page-hidden="true"] .dimension-scene * {
 }
 
 .room-page-layout .room-view-menu .room-menu-toggle [data-room-current] { color:var(--muted); font-size:.83rem; }
+
+
+/* Global navigation and second-batch resource-page layout. */
+.global-nav {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1 1 auto;
+  min-width: 0;
+  gap: 4px;
+}
+.global-nav[hidden],
+.global-nav [hidden] {
+  display: none !important;
+}
+.global-nav button {
+  min-height: 36px;
+  padding: 8px 11px;
+  border: 1px solid transparent;
+  border-radius: 2px 9px 2px 9px;
+  color: var(--muted);
+  background: transparent;
+  box-shadow: none;
+  font-size: .86rem;
+  font-weight: 600;
+  white-space: nowrap;
+  transform: none;
+  transition: color .16s ease, background .16s ease;
+}
+.global-nav button:hover:not(:disabled) {
+  color: var(--cobalt);
+  background: color-mix(in srgb, var(--cobalt) 7%, transparent);
+  border-color: transparent;
+  box-shadow: none;
+  transform: none;
+}
+.global-nav button[aria-current="page"],
+.global-nav button:disabled {
+  color: var(--cobalt);
+  background: color-mix(in srgb, var(--cobalt) 9%, transparent);
+  border-color: transparent;
+  box-shadow: none;
+  opacity: 1;
+  cursor: default;
+}
+.global-nav button:focus-visible {
+  outline: 2px solid var(--cobalt);
+  outline-offset: 2px;
+}
+.topbar .toolbar {
+  flex-shrink: 0;
+}
+.lobby-section-heading {
+  align-items: end;
+  margin-bottom: 10px;
+}
+.lobby-join-section,
+.lobby-create-section {
+  max-width: 760px;
+}
+.lobby-join-section {
+  margin: 0 0 22px;
+}
+.lobby-join-card {
+  width: 100%;
+}
+.lobby-create-section {
+  margin: 18px 0 24px;
+}
+.lobby-create-details {
+  border: 1px solid var(--line);
+  border-radius: 2px 12px 2px 12px;
+  background: color-mix(in srgb, var(--panel) 68%, transparent);
+}
+.lobby-create-details > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 13px 16px;
+  cursor: pointer;
+  list-style: none;
+}
+.lobby-create-details > summary::-webkit-details-marker {
+  display: none;
+}
+.lobby-create-details > summary strong {
+  display: block;
+  margin-top: 3px;
+}
+.lobby-create-indicator {
+  color: var(--muted);
+  font-size: 1.15rem;
+}
+.lobby-create-body {
+  padding: 0 16px 16px;
+}
+.lobby-account-strip {
+  margin-top: 20px;
+}
+.lobby-completed-records {
+  margin-top: 22px;
+}
+#profileContent[data-section="friends"] > .card {
+  max-width: 100%;
+}
+#profileContent[data-section="friends"] #friendRequestsSection,
+#profileContent[data-section="friends"] #friendSearchSection {
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+#profileContent[data-section="friends"] #friendRequestsSection .label-line {
+  align-items: center;
+}
+#friendSearchRegion[hidden],
+#personalModelCreateRegion[hidden] {
+  display: none !important;
+}
+.model-config-toolbar {
+  align-items: center;
+  gap: 12px;
+}
+.model-config-toolbar .hint {
+  margin: 0;
+}
+@media (max-width: 1000px) {
+  .global-nav {
+    gap: 2px;
+  }
+  .global-nav button {
+    padding: 7px 9px;
+    font-size: .82rem;
+  }
+}
+@media (max-width: 740px) {
+  .topbar {
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+  .topbar .brand {
+    order: 0;
+    flex: 1 1 auto;
+  }
+  .topbar .global-nav {
+    order: 1;
+    flex: 1 0 100%;
+    width: 100%;
+    justify-content: flex-start;
+  }
+  .topbar .toolbar {
+    order: 2;
+    flex: 1 1 auto;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+}
+@media (max-width: 420px) {
+  .global-nav {
+    flex-wrap: wrap;
+  }
+  .global-nav button {
+    min-height: 32px;
+    padding: 6px 8px;
+    font-size: .78rem;
+  }
+  .topbar .toolbar {
+    gap: 6px;
+  }
+}

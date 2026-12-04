@@ -88,7 +88,7 @@ async function cachedSocialWithoutSocket(browser, a, b, page, uidA, uidB) {
   const unread = social => social?.conversations.find(row=>row.uid===uidB)?.unread_count||0;
   const section = id => page.locator('[data-profile-section="'+id+'"]').click();
   const messageBadge = page.locator('[data-profile-badge="messages"]');
-  const requestBadge = page.locator('[data-profile-badge="requests"]');
+  const requestBadge = page.locator('[data-profile-badge="friends"]');
   const message = text => send(b,'/api/messages/'+uidA,{text,client_message_id:'ws-blocked-'+text});
   const waitForSummary = () => page.waitForFunction(() => state.social&&!state.socialLoad);
   await profile(page,'friends');
@@ -126,7 +126,7 @@ async function cachedSocialWithoutSocket(browser, a, b, page, uidA, uidB) {
     assert.equal(await page.locator('#profileContent [data-profile-load]').count(),0);
     await send(c,'/api/friends/requests',{uid:uidA});
     assert((await getSocial()).incoming.some(row=>row.uid===uidC));
-    await section('requests');
+    await section('friends');
     await section('messages');
     const responses=[];
     const watch = response => {
@@ -142,7 +142,7 @@ async function cachedSocialWithoutSocket(browser, a, b, page, uidA, uidB) {
     assert.equal(responses.length,2,'two entries during refresh coalesce into one follow-up GET');
   }finally{release();}
 
-  await section('requests');
+  await section('friends');
   await page.locator('#socialRequests').getByText(uidC,{exact:false}).waitFor();
   await waitForSummary();
   await page.locator('[data-action="personal-back"]').click();
@@ -164,7 +164,7 @@ async function cachedSocialWithoutSocket(browser, a, b, page, uidA, uidB) {
   assert.equal(unread(await getSocial()),0);
   const draft=page.locator('#dmMessageInput');
   await draft.fill('继续编辑未发送草稿');
-  await section('requests');
+  await section('friends');
   await waitForSummary();
   await message('返回已打开会话时通过 HTTP 补拉');
   let releaseDm, startDm;
@@ -302,7 +302,7 @@ async function dmNavigationWithoutSocket(browser, a, b, page, uidA, uidB) {
     await section('messages');
     await page.locator('#socialConversations').getByText('1 未读',{exact:true}).waitFor();
     await feed.getByText('暂无消息',{exact:true}).waitFor();
-    await section('requests');
+    await section('friends');
     await section('messages');
     await draft.fill('保留未发出的草稿');
     await draft.evaluate(el=>{
@@ -428,7 +428,7 @@ async function dmNavigationWithoutSocket(browser, a, b, page, uidA, uidB) {
     await section('friends');
     await section('messages');
     const previousAccount=await page.evaluateHandle(()=>({promise:window.navigationDmResult}));
-    await page.locator('#logoutBtn').click();
+    await logout(page);
     const form=page.locator('[data-form="login"]');
     await form.locator('[name=uid]').fill(uidC);
     await form.locator('[name=password]').fill('test-only-password');
@@ -448,6 +448,29 @@ async function dmNavigationWithoutSocket(browser, a, b, page, uidA, uidB) {
     assert.equal(reads.length,readsBeforeSwitch,'late responses cannot mark an old account message read');
     assert.equal(await getUnread(),0);
   }finally{signedOut.release();}
+}
+
+async function logout(page) {
+  const loginForm=page.locator('form[data-form="login"]');
+  if(await loginForm.isVisible())return;
+  const button=page.locator('[data-action="profile-logout"]');
+  if(!(await button.count())){
+    const profile=page.locator('[data-action="personal-center"]');
+    if(await profile.count()&&await profile.isEnabled())await profile.click();
+  }
+  if(!(await button.count())){
+    const basic=page.locator('[data-profile-section="basic"]');
+    if(await basic.count()){
+      if(!(await basic.isVisible())){
+        const menu=page.locator('[data-action="profile-menu"]');
+        if(await menu.count()&&await menu.getAttribute('aria-expanded')==='false')await menu.click();
+      }
+      await basic.click();
+    }
+  }
+  await button.waitFor({state:'visible'});
+  await button.click();
+  await page.locator('form[data-form="login"]').waitFor();
 }
 
 (async () => {
@@ -482,7 +505,7 @@ async function dmNavigationWithoutSocket(browser, a, b, page, uidA, uidB) {
       await page.locator('[data-form="change-password"] [name="new_password"]').fill('A-unsent-password');
       await page.waitForFunction(() => state.social?.friends?.length === 1);
       await dropConnection(page);
-      await otherTab.locator('#logoutBtn').click();
+      await logout(otherTab);
       const form = otherTab.locator('[data-form="login"]');
       await form.locator('[name=uid]').fill(uidC);
       await form.locator('[name=password]').fill('test-only-password');
@@ -515,7 +538,7 @@ async function dmNavigationWithoutSocket(browser, a, b, page, uidA, uidB) {
         await sendDuringSocketCheck(b,third,uidA,probe);
         assert.deepEqual(await page.evaluate(()=>window.accountNotices),[]);
         if(otherTab){
-          await otherTab.locator('#logoutBtn').click();
+          await logout(otherTab);
           const form=otherTab.locator('[data-form="login"]');
           await form.locator('[name=uid]').fill(uidC);
           await form.locator('[name=password]').fill('test-only-password');
@@ -534,7 +557,7 @@ async function dmNavigationWithoutSocket(browser, a, b, page, uidA, uidB) {
           },alerts);
           probe.release();
           await page.waitForFunction(()=>window.accountNotices.length>=2);
-          await page.locator('[data-profile-badge="requests"]').filter({hasText:'1 待处理'}).waitFor();
+          await page.locator('[data-profile-badge="friends"]').filter({hasText:'1 待处理'}).waitFor();
           await page.locator('[data-profile-badge="messages"]').filter({hasText:'1 未读'}).waitFor();
           assert.deepEqual((await page.evaluate(()=>window.accountNotices)).sort(),['收到新的好友申请。','收到新的私信。'].sort());
         }

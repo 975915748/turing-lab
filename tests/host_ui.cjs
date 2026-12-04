@@ -35,6 +35,29 @@ async function scene(page,name){
 async function screenshot(page, name) {
   await page.screenshot({ path: path.join(artifacts, name), fullPage: true, animations: 'disabled' });
 }
+async function logout(page) {
+  const loginForm=page.locator('form[data-form="login"]');
+  if(await loginForm.isVisible())return;
+  const button=page.locator('[data-action="profile-logout"]');
+  if(!(await button.count())){
+    const profile=page.locator('[data-action="personal-center"]');
+    if(await profile.count()&&await profile.isEnabled())await profile.click();
+  }
+  if(!(await button.count())){
+    const basic=page.locator('[data-profile-section="basic"]');
+    if(await basic.count()){
+      if(!(await basic.isVisible())){
+        const menu=page.locator('[data-action="profile-menu"]');
+        if(await menu.count()&&await menu.getAttribute('aria-expanded')==='false')await menu.click();
+      }
+      await basic.click();
+    }
+  }
+  await button.waitFor({state:'visible'});
+  await button.click();
+  await page.locator('form[data-form="login"]').waitFor();
+}
+
 (async () => {
   const browserOptions = { headless: true };
   if (process.env.PLAYWRIGHT_CHANNEL !== 'default') browserOptions.channel = process.env.PLAYWRIGHT_CHANNEL || 'msedge';
@@ -181,11 +204,14 @@ async function screenshot(page, name) {
     assert.equal(await page.locator('#createRoomDetails').evaluate(el => el.open), false);
     assert.equal(await page.locator('#communityLobbyPanels').count(), 1);
     assert.equal(await page.evaluate(() => {
-      const rooms = document.querySelector('.lobby-room-section');
+      const join = document.querySelector('#lobbyJoinSection');
+      const create = document.querySelector('#createRoomDetails');
       const panels = document.querySelector('#communityLobbyPanels');
-      return !!(rooms && panels && (rooms.compareDocumentPosition(panels) & Node.DOCUMENT_POSITION_FOLLOWING));
+      return !!(join && create && panels &&
+        (join.compareDocumentPosition(create) & Node.DOCUMENT_POSITION_FOLLOWING) &&
+        (create.compareDocumentPosition(panels) & Node.DOCUMENT_POSITION_FOLLOWING));
     }), true);
-    await page.locator('[data-action="focus-join-form"]').click();
+    await page.locator('#joinRoomCode').focus();
     assert.equal(await page.evaluate(() => document.activeElement?.id), 'joinRoomCode');
     await screenshot(page, 'lobby-desktop-1440.png');
     await page.setViewportSize({ width: 1920, height: 1080 });
@@ -210,7 +236,7 @@ async function screenshot(page, name) {
       return node?.classList.contains('is-active') && Number(getComputedStyle(node).opacity) >= 0.8;
     });
     assert.equal(await page.getByText('请输入房主分享的房间邀请码（不是网站密码）。', { exact: true }).count(), 0);
-    await page.locator('[data-action="show-create-form"]').click();
+    await page.locator('#createRoomDetails summary').click();
     assert.equal(await page.locator('#createRoomDetails').evaluate(el => el.open), true);
     await submit(page, 'room', { title: '房间重复使用验收' });
     for (const [view,node] of [['round','match'],['prepare','match'],['human-judges','human-judges'],['ai','ai'],['settings','admin'],['participants','admin']]) {
@@ -614,7 +640,7 @@ async function screenshot(page, name) {
     await scene(page,'round');
     await page.locator('.question').filter({ hasText: '已删裁判保留的问题' }).waitFor();
     // Admin account controls and access to rooms owned by others.
-    await page.locator('#logoutBtn').click();
+    await logout(page);
     await page.locator('[data-action="toggle-legacy-login"]').click();
     await submit(page, 'login', { username: 'browser_admin', password: 'browser-password' });
     assert.equal(await page.locator('[data-action="manage-users"]').count(), 0);

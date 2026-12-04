@@ -112,6 +112,29 @@ async function shot(page,name){
   await page.screenshot({path:path.join(artifacts,name),fullPage:true,animations:'disabled'});
 }
 
+async function logout(page) {
+  const loginForm=page.locator('form[data-form="login"]');
+  if(await loginForm.isVisible())return;
+  const button=page.locator('[data-action="profile-logout"]');
+  if(!(await button.count())){
+    const profile=page.locator('[data-action="personal-center"]');
+    if(await profile.count()&&await profile.isEnabled())await profile.click();
+  }
+  if(!(await button.count())){
+    const basic=page.locator('[data-profile-section="basic"]');
+    if(await basic.count()){
+      if(!(await basic.isVisible())){
+        const menu=page.locator('[data-action="profile-menu"]');
+        if(await menu.count()&&await menu.getAttribute('aria-expanded')==='false')await menu.click();
+      }
+      await basic.click();
+    }
+  }
+  await button.waitFor({state:'visible'});
+  await button.click();
+  await page.locator('form[data-form="login"]').waitFor();
+}
+
 (async () => {
   const browser = await chromium.launch({
     headless: true,
@@ -360,7 +383,7 @@ async function shot(page,name){
     await judge.locator('[data-action="round"][data-id="2"]').click();
     await draftArea.waitFor();
     assert.equal(await draftArea.inputValue(),'第 2 轮独立草稿');
-    await judge.locator('#logoutBtn').click();
+    await logout(judge);
     await judge.locator('[data-form="login"]').waitFor();
     assert.deepEqual(await judge.evaluate(()=>state.drafts),{});
 

@@ -39,6 +39,29 @@ async function registerPlayer(browser, username, displayName) {
   return context;
 }
 
+async function logout(page) {
+  const loginForm=page.locator('form[data-form="login"]');
+  if(await loginForm.isVisible())return;
+  const button=page.locator('[data-action="profile-logout"]');
+  if(!(await button.count())){
+    const profile=page.locator('[data-action="personal-center"]');
+    if(await profile.count()&&await profile.isEnabled())await profile.click();
+  }
+  if(!(await button.count())){
+    const basic=page.locator('[data-profile-section="basic"]');
+    if(await basic.count()){
+      if(!(await basic.isVisible())){
+        const menu=page.locator('[data-action="profile-menu"]');
+        if(await menu.count()&&await menu.getAttribute('aria-expanded')==='false')await menu.click();
+      }
+      await basic.click();
+    }
+  }
+  await button.waitFor({state:'visible'});
+  await button.click();
+  await page.locator('form[data-form="login"]').waitFor();
+}
+
 (async () => {
   const options = { headless: true };
   if (process.env.PLAYWRIGHT_CHANNEL !== 'default') {
@@ -352,7 +375,7 @@ async function registerPlayer(browser, username, displayName) {
     assert.equal(manualRoom.rounds[0].questions.length, 1);
     assert.equal(manualRoom.rounds[0].status, 'draft');
 
-    await page.locator('#logoutBtn').click();
+    await logout(page);
     await page.locator('form[data-form="login"]').waitFor();
     const cleared = await page.evaluate(() => ({
       uid: state.me?.user?.uid ?? null,

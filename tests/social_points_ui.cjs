@@ -54,7 +54,9 @@ async function api(page, method, route, body = {}, match = null) {
   }, { method, route, body, match });
 }
 async function openPersonalCenter(page) {
-  await page.locator('[data-action="personal-center"]').click();
+  if(await page.locator('#profileContent').isVisible())return;
+  await page.waitForFunction(()=>{const button=document.querySelector('#globalProfile');return !!button&&!button.disabled;});
+  await page.locator('#globalProfile').click();
   await visible(page.locator('form[data-form="profile-name"]'));
 }
 async function section(page, name) {
@@ -64,9 +66,11 @@ async function section(page, name) {
 }
 async function closePersonalCenter(page) {
   await page.locator('[data-action="personal-back"]').click();
+  await page.waitForFunction(()=>!location.hash.startsWith('#profile'));
+  await page.waitForFunction(()=>{const button=document.querySelector('#globalProfile');return !!button&&!button.disabled;});
 }
 async function switchAccount(page, uid) {
-  await page.locator('#logoutBtn').click();
+  await logout(page);
   await visible(page.locator('form[data-form="login"]'));
   await page.locator('form[data-form="login"] [name="uid"]').fill(uid);
   await page.locator('form[data-form="login"] [name="password"]').fill('browser-password');
@@ -79,6 +83,27 @@ async function openFriendDm(page, uid) {
   await visible(page.locator('form[data-form="dm-send"]'));
 }
 
+async function logout(page) {
+  const button=page.locator('[data-action="profile-logout"]');
+  if(!(await button.count())){
+    const profile=page.locator('[data-action="personal-center"]');
+    if(await profile.count()&&await profile.isEnabled())await profile.click();
+  }
+  if(!(await button.count())){
+    const basic=page.locator('[data-profile-section="basic"]');
+    if(await basic.count()){
+      if(!(await basic.isVisible())){
+        const menu=page.locator('[data-action="profile-menu"]');
+        if(await menu.count()&&await menu.getAttribute('aria-expanded')==='false')await menu.click();
+      }
+      await basic.click();
+    }
+  }
+  await button.waitFor({state:'visible'});
+  await button.click();
+  await page.locator('form[data-form="login"]').waitFor();
+}
+
 (async () => {
   const browserOptions = { headless: true };
   if (process.env.PLAYWRIGHT_CHANNEL !== 'default') browserOptions.channel = process.env.PLAYWRIGHT_CHANNEL || 'msedge';
@@ -86,17 +111,19 @@ async function openFriendDm(page, uid) {
   const contextA = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
   const contextB = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
   const contextC = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+  const contextD = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
   const pageA = await contextA.newPage();
   const pageB = await contextB.newPage();
   const pageC = await contextC.newPage();
-  for (const page of [pageA, pageB, pageC]) page.setDefaultTimeout(10000);
+  const pageD = await contextD.newPage();
+  for (const page of [pageA, pageB, pageC, pageD]) page.setDefaultTimeout(10000);
   const errors = [];
   const dmRequests = [];
   const pendingGateReleases = [];
   pageA.on('request', request => {
     if (request.url().includes('/api/messages/')) dmRequests.push({ method: request.method(), url: request.url() });
   });
-  for (const page of [pageA, pageB, pageC]) page.on('pageerror', error => errors.push(String(error)));
+  for (const page of [pageA, pageB, pageC, pageD]) page.on('pageerror', error => errors.push(String(error)));
   try {
     await pageA.goto(site);
     await pageB.goto(site);
@@ -104,6 +131,41 @@ async function openFriendDm(page, uid) {
     const uidA = await register(pageA, '好友测试甲');
     const uidB = await register(pageB, '好友测试乙');
     const uidC = await register(pageC, '独立裁判丙');
+
+    // Reproduce a social summary that becomes stale while the Friends page is opened.
+    await pageD.routeWebSocket('**/ws/messages*', socket => socket.close({ code: 1011, reason: 'WebSocket unavailable in regression test' }));
+    await pageD.goto(site);
+    await visible(pageD.locator('form[data-form="login"]'));
+    await pageD.locator('form[data-form="login"] [name="uid"]').fill(uidA);
+    await pageD.locator('form[data-form="login"] [name="password"]').fill('browser-password');
+    await clickSubmit(pageD, 'login');
+    await pageD.waitForFunction(expected => state.me?.user?.uid === expected, uidA);
+
+    let releaseSocialSnapshot;
+    let signalSocialSnapshotCaptured;
+    const socialSnapshotGate = new Promise(resolve => { releaseSocialSnapshot = resolve; });
+    pendingGateReleases.push(releaseSocialSnapshot);
+    const socialSnapshotCaptured = new Promise(resolve => { signalSocialSnapshotCaptured = resolve; });
+    let holdFirstSocialSnapshot = true;
+    await pageD.route('**/api/me/social', async route => {
+      const response = await route.fetch();
+      if (holdFirstSocialSnapshot) {
+        holdFirstSocialSnapshot = false;
+        signalSocialSnapshotCaptured();
+        await socialSnapshotGate;
+      }
+      await route.fulfill({ response });
+    });
+    await openPersonalCenter(pageD);
+    await socialSnapshotCaptured;
+    await api(pageC, 'POST', '/api/friends/requests', { uid: uidA });
+    await section(pageD, 'friends');
+    await pageD.locator('#profileContent [data-profile-load]').getByText('正在加载…').waitFor();
+    releaseSocialSnapshot();
+    await pageD.locator('#socialRequests [data-action="friend-accept"]').waitFor();
+    assert.equal(await pageD.locator('#socialRequests [data-action="friend-accept"]').count(), 1);
+    await pageD.unroute('**/api/me/social');
+
     assert.equal(uidA, 'TL00000002');
     assert.equal(uidB, 'TL00000003');
     assert.equal(uidC, 'TL00000004');
@@ -161,7 +223,8 @@ async function openFriendDm(page, uid) {
     assert.equal(await nameC.isDisabled(), true);
     assert.equal(await pageA.locator('form[data-form="profile-name"] button[type="submit"]').isDisabled(), true);
 
-    await section(pageA, 'requests');
+    await section(pageA, 'friends');
+    await pageA.locator('[data-action="toggle-friend-search"]').click();
     const search = pageA.locator('form[data-form="friend-search"]');
     await search.locator('[name="uid"]').fill(uidB);
     await clickSubmit(pageA, 'friend-search');
@@ -177,9 +240,9 @@ async function openFriendDm(page, uid) {
     await clickSubmit(pageA, 'friend-search');
     await pageA.locator('#friendSearchResult [data-action="friend-add"]').click();
     await pageB.locator('#toast').filter({hasText:'收到新的好友申请'}).waitFor();
-    await pageB.locator('[data-profile-badge="requests"]').filter({hasText:'1 待处理'}).waitFor();
+    await pageB.locator('[data-profile-badge="friends"]').filter({hasText:'1 待处理'}).waitFor();
     assert(await nameB.isVisible());
-    await section(pageB, 'requests');
+    await section(pageB, 'friends');
     await pageB.locator('[data-action="friend-accept"]').click();
     await section(pageA, 'friends');
     await pageA.locator(`[data-action="friend-note"][data-uid="${uidB}"]`).waitFor();
@@ -190,7 +253,8 @@ async function openFriendDm(page, uid) {
     await visible(pageA.locator('#toast').filter({ hasText: '已恢复为对方当前名字' }));
     await visible(pageA.getByText('好友测试乙').first());
 
-    await section(pageC, 'requests');
+    await section(pageC, 'friends');
+    await pageC.locator('[data-action="toggle-friend-search"]').click();
     await pageC.locator('form[data-form="friend-search"] input[name="uid"]').fill(uidB);
     await clickSubmit(pageC, 'friend-search');
     await pageC.locator('#friendSearchResult [data-action="friend-add"]').click();
@@ -399,8 +463,10 @@ async function openFriendDm(page, uid) {
 
     await pageA.setViewportSize({ width: 390, height: 844 });
     await pageA.getByRole('button', { name: '个人中心', exact: true }).click();
-    await section(pageA, 'requests');
-    await visible(pageA.locator('form[data-form="friend-search"]'));
+    await section(pageA, 'friends');
+    const mobileSearch=pageA.locator('form[data-form="friend-search"]');
+    if(!(await mobileSearch.count()))await pageA.locator('[data-action="toggle-friend-search"]').click();
+    await visible(mobileSearch);
     assert(await pageA.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     const themeButton = pageA.locator('#themeBtn');
     await themeButton.click();
@@ -467,7 +533,7 @@ async function openFriendDm(page, uid) {
     // until after the account switch; register before releasing that gate.
     const delayedResponsePromise = pageA.waitForResponse(response =>
       response.url().endsWith(delayedPath) && response.request().method() === 'POST', { timeout: 30000 });
-    await pageA.locator('#logoutBtn').click();
+    await logout(pageA);
     await pageA.locator('form[data-form="login"]').waitFor();
     await pageA.locator('form[data-form="login"] [name="uid"]').fill(uidC);
     await pageA.locator('form[data-form="login"] [name="password"]').fill('browser-password');
@@ -735,6 +801,7 @@ async function openFriendDm(page, uid) {
       contextA.close().catch(() => {}),
       contextB.close().catch(() => {}),
       contextC.close().catch(() => {}),
+      contextD.close().catch(() => {}),
     ]);
     await browser.close().catch(() => {});
   }

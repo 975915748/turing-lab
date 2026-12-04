@@ -33,7 +33,25 @@ async function register(page, username = '重复名字') {
   await clickSubmit(page, 'register');
 }
 async function logout(page) {
-  await page.locator('#logoutBtn').click();
+  const loginForm=page.locator('form[data-form="login"]');
+  if(await loginForm.isVisible())return;
+  const button=page.locator('[data-action="profile-logout"]');
+  if(!(await button.count())){
+    const profile=page.locator('[data-action="personal-center"]');
+    if(await profile.count()&&await profile.isEnabled())await profile.click();
+  }
+  if(!(await button.count())){
+    const basic=page.locator('[data-profile-section="basic"]');
+    if(await basic.count()){
+      if(!(await basic.isVisible())){
+        const menu=page.locator('[data-action="profile-menu"]');
+        if(await menu.count()&&await menu.getAttribute('aria-expanded')==='false')await menu.click();
+      }
+      await basic.click();
+    }
+  }
+  await button.waitFor({state:'visible'});
+  await button.click();
   await visible(page.locator('form[data-form="login"]'));
 }
 
@@ -80,7 +98,9 @@ async function logout(page) {
       await uidIs(page, 'TL00000002');
       await page.getByRole('button', { name: '复制 UID', exact: true }).click();
       assert.equal(await page.evaluate(() => navigator.clipboard.readText()), 'TL00000002');
-      assert.equal(await page.getByText('尚未加入任何房间', { exact: false }).count(), 1);
+      assert.equal(await page.locator('#lobbyJoinSection').count(), 1);
+      assert.equal(await page.locator('#lobbyMyMatches').count(), 0);
+      assert.equal(await page.locator('#createRoomDetails').count(), 1);
       await page.screenshot({ path: path.join(artifacts, 'uid-lobby-desktop.png'), fullPage: true, animations: 'disabled' });
       await logout(page);
       await register(page);
@@ -135,7 +155,8 @@ async function logout(page) {
       assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
       await page.setViewportSize({width:1440,height:1000});
       await page.locator('#fontSize').evaluate(el=>{el.value='15';el.dispatchEvent(new Event('input',{bubbles:true}));});
-      await page.locator('[data-profile-section="requests"]').click();
+      await page.locator('[data-profile-section="friends"]').click();
+      await page.locator('[data-action="toggle-friend-search"]').click();
       const search=page.locator('[data-form="friend-search"]');
       await visible(search);await visible(page.locator('#socialRequests'));
       await search.locator('[name="uid"]').fill('TL00000002');
@@ -168,8 +189,8 @@ async function logout(page) {
       await page.setViewportSize({width:1440,height:1000});
       await page.routeWebSocket('**/ws/messages?*',ws=>ws.close());
       await page.evaluate(()=>{stopAccountSocket();});
-      await page.locator('[data-profile-section="friends"]').click();
-      await page.waitForFunction(()=>!state.socialLoad);
+      await page.locator('[data-profile-section="basic"]').click();
+       await page.waitForFunction(()=>!state.socialLoad);
       let releaseSummary, summaryCaptured;
       const summaryGate=new Promise(resolve=>{releaseSummary=resolve;});
       const captured=new Promise(resolve=>{summaryCaptured=resolve;});
@@ -177,7 +198,7 @@ async function logout(page) {
         const response=await route.fetch();summaryCaptured();
         await summaryGate;await route.fulfill({response});
       },{times:1});
-      await page.locator('[data-profile-section="requests"]').click();await captured;
+      await page.locator('[data-profile-section="friends"]').click();await captured;
       const third=await browser.newContext();
       try{
         const registration=await third.request.post(site+'/api/register',{data:{username:'晚于摘要的申请',password:'browser-password'}});
@@ -191,20 +212,106 @@ async function logout(page) {
         await page.locator('#friendSearchResult').getByText('对方已向你发送申请，请处理收到的申请').waitFor();
         await page.locator('#socialRequests [data-action="friend-accept"]').waitFor();
       }finally{releaseSummary();await third.close();}
+      await page.goto(site+'/#profile?section=requests');
+      await visible(page.locator('#socialRequests'));
+      assert.equal(await page.locator('[data-profile-section="friends"]').getAttribute('aria-current'),'page');
+      assert.equal(await page.locator('#friendSearchRegion').isVisible(),false);
       await page.goto(site+'/#profile?section=search');
       await visible(search);await visible(page.locator('#socialRequests'));
-      assert.equal(await page.locator('[data-profile-section="requests"]').getAttribute('aria-current'),'page');
+      assert.equal(await page.locator('[data-profile-section="friends"]').getAttribute('aria-current'),'page');
       await page.goto(site+'/#profile?section=signout');
       await page.locator('[data-action="profile-logout"]').click();
       await visible(page.locator('[data-form="login"]'));
+    } else if (scenario === 'global-navigation') {
+      await register(page, '全站导航验收');
+      await page.locator('#accountUid').waitFor({state:'visible'});
+      const ownerUid=await page.evaluate(()=>state.me.user.uid);
+      await uidIs(page, ownerUid);
+      await visible(page.locator('#globalNav'));
+      assert.equal(await page.locator('#globalLobby').getAttribute('aria-current'),'page');
+      assert.equal(await page.locator('#globalCurrentRoom').isVisible(),false);
+      await page.locator('#communityLobbyPanels').waitFor({state:'attached'});
+      const emptyLobbyOrder=await page.evaluate(()=>{
+        const nodes=['lobbyJoinSection','createRoomDetails','communityLobbyPanels'].map(id=>document.getElementById(id));
+        return nodes.every(Boolean)&&nodes.slice(0,-1).every((node,i)=>!!(node.compareDocumentPosition(nodes[i+1])&Node.DOCUMENT_POSITION_FOLLOWING));
+      });
+      assert(emptyLobbyOrder,'无房间时应先加入、再创建，最后显示邀请和公开房间');
+      for(const width of [390,740,900,1440]){
+        await page.setViewportSize({width,height:900});
+        await page.locator('#fontSize').evaluate(el=>{el.value='22';el.dispatchEvent(new Event('input',{bubbles:true}));});
+        await page.waitForTimeout(30);
+        assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'全站顶栏在 '+width+'px 不应横向溢出');
+        await visible(page.locator('#globalNav'));
+      }
+      await page.locator('#fontSize').evaluate(el=>{el.value='16';el.dispatchEvent(new Event('input',{bubbles:true}));});
+      await page.locator('#themeBtn').click();await page.locator('#themeBtn').click();
+      await page.locator('#globalProfile').click();
+      await visible(page.locator('form[data-form="profile-name"]'));
+      assert.equal(await page.locator('#globalProfile').getAttribute('aria-current'),'page');
+      await page.locator('#globalLobby').click();
+      await page.locator('#lobbyJoinSection').waitFor({state:'visible'});
+      await page.locator('#createRoomDetails summary').click();
+      await page.locator('form[data-form="room"] [name="title"]').fill('全站导航房间');
+      await clickSubmit(page,'room');
+      await page.locator('#roomWorkspace').waitFor();
+      const roomId=await page.evaluate(()=>state.roomId);
+      assert(roomId);
+      await visible(page.locator('#globalCurrentRoom'));
+      assert.equal(await page.locator('.pagehead [data-action="personal-center"]').count(),0);
+      const secondPage=await context.newPage();
+      try{
+        await secondPage.goto(site);
+        await uidIs(secondPage,ownerUid);
+        await secondPage.locator('#communityLobbyPanels').waitFor({state:'attached'});
+        const withRoomOrder=await secondPage.evaluate(()=>{
+          const nodes=['lobbyMyMatches','lobbyJoinSection','communityLobbyPanels','createRoomDetails'].map(id=>document.getElementById(id));
+          return nodes.every(Boolean)&&nodes.slice(0,-1).every((node,i)=>!!(node.compareDocumentPosition(nodes[i+1])&Node.DOCUMENT_POSITION_FOLLOWING));
+        });
+        assert(withRoomOrder,'有房间时应先显示我的比赛，再显示加入、邀请和创建入口');
+      }finally{await secondPage.close();}
+      await page.locator('#globalProfile').click();
+      await visible(page.locator('#profileContent'));
+      assert.equal(await page.evaluate(()=>state.roomId),roomId);
+      assert.equal(await page.locator('#globalCurrentRoom').isEnabled(),true);
+      let leaveRequests=0;
+      page.on('request',request=>{if(request.url().includes('/api/rooms/'+roomId+'/leave'))leaveRequests++;});
+      let cancelledClose=false;
+      const closeDismissed=new Promise(resolve=>page.once('dialog',async dialog=>{await dialog.dismiss();cancelledClose=true;resolve();}));
+      await page.locator('#globalLobby').click();
+      await closeDismissed;
+      assert(cancelledClose,'房主返回大厅时应出现关闭确认');
+      await page.waitForFunction(()=>!state.exitingRoom);
+      assert.equal(leaveRequests,0,'取消房主关闭确认不得发送退房请求');
+      assert.equal(await page.evaluate(()=>state.roomId),roomId);
+      await page.locator('#globalCurrentRoom').click();
+      await page.locator('#roomWorkspace').waitFor();
+      assert.equal(await page.locator('#globalProfile').isEnabled(),true);
+      assert.equal(await page.locator('#globalCurrentRoom').getAttribute('aria-current'),'page');
+      page.once('dialog',dialog=>dialog.accept());
+      await page.locator('#globalLobby').click();
+      await page.locator('#lobbyJoinSection').waitFor({state:'visible'});
+      assert.equal(await page.evaluate(()=>state.roomId),null);
+      await page.locator('#globalCurrentRoom').waitFor({state:'hidden'});
+      await screenshot(page,'global-navigation-lobby-desktop.png');
+      await page.setViewportSize({width:390,height:844});
+      await screenshot(page,'global-navigation-lobby-mobile.png');
+      assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+      await page.locator('#globalProfile').click();
+      await visible(page.locator('form[data-form="profile-name"]'));
+      await page.locator('[data-action="profile-logout"]').click();
+      await visible(page.locator('form[data-form="login"]'));
+      await page.locator('#globalNav').waitFor({state:'hidden'});
     } else if (scenario === 'profile-lazy') {
       await register(page, '普通账号验收');
       await uidIs(page, 'TL00000002');
       assert.equal(await page.locator('.pagehead .buttonrow .pill').count(), 0);
-      const requests={profile:0, models:0, operations:0, users:0};
-      let releaseProfile, releaseModels;
+      const requests={profile:0, models:0, operations:0, users:0, social:0};
+      let releaseProfile, releaseModels, releaseSocial, socialStartedResolve;
       const profileGate=new Promise(resolve => { releaseProfile=resolve; });
       const modelGate=new Promise(resolve => { releaseModels=resolve; });
+      const socialGate=new Promise(resolve => { releaseSocial=resolve; });
+      const socialStarted=new Promise(resolve => { socialStartedResolve=resolve; });
+      await page.route('**/api/me/social',async route=>{requests.social++;socialStartedResolve();await socialGate;await route.continue();});
       await page.route('**/api/me', async route => {
         if(route.request().method()!=='GET')return route.continue();
         requests.profile++;
@@ -226,9 +333,12 @@ async function logout(page) {
         await page.locator('[data-action="personal-center"]').click();
         const basic=page.locator('form[data-form="profile-name"]');
         await visible(basic);
+        await socialStarted;
+        assert.equal(requests.social,1);
+        releaseSocial();
         assert(await basic.locator('[name="display_name"]').isEnabled());
         assert.equal(await page.locator('[data-profile-section="users"]').count(),0);
-        assert.deepEqual(await page.locator('.profile-nav-group summary').allTextContents(), ['账号', '模型 API', '好友与消息']);
+        assert.deepEqual(await page.locator('.profile-nav-group summary').allTextContents(), ['账号', '模型 API', '社交']);
         assert.equal(requests.models,0);
         assert.equal(requests.operations,0);
         assert.equal(requests.users,0);
@@ -377,7 +487,8 @@ async function logout(page) {
       // Personal center owns the profile, password, and model configuration sections.
       await page.locator('[data-action="personal-center"]').first().click();
       await page.locator('form[data-form="profile-name"]').waitFor();
-      await page.locator('[data-profile-section="model-create"]').click();
+      await page.locator('[data-profile-section="models"]').click();
+      assert.equal(await page.locator('form[data-form="personal-model-create"]').count(),0);
       const modelText = await page.locator('#app').innerText();
       assert.equal(modelText.includes('Temperature'), false);
       assert.equal(modelText.includes('Base URL 填到'), false);
@@ -389,6 +500,7 @@ async function logout(page) {
         await page.getByText('模型 API 暂不可用，请联系管理员。', { exact: true }).waitFor();
         assert.equal(await page.locator('form[data-form="personal-model-create"]').count(), 0);
       } else {
+        await page.locator('[data-action="toggle-model-create"]').click();
         await page.locator('form[data-form="personal-model-create"]').waitFor();
         await page.getByText('采样温度', { exact: true }).waitFor();
       }
@@ -722,8 +834,7 @@ async function logout(page) {
       assert.equal(afterDelete.models.length, 3);
 
       // Logging out clears account-scoped drafts, expansion state and test results.
-      await page.locator('#logoutBtn').click();
-      await page.locator('form[data-form="login"]').waitFor();
+      await logout(page);
       const cleared = await page.evaluate(() => ({
         drafts: state.personalModelDrafts,
         expanded: state.personalModelExpanded,
@@ -1161,8 +1272,9 @@ async function logout(page) {
       await clickSubmit(page, 'login');
       await uidIs(page, 'TL00000001');
       await page.locator('[data-action="personal-center"]').click();
-      await page.locator('[data-profile-section="model-create"]').click();
-      await page.locator('form[data-form="personal-model-create"]').waitFor();
+      await page.locator('[data-profile-section="models"]').click();
+       await page.locator('[data-action="toggle-model-create"]').click();
+       await page.locator('form[data-form="personal-model-create"]').waitFor();
 
       // Account A's create response is committed by the server, but delivered only
       // after account B has logged in. It must not render A's old page over B's lobby.
