@@ -88,7 +88,7 @@ def test_nonadmin_owner_can_remove_all_seat_types_and_preserve_history(lab):
         ).fetchone()[0] == 1
 
 
-def test_ai_seat_removal_obeys_minimum_roster_and_persona_freeze(lab):
+def test_ai_seat_removal_obeys_minimum_roster(lab):
     _, _, _, host, player, third, _, room, base = lab
     alias = post(host, base + "/ai", {"name": "AI 参赛席"})["alias"]
     post(host, base + "/question", {"text": "首轮问题"})
@@ -105,6 +105,22 @@ def test_ai_seat_removal_obeys_minimum_roster_and_persona_freeze(lab):
     post(host, other_base + "/question", {"text": "首轮问题"})
     post(host, other_base + "/start")
     post(host, other_base + f"/ai/{only_ai}/remove", status=409)
+
+
+def test_ai_seat_removal_requires_reset_when_prestart_personas_are_frozen(lab):
+    _, _, _, host, _, _, _, _, base = lab
+    alias = post(host, base + "/ai", {"name": "待移除 AI"})["alias"]
+    ai_judge_id = post(host, base + "/ai-judges", {"name": "待移除 AI 裁判"})["id"]
+
+    # Generating questions freezes the first-match AI seat snapshots.
+    post(host, base + "/ai-judges/questions/generate")
+    assert host.get(base).json()["personas_frozen"]
+    post(host, base + f"/ai/{alias}/remove", status=409)
+    post(host, base + f"/ai-judges/{ai_judge_id}/remove", status=409)
+
+    post(host, base + "/personas/reset-preparation", {"confirm": True})
+    post(host, base + f"/ai/{alias}/remove")
+    post(host, base + f"/ai-judges/{ai_judge_id}/remove")
 
 
 def test_seat_removal_columns_migrate_with_preupgrade_backup(tmp_path):
