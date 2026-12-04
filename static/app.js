@@ -700,6 +700,13 @@ function refreshSocialPanel(){
   if(currentRegion)updateSocialRegion(currentRegion,renderSocialSection(state.profileSection));
   if(state.profileSection==='friends'&&state.social){
    updateSocialRegion('#socialRequests',renderFriendRequests());
+   const result=state.friendSearchResult;
+   // A newer social summary may supersede the status captured by an older UID search.
+   if(result&&state.socialAppliedEpoch>result.socialEpoch){
+    result.status=state.social.friends.some(f=>f.uid===result.uid)?'friend':
+     state.social.incoming.some(f=>f.uid===result.uid)?'incoming':
+     state.social.outgoing.some(f=>f.uid===result.uid)?'outgoing':'none';
+   }
    renderFriendSearchResult();
   }
   if(state.profileSection==='messages')renderDmPanel();

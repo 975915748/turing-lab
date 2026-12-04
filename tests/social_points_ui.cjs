@@ -182,7 +182,7 @@ async function logout(page) {
     assert.equal(await nameC.isDisabled(), true);
     assert.equal(await pageA.locator('form[data-form="profile-name"] button[type="submit"]').isDisabled(), true);
 
-    await section(pageA, 'requests');
+    await section(pageA, 'friends');
     const search = pageA.locator('form[data-form="friend-search"]');
     await search.locator('[name="uid"]').fill(uidB);
     await clickSubmit(pageA, 'friend-search');
@@ -198,9 +198,9 @@ async function logout(page) {
     await clickSubmit(pageA, 'friend-search');
     await pageA.locator('#friendSearchResult [data-action="friend-add"]').click();
     await pageB.locator('#toast').filter({hasText:'收到新的好友申请'}).waitFor();
-    await pageB.locator('[data-profile-badge="requests"]').filter({hasText:'1 待处理'}).waitFor();
+    await pageB.locator('[data-profile-badge="friends"]').filter({hasText:'1 待处理'}).waitFor();
     assert(await nameB.isVisible());
-    await section(pageB, 'requests');
+    await section(pageB, 'friends');
     await pageB.locator('[data-action="friend-accept"]').click();
     await section(pageA, 'friends');
     await pageA.locator(`[data-action="friend-note"][data-uid="${uidB}"]`).waitFor();
@@ -211,7 +211,7 @@ async function logout(page) {
     await visible(pageA.locator('#toast').filter({ hasText: '已恢复为对方当前名字' }));
     await visible(pageA.getByText('好友测试乙').first());
 
-    await section(pageC, 'requests');
+    await section(pageC, 'friends');
     await pageC.locator('form[data-form="friend-search"] input[name="uid"]').fill(uidB);
     await clickSubmit(pageC, 'friend-search');
     await pageC.locator('#friendSearchResult [data-action="friend-add"]').click();
@@ -420,7 +420,7 @@ async function logout(page) {
 
     await pageA.setViewportSize({ width: 390, height: 844 });
     await pageA.getByRole('button', { name: '个人中心', exact: true }).click();
-    await section(pageA, 'requests');
+    await section(pageA, 'friends');
     await visible(pageA.locator('form[data-form="friend-search"]'));
     assert(await pageA.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     const themeButton = pageA.locator('#themeBtn');

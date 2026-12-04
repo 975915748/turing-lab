@@ -202,9 +202,12 @@ async function logout(page) {
     assert.equal(await page.locator('#createRoomDetails').evaluate(el => el.open), false);
     assert.equal(await page.locator('#communityLobbyPanels').count(), 1);
     assert.equal(await page.evaluate(() => {
-      const rooms = document.querySelector('.lobby-room-section');
+      const join = document.querySelector('#lobbyJoinSection');
+      const create = document.querySelector('#createRoomDetails');
       const panels = document.querySelector('#communityLobbyPanels');
-      return !!(rooms && panels && (rooms.compareDocumentPosition(panels) & Node.DOCUMENT_POSITION_FOLLOWING));
+      return !!(join && create && panels &&
+        (join.compareDocumentPosition(create) & Node.DOCUMENT_POSITION_FOLLOWING) &&
+        (create.compareDocumentPosition(panels) & Node.DOCUMENT_POSITION_FOLLOWING));
     }), true);
     await page.locator('[data-action="focus-join-form"]').click();
     assert.equal(await page.evaluate(() => document.activeElement?.id), 'joinRoomCode');

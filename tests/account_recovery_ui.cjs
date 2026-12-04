@@ -88,7 +88,7 @@ async function cachedSocialWithoutSocket(browser, a, b, page, uidA, uidB) {
   const unread = social => social?.conversations.find(row=>row.uid===uidB)?.unread_count||0;
   const section = id => page.locator('[data-profile-section="'+id+'"]').click();
   const messageBadge = page.locator('[data-profile-badge="messages"]');
-  const requestBadge = page.locator('[data-profile-badge="requests"]');
+  const requestBadge = page.locator('[data-profile-badge="friends"]');
   const message = text => send(b,'/api/messages/'+uidA,{text,client_message_id:'ws-blocked-'+text});
   const waitForSummary = () => page.waitForFunction(() => state.social&&!state.socialLoad);
   await profile(page,'friends');
@@ -126,7 +126,7 @@ async function cachedSocialWithoutSocket(browser, a, b, page, uidA, uidB) {
     assert.equal(await page.locator('#profileContent [data-profile-load]').count(),0);
     await send(c,'/api/friends/requests',{uid:uidA});
     assert((await getSocial()).incoming.some(row=>row.uid===uidC));
-    await section('requests');
+    await section('friends');
     await section('messages');
     const responses=[];
     const watch = response => {
@@ -142,7 +142,7 @@ async function cachedSocialWithoutSocket(browser, a, b, page, uidA, uidB) {
     assert.equal(responses.length,2,'two entries during refresh coalesce into one follow-up GET');
   }finally{release();}
 
-  await section('requests');
+  await section('friends');
   await page.locator('#socialRequests').getByText(uidC,{exact:false}).waitFor();
   await waitForSummary();
   await page.locator('[data-action="personal-back"]').click();
@@ -164,7 +164,7 @@ async function cachedSocialWithoutSocket(browser, a, b, page, uidA, uidB) {
   assert.equal(unread(await getSocial()),0);
   const draft=page.locator('#dmMessageInput');
   await draft.fill('继续编辑未发送草稿');
-  await section('requests');
+  await section('friends');
   await waitForSummary();
   await message('返回已打开会话时通过 HTTP 补拉');
   let releaseDm, startDm;
@@ -302,7 +302,7 @@ async function dmNavigationWithoutSocket(browser, a, b, page, uidA, uidB) {
     await section('messages');
     await page.locator('#socialConversations').getByText('1 未读',{exact:true}).waitFor();
     await feed.getByText('暂无消息',{exact:true}).waitFor();
-    await section('requests');
+    await section('friends');
     await section('messages');
     await draft.fill('保留未发出的草稿');
     await draft.evaluate(el=>{
@@ -555,7 +555,7 @@ async function logout(page) {
           },alerts);
           probe.release();
           await page.waitForFunction(()=>window.accountNotices.length>=2);
-          await page.locator('[data-profile-badge="requests"]').filter({hasText:'1 待处理'}).waitFor();
+          await page.locator('[data-profile-badge="friends"]').filter({hasText:'1 待处理'}).waitFor();
           await page.locator('[data-profile-badge="messages"]').filter({hasText:'1 未读'}).waitFor();
           assert.deepEqual((await page.evaluate(()=>window.accountNotices)).sort(),['收到新的好友申请。','收到新的私信。'].sort());
         }

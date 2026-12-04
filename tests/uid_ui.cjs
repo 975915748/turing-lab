@@ -96,7 +96,9 @@ async function logout(page) {
       await uidIs(page, 'TL00000002');
       await page.getByRole('button', { name: '复制 UID', exact: true }).click();
       assert.equal(await page.evaluate(() => navigator.clipboard.readText()), 'TL00000002');
-      assert.equal(await page.getByText('尚未加入任何房间', { exact: false }).count(), 1);
+      assert.equal(await page.locator('#lobbyJoinSection').count(), 1);
+      assert.equal(await page.locator('#lobbyMyMatches').count(), 0);
+      assert.equal(await page.locator('#createRoomDetails').count(), 1);
       await page.screenshot({ path: path.join(artifacts, 'uid-lobby-desktop.png'), fullPage: true, animations: 'disabled' });
       await logout(page);
       await register(page);
@@ -220,6 +222,7 @@ async function logout(page) {
       await visible(page.locator('[data-form="login"]'));
     } else if (scenario === 'global-navigation') {
       await register(page, '全站导航验收');
+      await page.locator('#accountUid').waitFor({state:'visible'});
       const ownerUid=await page.evaluate(()=>state.me.user.uid);
       await uidIs(page, ownerUid);
       await visible(page.locator('#globalNav'));
