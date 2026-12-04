@@ -9,6 +9,9 @@ from fastapi import HTTPException, Query, Request, WebSocket, WebSocketDisconnec
 from pydantic import BaseModel, Field, StrictStr
 
 
+SOCIAL_BLOCKED_DETAIL = "无法完成该操作。"
+
+
 class FriendRequestData(BaseModel, extra="forbid"):
     uid: str = Field(min_length=1, max_length=40)
 
@@ -59,6 +62,20 @@ def friendship_exists(db, a, b):
         db.execute(
             "SELECT 1 FROM friendships WHERE user_low_id=? AND user_high_id=?",
             (low, high),
+        ).fetchone()
+    )
+
+
+def social_pair_allowed(db, a, b):
+    """Return whether neither account has blocked the other."""
+    a, b = int(a), int(b)
+    return not bool(
+        db.execute(
+            """SELECT 1 FROM user_blocks
+               WHERE (blocker_id=? AND blocked_id=?)
+                  OR (blocker_id=? AND blocked_id=?)
+               LIMIT 1""",
+            (a, b, b, a),
         ).fetchone()
     )
 
@@ -132,6 +149,17 @@ def ensure_app_schema(db, now):
             PRIMARY KEY(owner_user_id,friend_user_id),
             CHECK(owner_user_id<>friend_user_id)
         );
+
+        CREATE TABLE IF NOT EXISTS user_blocks (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            blocker_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            blocked_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            created_at TEXT NOT NULL,
+            UNIQUE(blocker_id,blocked_id),
+            CHECK(blocker_id<>blocked_id)
+        );
+        CREATE INDEX IF NOT EXISTS idx_user_blocks_blocked
+            ON user_blocks(blocked_id,blocker_id);
 
         CREATE TABLE IF NOT EXISTS room_invites (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -242,6 +270,12 @@ def cleanup_deleted_account(db, user_id):
         (user_id, user_id, user_id),
     ).fetchall()
     friend_ids.update(int(row["friend_id"]) for row in rows)
+    block_rows = db.execute(
+        """SELECT CASE WHEN blocker_id=? THEN blocked_id ELSE blocker_id END AS other_id
+           FROM user_blocks WHERE blocker_id=? OR blocked_id=?""",
+        (user_id, user_id, user_id),
+    ).fetchall()
+    friend_ids.update(int(row["other_id"]) for row in block_rows)
     invite_rows = db.execute(
         """SELECT inviter_user_id,invitee_user_id FROM room_invites
            WHERE status='pending' AND (inviter_user_id=? OR invitee_user_id=?)""",
@@ -267,6 +301,7 @@ def cleanup_deleted_account(db, user_id):
         "DELETE FROM friend_notes WHERE owner_user_id=? OR friend_user_id=?",
         (user_id, user_id),
     )
+    db.execute("DELETE FROM user_blocks WHERE blocker_id=? OR blocked_id=?", (user_id, user_id))
     db.execute("DELETE FROM api_rate_limits WHERE user_id=?", (user_id,))
     return sorted(friend_ids)
 
@@ -383,7 +418,11 @@ def _social_summary(db, user_id, user_uid, points_state, now):
         ).fetchone()
         if not other:
             continue
-        active_friend = friendship_exists(db, user_id, other_id) and other["deleted_at"] is None
+        active_friend = (
+            friendship_exists(db, user_id, other_id)
+            and other["deleted_at"] is None
+            and social_pair_allowed(db, user_id, other_id)
+        )
         note = None
         if active_friend:
             note_row = db.execute(
@@ -528,6 +567,8 @@ def register_social_routes(
                 if target_id == int(user["id"]):
                     results.append({"uid": normalized_uid, "status": "skipped", "reason": "不能邀请自己。"})
                     continue
+                if not social_pair_allowed(db, user["id"], target_id):
+                    raise HTTPException(403, SOCIAL_BLOCKED_DETAIL)
                 if not friendship_exists(db, user["id"], target_id):
                     results.append({"uid": normalized_uid, "status": "skipped", "reason": "对方不是你的好友。"})
                     continue
@@ -607,6 +648,12 @@ def register_social_routes(
                 )
                 notify_users.update((int(invite["inviter_user_id"]), int(user["id"])))
                 expired = True
+            elif not social_pair_allowed(db, invite["inviter_user_id"], user["id"]):
+                db.execute(
+                    "UPDATE room_invites SET status='cancelled',responded_at=?,updated_at=? WHERE id=?",
+                    (now, now, invite_id),
+                )
+                notify_users.update((int(invite["inviter_user_id"]), int(user["id"])))
             elif not friendship_exists(db, invite["inviter_user_id"], user["id"]):
                 db.execute(
                     "UPDATE room_invites SET status='cancelled',responded_at=?,updated_at=? WHERE id=?",
@@ -640,7 +687,7 @@ def register_social_routes(
         if joined is None:
             for target_id in sorted(notify_users):
                 await hub.notify_account(target_id, {"type": "room_invite_updated", "invite_id": invite_id})
-            raise HTTPException(409, "好友关系已解除，邀请已失效。")
+            raise HTTPException(409, "邀请已失效。")
         await hub.notify(room_id, "judge_added" if joined["role"] == "judge" else "joined")
         for target_id in sorted(notify_users):
             await hub.notify_account(target_id, {"type": "room_invite_updated", "invite_id": invite_id})
@@ -724,6 +771,117 @@ def register_social_routes(
             user = caller(request, db)
             return _social_summary(db, user["id"], user_uid, points_state, utcnow())
 
+    @app.get("/api/me/blocks")
+    def my_blocks(
+        request: Request,
+        before_id: Optional[int] = Query(default=None, ge=1),
+        limit: int = Query(default=50, ge=1, le=100),
+    ):
+        with connection() as db:
+            user = caller(request, db)
+            query = """SELECT b.id,b.created_at,u.id AS blocked_user_id,u.display_name
+                       FROM user_blocks b JOIN users u ON u.id=b.blocked_id
+                       WHERE b.blocker_id=? AND u.deleted_at IS NULL"""
+            args = [int(user["id"])]
+            if before_id is not None:
+                query += " AND b.id<?"
+                args.append(before_id)
+            query += " ORDER BY b.id DESC LIMIT ?"
+            args.append(limit + 1)
+            rows = db.execute(query, args).fetchall()
+            has_more = len(rows) > limit
+            rows = rows[:limit]
+            blocks = [
+                {
+                    "id": int(row["id"]),
+                    "uid": user_uid(int(row["blocked_user_id"])),
+                    "display_name": row["display_name"],
+                    "created_at": row["created_at"],
+                }
+                for row in rows
+            ]
+            return {
+                "blocks": blocks,
+                "has_more": has_more,
+                "next_before_id": int(rows[-1]["id"]) if rows and has_more else None,
+            }
+
+    @app.post("/api/me/blocks/{uid}")
+    async def create_block(uid: str, request: Request):
+        target_id = uid_to_id(uid, user_uid)
+        if target_id is None:
+            raise HTTPException(404, "账号不存在或已删除。")
+        with connection(immediate=True) as db:
+            user = caller(request, db, mutate=True)
+            user_id = int(user["id"])
+            if target_id == user_id:
+                raise HTTPException(409, "不能拉黑自己的账号。")
+            target = db.execute(
+                "SELECT id FROM users WHERE id=? AND deleted_at IS NULL", (target_id,)
+            ).fetchone()
+            if not target:
+                raise HTTPException(404, "账号不存在或已删除。")
+            now = utcnow()
+            db.execute(
+                """INSERT OR IGNORE INTO user_blocks(blocker_id,blocked_id,created_at)
+                   VALUES(?,?,?)""",
+                (user_id, target_id, now),
+            )
+            low, high = _pair(user_id, target_id)
+            db.execute(
+                "DELETE FROM friendships WHERE user_low_id=? AND user_high_id=?",
+                (low, high),
+            )
+            db.execute(
+                """DELETE FROM friend_notes
+                   WHERE (owner_user_id=? AND friend_user_id=?)
+                      OR (owner_user_id=? AND friend_user_id=?)""",
+                (user_id, target_id, target_id, user_id),
+            )
+            db.execute(
+                """UPDATE friend_requests SET status='rejected',updated_at=?
+                   WHERE status='pending' AND
+                     ((sender_user_id=? AND recipient_user_id=?) OR
+                      (sender_user_id=? AND recipient_user_id=?))""",
+                (now, user_id, target_id, target_id, user_id),
+            )
+            db.execute(
+                """UPDATE room_invites SET status='cancelled',responded_at=?,updated_at=?
+                   WHERE status='pending' AND
+                     ((inviter_user_id=? AND invitee_user_id=?) OR
+                      (inviter_user_id=? AND invitee_user_id=?))""",
+                (now, now, user_id, target_id, target_id, user_id),
+            )
+        # Both clients receive the same generic summary refresh. The event contains
+        # no information about which direction owns the block relationship.
+        await hub.notify_account(target_id, {"type": "social_updated"})
+        await hub.notify_account(user_id, {"type": "social_updated"})
+        return {"ok": True, "blocked_by_me": True}
+
+    @app.delete("/api/me/blocks/{uid}")
+    async def remove_block(uid: str, request: Request):
+        target_id = uid_to_id(uid, user_uid)
+        if target_id is None:
+            raise HTTPException(404, "账号不存在或已删除。")
+        with connection(immediate=True) as db:
+            user = caller(request, db, mutate=True)
+            user_id = int(user["id"])
+            if target_id == user_id:
+                raise HTTPException(409, "不能解除自己账号的拉黑关系。")
+            target = db.execute(
+                "SELECT id FROM users WHERE id=? AND deleted_at IS NULL", (target_id,)
+            ).fetchone()
+            if not target:
+                raise HTTPException(404, "账号不存在或已删除。")
+            deleted = db.execute(
+                "DELETE FROM user_blocks WHERE blocker_id=? AND blocked_id=?",
+                (user_id, target_id),
+            ).rowcount
+        if deleted:
+            await hub.notify_account(target_id, {"type": "social_updated"})
+            await hub.notify_account(user_id, {"type": "social_updated"})
+        return {"ok": True, "unblocked": bool(deleted)}
+
     @app.get("/api/users/search")
     def search_user(request: Request, uid: str = Query(..., min_length=1, max_length=40)):
         with connection(immediate=True) as db:
@@ -761,6 +919,12 @@ def register_social_routes(
                 "display_name": target["display_name"],
                 "status": status,
                 "request_id": request_id,
+                "blocked_by_me": bool(
+                    db.execute(
+                        "SELECT 1 FROM user_blocks WHERE blocker_id=? AND blocked_id=?",
+                        (int(user["id"]), target_id),
+                    ).fetchone()
+                ),
                 "total_points": points["total_points"],
                 "current_streak": points["current_streak"],
             }
@@ -776,6 +940,8 @@ def register_social_routes(
             recipient_id = int(target["id"])
             if recipient_id == int(user["id"]):
                 raise HTTPException(409, "不能添加自己为好友。")
+            if not social_pair_allowed(db, user["id"], recipient_id):
+                raise HTTPException(403, SOCIAL_BLOCKED_DETAIL)
             if friendship_exists(db, user["id"], recipient_id):
                 raise HTTPException(409, "你们已经是好友。")
             _rate_limit(db, user["id"], "friend_request", 20, 3600)
@@ -814,6 +980,7 @@ def register_social_routes(
     @app.post("/api/friends/requests/{request_id}/accept")
     async def accept_friend_request(request_id: int, request: Request):
         sender_id = None
+        blocked = False
         with connection(immediate=True) as db:
             user = caller(request, db, mutate=True)
             row = db.execute(
@@ -824,41 +991,54 @@ def register_social_routes(
                 raise HTTPException(404, "好友申请不存在。")
             sender_id = int(row["sender_user_id"])
             if row["status"] == "accepted" and friendship_exists(db, user["id"], sender_id):
+                if not social_pair_allowed(db, user["id"], sender_id):
+                    raise HTTPException(409, "该好友申请已失效。")
                 return {"ok": True, "already_friends": True}
             if row["status"] != "pending":
                 raise HTTPException(409, "该好友申请已处理。")
-            sender = db.execute(
-                "SELECT id,display_name,deleted_at FROM users WHERE id=?", (sender_id,)
-            ).fetchone()
-            recipient = db.execute(
-                "SELECT id,display_name,deleted_at FROM users WHERE id=?", (user["id"],)
-            ).fetchone()
-            if not sender or sender["deleted_at"] is not None:
-                raise HTTPException(404, "申请账号已删除。")
-            low, high = _pair(user["id"], sender_id)
-            now = utcnow()
-            db.execute(
-                "INSERT OR IGNORE INTO friendships(user_low_id,user_high_id,created_at) VALUES(?,?,?)",
-                (low, high, now),
-            )
-            db.execute(
-                "INSERT OR IGNORE INTO dm_conversations(user_low_id,user_high_id,created_at) VALUES(?,?,?)",
-                (low, high, now),
-            )
-            db.execute(
-                """INSERT OR IGNORE INTO friend_notes(owner_user_id,friend_user_id,note,updated_at)
-                   VALUES(?,?,?,?)""",
-                (user["id"], sender_id, sender["display_name"], now),
-            )
-            db.execute(
-                """INSERT OR IGNORE INTO friend_notes(owner_user_id,friend_user_id,note,updated_at)
-                   VALUES(?,?,?,?)""",
-                (sender_id, user["id"], recipient["display_name"], now),
-            )
-            db.execute(
-                "UPDATE friend_requests SET status='accepted',updated_at=? WHERE id=?",
-                (now, request_id),
-            )
+            if not social_pair_allowed(db, user["id"], sender_id):
+                db.execute(
+                    "UPDATE friend_requests SET status='rejected',updated_at=? WHERE id=?",
+                    (utcnow(), request_id),
+                )
+                blocked = True
+            else:
+                sender = db.execute(
+                    "SELECT id,display_name,deleted_at FROM users WHERE id=?", (sender_id,)
+                ).fetchone()
+                recipient = db.execute(
+                    "SELECT id,display_name,deleted_at FROM users WHERE id=?", (user["id"],)
+                ).fetchone()
+                if not sender or sender["deleted_at"] is not None:
+                    raise HTTPException(404, "申请账号已删除。")
+                low, high = _pair(user["id"], sender_id)
+                now = utcnow()
+                db.execute(
+                    "INSERT OR IGNORE INTO friendships(user_low_id,user_high_id,created_at) VALUES(?,?,?)",
+                    (low, high, now),
+                )
+                db.execute(
+                    "INSERT OR IGNORE INTO dm_conversations(user_low_id,user_high_id,created_at) VALUES(?,?,?)",
+                    (low, high, now),
+                )
+                db.execute(
+                    """INSERT OR IGNORE INTO friend_notes(owner_user_id,friend_user_id,note,updated_at)
+                       VALUES(?,?,?,?)""",
+                    (user["id"], sender_id, sender["display_name"], now),
+                )
+                db.execute(
+                    """INSERT OR IGNORE INTO friend_notes(owner_user_id,friend_user_id,note,updated_at)
+                       VALUES(?,?,?,?)""",
+                    (sender_id, user["id"], recipient["display_name"], now),
+                )
+                db.execute(
+                    "UPDATE friend_requests SET status='accepted',updated_at=? WHERE id=?",
+                    (now, request_id),
+                )
+        if blocked:
+            await hub.notify_account(sender_id, {"type": "social_updated"})
+            await hub.notify_account(user["id"], {"type": "social_updated"})
+            raise HTTPException(409, "该好友申请已失效。")
         await hub.notify_account(sender_id, {"type": "social_updated"})
         await hub.notify_account(user["id"], {"type": "social_updated"})
         return {"ok": True}
@@ -1016,8 +1196,16 @@ def register_social_routes(
             other = db.execute(
                 "SELECT display_name,deleted_at FROM users WHERE id=?", (other_id,)
             ).fetchone()
+            blocked_by_me = bool(
+                db.execute(
+                    "SELECT 1 FROM user_blocks WHERE blocker_id=? AND blocked_id=?",
+                    (int(user["id"]), other_id),
+                ).fetchone()
+            )
             active_friend = bool(
-                other and other["deleted_at"] is None and friendship_exists(db, user["id"], other_id)
+                other and other["deleted_at"] is None
+                and friendship_exists(db, user["id"], other_id)
+                and social_pair_allowed(db, user["id"], other_id)
             )
             last_received = db.execute(
                 """SELECT MAX(id) FROM dm_messages
@@ -1029,6 +1217,7 @@ def register_social_routes(
                 "other_uid": user_uid(other_id),
                 "other_name": "账号已删除" if not other or other["deleted_at"] is not None else other["display_name"],
                 "can_send": active_friend,
+                "blocked_by_me": blocked_by_me,
                 "last_received_message_id": int(last_received) if last_received is not None else None,
                 "messages": messages,
                 "has_more": has_more,
@@ -1064,6 +1253,8 @@ def register_social_routes(
                 duplicate = True
                 message_row = existing
             else:
+                if not social_pair_allowed(db, user["id"], other_id):
+                    raise HTTPException(403, SOCIAL_BLOCKED_DETAIL)
                 if other["deleted_at"] is not None or not friendship_exists(db, user["id"], other_id):
                     raise HTTPException(403, "只有当前好友可以互发私信。")
                 if not conv:
