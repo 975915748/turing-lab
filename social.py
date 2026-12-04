@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field, StrictStr
 
 
 SOCIAL_BLOCKED_DETAIL = "无法完成该操作。"
+SOCIAL_BLOCKED_BATCH_DETAIL = "无法完成该操作，本批邀请均未发送。"
 
 
 class FriendRequestData(BaseModel, extra="forbid"):
@@ -568,7 +569,7 @@ def register_social_routes(
                     results.append({"uid": normalized_uid, "status": "skipped", "reason": "不能邀请自己。"})
                     continue
                 if not social_pair_allowed(db, user["id"], target_id):
-                    raise HTTPException(403, SOCIAL_BLOCKED_DETAIL)
+                    raise HTTPException(403, SOCIAL_BLOCKED_BATCH_DETAIL)
                 if not friendship_exists(db, user["id"], target_id):
                     results.append({"uid": normalized_uid, "status": "skipped", "reason": "对方不是你的好友。"})
                     continue
