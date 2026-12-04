@@ -1029,7 +1029,7 @@ def require_seat_removal_allowed(db, room, *, target_type=None, target_key=None,
         WHERE room_id=? AND match_number=? AND target_type IN ('ai_player','ai_judge')
           AND state IN ('queued','requesting') LIMIT 1""",
         (room['id'],room['match_number'])).fetchone():
-        raise HTTPException(409,'本场仍有 AI 模型任务正在处理，请等待任务结束后再移除 AI 席位。')
+        raise HTTPException(409,'本场仍有 AI 模型任务正在处理，请等待任务结束后再移除席位。')
 
 
 def can_view_room(db, room_id, user):
@@ -4948,7 +4948,7 @@ def create_app(db_path=None):
         with connection(immediate=True) as db:
             u=caller(request,db,mutate=True)
             room,_=require_room_manager(db,room_id,u)
-            require_seat_removal_allowed(db,room)
+            require_seat_removal_allowed(db,room,target_type='human_judge')
             judge=db.execute('SELECT label FROM room_judges WHERE room_id=? AND user_id=? AND left_at IS NULL AND removed_at IS NULL',
                              (room_id,user_id)).fetchone()
             if not judge:
