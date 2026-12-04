@@ -49,7 +49,9 @@ async function openProfile(page, uid, section) {
 }
 
 (async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browserOptions = { headless: true };
+  if (process.env.PLAYWRIGHT_CHANNEL !== 'default') browserOptions.channel = process.env.PLAYWRIGHT_CHANNEL || 'msedge';
+  const browser = await chromium.launch(browserOptions);
   const contexts = [];
   try {
     const makeContext = async () => {
