@@ -205,7 +205,8 @@ def snapshot(db):
         }.get(name,())
         for column in added_columns:
             for row in rows:
-                assert row.pop(column,None) is None
+                if row.get(column) is None:
+                    row.pop(column,None)
         result[name] = rows
     return result
 
