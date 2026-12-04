@@ -3697,14 +3697,25 @@ def create_app(db_path=None):
 
     @app.post('/api/me/recovery')
     def generate_my_recovery_code(body:RecoveryCredentialData,request:Request,response:Response):
-        password=body.current_password
-        if not isinstance(password,str) or not 1<=len(password)<=200:
-            raise HTTPException(403,'当前密码不正确。')
         with connection() as db:
             u=caller(request,db,mutate=True)
             current=db.execute('SELECT pw_hash FROM users WHERE id=? AND deleted_at IS NULL',
                                (u['id'],)).fetchone()
+        uid_key=user_uid(u['id'])
+        client_ip=request.client.host if request.client else 'unknown'
+        with connection(immediate=True) as db:
+            allowed=reserve_recovery_attempt(db,uid_key,client_ip)
+        if not allowed:
+            raise HTTPException(429,'恢复请求过于频繁，请 15 分钟后重试。')
+
+        password=body.current_password
+        if not isinstance(password,str) or not 1<=len(password)<=200:
+            with connection(immediate=True) as db:
+                record_recovery_failure(db,uid_key,client_ip)
+            raise HTTPException(403,'当前密码不正确。')
         if not current or not verify_password(password,current['pw_hash']):
+            with connection(immediate=True) as db:
+                record_recovery_failure(db,uid_key,client_ip)
             raise HTTPException(403,'当前密码不正确。')
 
         normalized,display_code=generate_recovery_code()
@@ -3728,14 +3739,25 @@ def create_app(db_path=None):
 
     @app.delete('/api/me/recovery')
     def revoke_my_recovery_code(body:RecoveryCredentialData,request:Request):
-        password=body.current_password
-        if not isinstance(password,str) or not 1<=len(password)<=200:
-            raise HTTPException(403,'当前密码不正确。')
         with connection() as db:
             u=caller(request,db,mutate=True)
             current=db.execute('SELECT pw_hash FROM users WHERE id=? AND deleted_at IS NULL',
                                (u['id'],)).fetchone()
+        uid_key=user_uid(u['id'])
+        client_ip=request.client.host if request.client else 'unknown'
+        with connection(immediate=True) as db:
+            allowed=reserve_recovery_attempt(db,uid_key,client_ip)
+        if not allowed:
+            raise HTTPException(429,'恢复请求过于频繁，请 15 分钟后重试。')
+
+        password=body.current_password
+        if not isinstance(password,str) or not 1<=len(password)<=200:
+            with connection(immediate=True) as db:
+                record_recovery_failure(db,uid_key,client_ip)
+            raise HTTPException(403,'当前密码不正确。')
         if not current or not verify_password(password,current['pw_hash']):
+            with connection(immediate=True) as db:
+                record_recovery_failure(db,uid_key,client_ip)
             raise HTTPException(403,'当前密码不正确。')
         with connection(immediate=True) as db:
             current_user=caller(request,db,mutate=True)
@@ -3765,13 +3787,19 @@ def create_app(db_path=None):
         if not allowed:
             raise HTTPException(429,'恢复请求过于频繁，请 15 分钟后重试。')
 
-        # Count every reset request, including password-validation failures, but
-        # do not count a mismatched/invalid new password as a bad recovery code.
+        # Count every reset request and every failed recovery attempt. Password
+        # validation errors never consume the recovery code, but do count as failures.
         if not isinstance(body.new_password,str) or not isinstance(body.confirm_password,str):
+            with connection(immediate=True) as db:
+                record_recovery_failure(db,uid_key,client_ip)
             raise HTTPException(422,'新密码长度必须为 8～200 位。')
         if not 8<=len(body.new_password)<=200 or not 8<=len(body.confirm_password)<=200:
+            with connection(immediate=True) as db:
+                record_recovery_failure(db,uid_key,client_ip)
             raise HTTPException(422,'新密码长度必须为 8～200 位。')
         if body.new_password!=body.confirm_password:
+            with connection(immediate=True) as db:
+                record_recovery_failure(db,uid_key,client_ip)
             raise HTTPException(422,'两次输入的新密码不一致。')
 
         if not uid_valid or not isinstance(body.recovery_code,str):

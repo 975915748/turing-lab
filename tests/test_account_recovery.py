@@ -328,12 +328,12 @@ def test_recovery_reset_rejects_cross_origin_and_password_mismatch(env):
 
 
 
-def test_total_request_limit_counts_password_validation_failures(env):
-    _path, app, _admin, player, *_ = env
+def test_password_validation_failures_are_rate_limited_without_consuming_code(env):
+    path, app, _admin, player, *_ = env
     uid = uid_of(player)
     code = make_code(player)["recovery_code"]
     anonymous = TestClient(app)
-    for _ in range(10):
+    for _ in range(5):
         response = reset(
             app, uid, code, password="new-password",
             confirm="different-password", client=anonymous,
@@ -342,6 +342,33 @@ def test_total_request_limit_counts_password_validation_failures(env):
     blocked = reset(app, uid, code, client=anonymous)
     assert blocked.status_code == 429
     assert blocked.json()["detail"] == "恢复请求过于频繁，请 15 分钟后重试。"
+
+    expired = (datetime.now(timezone.utc) - timedelta(minutes=16)).isoformat(timespec="seconds")
+    with db_open(path) as db:
+        db.execute("UPDATE account_recovery_attempts SET window_started_at=?", (expired,))
+    recovered = reset(app, uid, code, client=anonymous)
+    assert recovered.status_code == 200
+
+
+def test_authenticated_recovery_failures_share_uid_and_ip_limits(env):
+    path, app, _admin, player, *_ = env
+    uid = uid_of(player)
+    code = make_code(player)["recovery_code"]
+    for _ in range(3):
+        request(player, "DELETE", "/api/me/recovery", {"current_password": "wrong-password"}, 403)
+    for _ in range(2):
+        post(player, "/api/me/recovery", {"current_password": "wrong-password"}, 403)
+
+    anonymous = TestClient(app)
+    blocked = reset(app, uid, code, client=anonymous)
+    assert blocked.status_code == 429
+    assert player.get("/api/me/recovery").json()["has_code"] is True
+
+    expired = (datetime.now(timezone.utc) - timedelta(minutes=16)).isoformat(timespec="seconds")
+    with db_open(path) as db:
+        db.execute("UPDATE account_recovery_attempts SET window_started_at=?", (expired,))
+    recovered = reset(app, uid, code, client=anonymous)
+    assert recovered.status_code == 200
 
 
 def test_ordinary_user_cannot_target_another_accounts_recovery(env):
