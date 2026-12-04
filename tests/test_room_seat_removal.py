@@ -20,10 +20,8 @@ def test_nonadmin_owner_can_remove_all_seat_types_and_preserve_history(lab):
     assert not room_info["is_admin"] and room_info["can_manage"] and room_info["is_owner"]
 
     ai_alias = post(host, base + "/ai", {"name": "待移除 AI"})["alias"]
-    judge_user = judge.get("/api/me").json()["user"]
-    judge_uid = judge_user["uid"]
-    with db_open(path) as db:
-        judge_id = db.execute("SELECT id FROM users WHERE username=?", (judge_user["username"],)).fetchone()["id"]
+    judge_uid = judge.get("/api/me").json()["user"]["uid"]
+    judge_id = int(judge_uid[2:])
     post(host, base + "/judges/assign", {"uid": judge_uid, "label": "真人裁判甲"})
     ai_judge_id = post(host, base + "/ai-judges", {"name": "AI 裁判甲"})["id"]
 
