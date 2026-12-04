@@ -1269,6 +1269,7 @@ function judgeAdminPanel(r){
   const canRemove=r.status==='open'&&!roomVerdictLocked(r)&&!(r.personas_frozen&&!r.match_started);
  let html='<section class="card compact"><div class="label-line"><h2>AI 裁判</h2><span class="pill">'+judges.length+' 位 AI 裁判</span></div>'+
  '<p class="hint">AI 裁判可绑定你自己的个人模型配置自动出题和判断，也可手动转录。绑定后，本房间房主和全站管理员可通过比赛操作触发该配置的模型调用，服务商可能按实际调用量计费。绑定他人配置时，只能看到当前席位的必要摘要，不能读取或编辑对方的个人配置。</p>';
+ if(r.personas_frozen&&!r.match_started)html+='<p class="hint">本场 AI 席位人设已冻结；如需移除席位，请先取消准备并重置配置。</p>';
  if(judges.length){
   html+=judges.map(j=>'<div class="feed-item"><div class="label-line"><strong>'+esc(j.label)+'</strong><span class="pill '+(j.locked?'ok':'')+'">'+(j.locked?'✓ 已锁定':'未锁定')+'</span>'+(canRemove?'<button class="small danger" data-action="remove-ai-judge" data-id="'+j.id+'">移除裁判席</button>':'')+'</div>'+
    '<div class="tiny muted">当前绑定：'+esc(bindingLabel(j))+'</div><form data-form="bind-ai-judge-model" data-id="'+j.id+'" class="binding-row"><select name="model_profile_id" '+(canEdit?'':'disabled')+'>'+modelBindingOptions(j)+'</select><button class="small" type="submit" '+(canEdit?'':'disabled')+'>更新绑定</button></form>'+personaEditor('judge',j.id,j.persona,!canEdit)+'</div>').join('');
