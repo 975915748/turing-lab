@@ -54,7 +54,8 @@ async function api(page, method, route, body = {}, match = null) {
   }, { method, route, body, match });
 }
 async function openPersonalCenter(page) {
-  await page.locator('[data-action="personal-center"]').click();
+  await page.waitForFunction(()=>{const button=document.querySelector('#globalProfile');return !!button&&!button.disabled;});
+  await page.locator('#globalProfile').click();
   await visible(page.locator('form[data-form="profile-name"]'));
 }
 async function section(page, name) {
@@ -64,6 +65,8 @@ async function section(page, name) {
 }
 async function closePersonalCenter(page) {
   await page.locator('[data-action="personal-back"]').click();
+  await page.waitForFunction(()=>!location.hash.startsWith('#profile'));
+  await page.waitForFunction(()=>{const button=document.querySelector('#globalProfile');return !!button&&!button.disabled;});
 }
 async function switchAccount(page, uid) {
   await logout(page);

@@ -33,6 +33,8 @@ async function register(page, username = '重复名字') {
   await clickSubmit(page, 'register');
 }
 async function logout(page) {
+  const loginForm=page.locator('form[data-form="login"]');
+  if(await loginForm.isVisible())return;
   const button=page.locator('[data-action="profile-logout"]');
   if(!(await button.count())){
     const profile=page.locator('[data-action="personal-center"]');
