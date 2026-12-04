@@ -740,11 +740,13 @@ function refreshSocialPanel(){
    updateSocialRegion('#socialRequests',renderFriendRequests());
    renderSocialBlocks();
    const result=state.friendSearchResult;
-   // A newer social summary may supersede the status captured by an older UID search.
-   if(result&&state.socialAppliedEpoch>result.socialEpoch){
-    result.status=state.social.friends.some(f=>f.uid===result.uid)?'friend':
-     state.social.incoming.some(f=>f.uid===result.uid)?'incoming':
-     state.social.outgoing.some(f=>f.uid===result.uid)?'outgoing':'none';
+   // A positive relationship in the latest social summary should immediately
+   // supersede a stale UID-search result, even when both requests share an epoch.
+   if(result&&state.social){
+    if(state.social.friends.some(f=>f.uid===result.uid))result.status='friend';
+    else if(state.social.incoming.some(f=>f.uid===result.uid))result.status='incoming';
+    else if(state.social.outgoing.some(f=>f.uid===result.uid))result.status='outgoing';
+    else if(state.socialAppliedEpoch>result.socialEpoch)result.status='none';
    }
    renderFriendSearchResult();
   }
@@ -1159,6 +1161,7 @@ function applyProfileFocusTarget(){
 }
 function renderProfileContent(){
  const box=$('#profileContent'),u=state.me?.user;if(!box||!u)return;
+ const socialBlockDetailsOpen=state.profileSection==='friends'&&!!$('#socialBlockDetails')?.open;
  box.dataset.section=state.profileSection;
  const section=state.profileSection,key=profileSectionResources[section],job=state.profileLoads[key];
  const ready=profileResourceReady(key);
@@ -1184,6 +1187,7 @@ function renderProfileContent(){
    messages:()=>full('<h2>私信</h2><div id="socialConversations" class="feed"></div><div id="dmPanel"></div>')
   };
 box.innerHTML=views[section]();
+ if(section==='friends'&&socialBlockDetailsOpen)$('#socialBlockDetails').open=true;
  if(section==='friends'&&!state.blocksLoaded&&!state.blocksLoading)loadBlocks().catch(()=>{});
  updateProfileName();renderFriendSearchResult();refreshSocialPanel();renderPointsLedger();applyProfileFocusTarget();
 }
