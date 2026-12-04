@@ -1539,7 +1539,7 @@ function renderRoomParticipants(r){
  const finished=r.status==='finished',locked=roomVerdictLocked(r);
  const aiRemovalReason=r.status!=='open'?'比赛已结束，不能移除 AI 参赛者。':locked?'裁判已锁定最终判断，不能移除 AI 参赛者。':
   (r.can_manage&&r.personas_frozen&&!r.match_started?'本场准备已冻结，请先取消准备并编辑。':
-   (r.match_started&&r.humans.length+r.ais.length<=2?'开赛后须保留至少两名参赛者。':''));
+   (r.match_started&&r.humans.length+r.ais.length<=2?'移除后必须保留至少两名参赛者。':''));
  const aiRows=r.ais.length?'<ul>'+r.ais.map(a=>'<li class="member-management-row"><span>'+esc(a.alias)+' · '+esc(a.name)+'</span>'+
   (r.can_manage?'<button class="small danger" data-action="remove-ai-player" data-alias="'+esc(a.alias)+'" '+(aiRemovalReason?'disabled aria-describedby="aiRemovalReason"':'')+'>移除 AI</button>':'')+'</li>').join('')+'</ul>':D('尚无 AI 参赛席。');
  return `<section class="card compact"><div class="label-line"><h2>参赛者</h2><span class="pill">${r.is_owner?'房主':'管理员'}</span></div>
