@@ -20,9 +20,10 @@ def test_nonadmin_owner_can_remove_all_seat_types_and_preserve_history(lab):
     assert not room_info["is_admin"] and room_info["can_manage"] and room_info["is_owner"]
 
     ai_alias = post(host, base + "/ai", {"name": "待移除 AI"})["alias"]
-    judge_uid = judge.get("/api/me").json()["user"]["uid"]
+    judge_user = judge.get("/api/me").json()["user"]
+    judge_uid = judge_user["uid"]
     with db_open(path) as db:
-        judge_id = db.execute("SELECT id FROM users WHERE uid=?", (judge_uid,)).fetchone()["id"]
+        judge_id = db.execute("SELECT id FROM users WHERE username=?", (judge_user["username"],)).fetchone()["id"]
     post(host, base + "/judges/assign", {"uid": judge_uid, "label": "真人裁判甲"})
     ai_judge_id = post(host, base + "/ai-judges", {"name": "AI 裁判甲"})["id"]
 
@@ -93,7 +94,6 @@ def test_ai_seat_removal_obeys_minimum_roster(lab):
     _, _, admin, host, player, third, _, room, base = lab
     alias = post(host, base + "/ai", {"name": "AI 参赛席"})["alias"]
     post(host, base + "/question", {"text": "首轮问题"})
-    post(host, base + "/start")
     # Two human participants plus the AI seat: removal is allowed and leaves two.
     post(host, base + f"/ai/{alias}/remove")
     assert alias not in {seat["alias"] for seat in host.get(base).json()["ais"]}
@@ -104,7 +104,6 @@ def test_ai_seat_removal_obeys_minimum_roster(lab):
     post(admin, "/api/join", {"code": other["code"]})
     only_ai = post(host, other_base + "/ai", {"name": "唯一 AI"})["alias"]
     post(host, other_base + "/question", {"text": "首轮问题"})
-    post(host, other_base + "/start")
     post(host, other_base + f"/ai/{only_ai}/remove", status=409)
 
 
