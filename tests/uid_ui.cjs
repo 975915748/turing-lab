@@ -285,6 +285,8 @@ async function logout(page) {
       assert.equal(await page.evaluate(()=>state.roomId),roomId);
       await page.locator('#globalCurrentRoom').click();
       await page.locator('#roomWorkspace').waitFor();
+      assert.equal(await page.locator('#globalProfile').isEnabled(),true);
+      assert.equal(await page.locator('#globalCurrentRoom').getAttribute('aria-current'),'page');
       page.once('dialog',dialog=>dialog.accept());
       await page.locator('#globalLobby').click();
       await page.locator('#lobbyJoinSection').waitFor({state:'visible'});

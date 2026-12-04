@@ -326,9 +326,9 @@ async function openRoom(id,options={}){
  const current=()=>state.roomContextEpoch===epoch&&state.personalModelEpoch===accountEpoch&&state.roomId===id&&state.me?.user?.uid===uid&&state.me?.user?.csrf===csrf;
  try{
   const r=await api(`/api/rooms/${id}`);if(!current())return;
-  state.serverTimeOffset=Date.parse(r.server_now||new Date().toISOString())-Date.now();state.room=r;state.typing={};syncGlobalNavigation();
+  state.serverTimeOffset=Date.parse(r.server_now||new Date().toISOString())-Date.now();state.room=r;state.typing={};
   if((previous?.id===id&&previous.match_number!==r.match_number)||(options.matchNumber&&options.matchNumber!==r.match_number))clearRoomDrafts(id);
-  applyRoomRoute(r,options);history.replaceState(null,'',`#room=${id}`);
+  applyRoomRoute(r,options);history.replaceState(null,'',`#room=${id}`);syncGlobalNavigation();
   if(r.can_manage&&!r.revealed_at)await loadPersonalModels().catch(()=>{});if(!current())return;
   if(!r.is_judge&&r.status!=='finished')await loadRoomChat().catch(()=>{});if(!current())return;
   renderRoom({returnToEditor:!!options.returnToEditor});connectWs(id);maybeNotifyJudge();
