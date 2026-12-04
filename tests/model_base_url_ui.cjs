@@ -61,9 +61,9 @@ const savedUrl = 'https://93.184.216.34/v1';
       data: { username: 'browser_admin', password: 'browser-password' },
     });
     assert.equal(login.status(), 200);
-    await page.goto(site);
-    await page.locator('[data-action="personal-center"]').click();
-    await selectSection('model-create');
+    await page.goto(site+'/#profile?section=model-create');
+    await create.waitFor();
+    assert.equal(await page.locator('[data-profile-section="models"]').getAttribute('aria-current'),'page');
     await create.locator('[name="name"]').fill('已保存配置');
     await create.locator('[name="model"]').fill('local-fixture');
     await create.locator('[name="api_key"]').fill('fixture-only-key');

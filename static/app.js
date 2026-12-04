@@ -1044,11 +1044,13 @@ function profileResourceReady(key){
 function profileSectionRefreshes(section){return ['users','models','operations'].includes(section);}
 function loadProfileSection({retry=false,enteringProfile=false}={}){
  const key=profileSectionResources[state.profileSection];
- if(key==='social'||enteringProfile){
-  // Keep the cached content mounted; refresh social summaries in the background
-  // on every profile entry so badges also work when the account page is open.
-  const refreshed=refreshSocialUi({afterCurrent:true}).catch(()=>{});
-  if(key==='social')return refreshed;
+ if(enteringProfile&&key!=='social'){
+  // Refresh badges in the background without delaying the selected resource page.
+  refreshSocialUi({afterCurrent:true}).catch(()=>{});
+ }
+ if(key==='social'&&state.social){
+  // Keep the cached content mounted while refreshing the shared social resource.
+  return refreshSocialUi({afterCurrent:true}).catch(()=>{});
  }
  if(!key)return;
  const existing=state.profileLoads[key];

@@ -208,6 +208,10 @@ async function logout(page) {
         await page.locator('#friendSearchResult').getByText('对方已向你发送申请，请处理收到的申请').waitFor();
         await page.locator('#socialRequests [data-action="friend-accept"]').waitFor();
       }finally{releaseSummary();await third.close();}
+      await page.goto(site+'/#profile?section=requests');
+      await visible(page.locator('#socialRequests'));
+      assert.equal(await page.locator('[data-profile-section="friends"]').getAttribute('aria-current'),'page');
+      assert.equal(await page.locator('#friendSearchRegion').isVisible(),false);
       await page.goto(site+'/#profile?section=search');
       await visible(search);await visible(page.locator('#socialRequests'));
       assert.equal(await page.locator('[data-profile-section="friends"]').getAttribute('aria-current'),'page');
