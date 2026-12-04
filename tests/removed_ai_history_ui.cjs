@@ -51,7 +51,8 @@ async function openRoomScene(page, name) {
     await api(judge, '/api/join', { code: room.code, role: 'judge' });
 
     const ai = await api(host, base + '/ai', { name: '移除前的 AI 席位' });
-    await api(host, base + '/question', { text: '请回答历史保留测试问题。' });
+    await api(judge, base + '/judge-questions', { text: '请回答历史保留测试问题。' });
+    await api(host, base + '/start');
     await api(host, base + '/ai/' + ai.alias + '/answer', { text: '移除前的 AI 历史回答' });
     await api(host, base + '/ai/' + ai.alias + '/remove');
     await api(playerA, base + '/answers', { text: '真人 A 的回答' });
