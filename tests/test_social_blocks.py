@@ -138,6 +138,8 @@ def test_block_cancels_pending_social_items_and_preserves_read_only_history_and_
     second_history = second.get(f"/api/messages/{first_uid}").json()
     assert first_history["can_send"] is False
     assert second_history["can_send"] is False
+    assert first_history["blocked_by_me"] is True
+    assert second_history["blocked_by_me"] is False
     assert first_history["messages"][0]["text"] == "拉黑前已发送的历史私信"
     assert second_history["messages"][0]["id"] == sent["message"]["id"]
     blocked_first = first.post(
