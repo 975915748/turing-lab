@@ -1065,7 +1065,7 @@ function loadProfileSection({retry=false,enteringProfile=false}={}){
  if(existing?.status==='loading')return existing.promise;
  if(!retry&&(existing?.status==='error'||(!profileSectionRefreshes(state.profileSection)&&profileResourceReady(key))))return;
  const context=capturePersonalCenterContext(),job={status:'loading'};
- const loader={users:loadAccounts,models:loadPersonalModels,operations:loadModelOperationRecords,social:loadSocial}[key];
+ const loader={users:loadAccounts,models:loadPersonalModels,operations:loadModelOperationRecords,social:()=>loadSocial({afterCurrent:true})}[key];
  state.profileLoads[key]=job;
  job.promise=loader().then(()=>{job.status='ready';},error=>{job.status='error';job.error=requestErrorMessage(error);}).finally(()=>{
   if(!isCurrentPersonalModelAccountContext(context)||state.profileLoads[key]!==job)return;

@@ -111,17 +111,19 @@ async function logout(page) {
   const contextA = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
   const contextB = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
   const contextC = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+  const contextD = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
   const pageA = await contextA.newPage();
   const pageB = await contextB.newPage();
   const pageC = await contextC.newPage();
-  for (const page of [pageA, pageB, pageC]) page.setDefaultTimeout(10000);
+  const pageD = await contextD.newPage();
+  for (const page of [pageA, pageB, pageC, pageD]) page.setDefaultTimeout(10000);
   const errors = [];
   const dmRequests = [];
   const pendingGateReleases = [];
   pageA.on('request', request => {
     if (request.url().includes('/api/messages/')) dmRequests.push({ method: request.method(), url: request.url() });
   });
-  for (const page of [pageA, pageB, pageC]) page.on('pageerror', error => errors.push(String(error)));
+  for (const page of [pageA, pageB, pageC, pageD]) page.on('pageerror', error => errors.push(String(error)));
   try {
     await pageA.goto(site);
     await pageB.goto(site);
@@ -129,6 +131,41 @@ async function logout(page) {
     const uidA = await register(pageA, '好友测试甲');
     const uidB = await register(pageB, '好友测试乙');
     const uidC = await register(pageC, '独立裁判丙');
+
+    // Reproduce a social summary that becomes stale while the Friends page is opened.
+    await pageD.routeWebSocket('**/ws/messages*', socket => socket.close({ code: 1011, reason: 'WebSocket unavailable in regression test' }));
+    await pageD.goto(site);
+    await visible(pageD.locator('form[data-form="login"]'));
+    await pageD.locator('form[data-form="login"] [name="uid"]').fill(uidA);
+    await pageD.locator('form[data-form="login"] [name="password"]').fill('browser-password');
+    await clickSubmit(pageD, 'login');
+    await pageD.waitForFunction(expected => state.me?.user?.uid === expected, uidA);
+
+    let releaseSocialSnapshot;
+    let signalSocialSnapshotCaptured;
+    const socialSnapshotGate = new Promise(resolve => { releaseSocialSnapshot = resolve; });
+    pendingGateReleases.push(releaseSocialSnapshot);
+    const socialSnapshotCaptured = new Promise(resolve => { signalSocialSnapshotCaptured = resolve; });
+    let holdFirstSocialSnapshot = true;
+    await pageD.route('**/api/me/social', async route => {
+      const response = await route.fetch();
+      if (holdFirstSocialSnapshot) {
+        holdFirstSocialSnapshot = false;
+        signalSocialSnapshotCaptured();
+        await socialSnapshotGate;
+      }
+      await route.fulfill({ response });
+    });
+    await openPersonalCenter(pageD);
+    await socialSnapshotCaptured;
+    await api(pageC, 'POST', '/api/friends/requests', { uid: uidA });
+    await section(pageD, 'friends');
+    await pageD.locator('#profileContent [data-profile-load]').getByText('正在加载…').waitFor();
+    releaseSocialSnapshot();
+    await pageD.locator('#socialRequests [data-action="friend-accept"]').waitFor();
+    assert.equal(await pageD.locator('#socialRequests [data-action="friend-accept"]').count(), 1);
+    await pageD.unroute('**/api/me/social');
+
     assert.equal(uidA, 'TL00000002');
     assert.equal(uidB, 'TL00000003');
     assert.equal(uidC, 'TL00000004');
@@ -764,6 +801,7 @@ async function logout(page) {
       contextA.close().catch(() => {}),
       contextB.close().catch(() => {}),
       contextC.close().catch(() => {}),
+      contextD.close().catch(() => {}),
     ]);
     await browser.close().catch(() => {});
   }
