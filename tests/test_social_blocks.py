@@ -103,6 +103,12 @@ def test_block_cancels_pending_social_items_and_preserves_read_only_history_and_
     assert second_social["incoming"] == second_social["outgoing"] == []
     assert first.get("/api/me/blocks").json()["blocks"][0]["uid"] == second_uid
     assert second.get("/api/me/blocks").json()["blocks"] == []
+    post(first, f"/api/rooms/{first_room['room_id']}/invites", {
+        "uids": [second_uid], "role": "player",
+    }, status=403)
+    post(second, f"/api/rooms/{second_room['room_id']}/invites", {
+        "uids": [first_uid], "role": "judge",
+    }, status=403)
     assert first.get(f"/api/users/search?uid={second_uid}").json()["blocked_by_me"] is True
     # Search never exposes the other account's block list or reverse block state.
     assert second.get(f"/api/users/search?uid={first_uid}").json()["blocked_by_me"] is False
