@@ -808,11 +808,11 @@ def register_social_routes(
 
     @app.post("/api/me/blocks/{uid}")
     async def create_block(uid: str, request: Request):
-        target_id = uid_to_id(uid, user_uid)
-        if target_id is None:
-            raise HTTPException(404, "账号不存在或已删除。")
         with connection(immediate=True) as db:
             user = caller(request, db, mutate=True)
+            target_id = uid_to_id(uid, user_uid)
+            if target_id is None:
+                raise HTTPException(404, "账号不存在或已删除。")
             user_id = int(user["id"])
             if target_id == user_id:
                 raise HTTPException(409, "不能拉黑自己的账号。")
@@ -860,11 +860,11 @@ def register_social_routes(
 
     @app.delete("/api/me/blocks/{uid}")
     async def remove_block(uid: str, request: Request):
-        target_id = uid_to_id(uid, user_uid)
-        if target_id is None:
-            raise HTTPException(404, "账号不存在或已删除。")
         with connection(immediate=True) as db:
             user = caller(request, db, mutate=True)
+            target_id = uid_to_id(uid, user_uid)
+            if target_id is None:
+                raise HTTPException(404, "账号不存在或已删除。")
             user_id = int(user["id"])
             if target_id == user_id:
                 raise HTTPException(409, "不能解除自己账号的拉黑关系。")
