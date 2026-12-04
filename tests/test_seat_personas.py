@@ -78,8 +78,8 @@ def test_match_persona_snapshot_is_immutable_and_revealed_without_secrets():
     """)
     db.execute("INSERT INTO model_profiles VALUES(11,7,'private config','frozen-model',"
                "'https://provider.example/v1',0.3,1024,30)")
-    db.execute("INSERT INTO ai_players VALUES(1,'A','Bot A',11,'analytical',1,'','short',0,1)")
-    db.execute("INSERT INTO ai_judges VALUES(7,1,'Judge 7',11,'language_detail',1,'','short',0,1)")
+    db.execute("INSERT INTO ai_players(room_id,alias,name,model_profile_id,persona_preset_id,persona_preset_version,persona_custom_prompt,persona_output_length,persona_history_rounds,persona_revision) VALUES(1,'A','Bot A',11,'analytical',1,'','short',0,1)")
+    db.execute("INSERT INTO ai_judges(id,room_id,label,model_profile_id,persona_preset_id,persona_preset_version,persona_custom_prompt,persona_output_length,persona_history_rounds,persona_revision) VALUES(7,1,'Judge 7',11,'language_detail',1,'','short',0,1)")
     room = {"id": 1, "match_number": 3, "match_started_at": None}
     assert freeze_match_personas(db, room, participant_roster_revision="roster-v1") is True
     assert freeze_match_personas(db, room, participant_roster_revision="roster-v2") is False
