@@ -88,6 +88,39 @@ def test_nonadmin_owner_can_remove_all_seat_types_and_preserve_history(lab):
         ).fetchone()[0] == 1
 
 
+def test_seat_removal_waits_for_any_inflight_ai_model_task(lab):
+    path, _, _, host, _, _, judge, room, base = lab
+    judge_uid = judge.get("/api/me").json()["user"]["uid"]
+    judge_id = int(judge_uid[2:])
+    alias = post(host, base + "/ai", {"name": "模型任务目标"})
+    alias = alias["alias"]
+    post(host, base + "/judges/assign", {"uid": judge_uid, "label": "真人裁判"})
+    host_id = int(host.get("/api/me").json()["user"]["uid"][2:])
+    now = "2026-12-04T00:00:00+00:00"
+    with db_open(path) as db:
+        db.execute(
+            """INSERT INTO model_operation_tasks(
+                room_id,match_number,round_number,purpose,target_type,target_key,target_label,
+                profile_owner_user_id,trigger_user_id,profile_name,model_name,profile_snapshot_hash,
+                state,queued_at,updated_at
+            ) VALUES(?,1,1,'answer_generation','ai_player',?,'模型任务目标',?,
+                     ?,'测试配置','测试模型','snapshot','queued',?,?)""",
+            (room["room_id"], alias, host_id, host_id, now, now),
+        )
+
+    # A queued task for one AI seat blocks removal of every seat in the room.
+    post(host, base + f"/ai/{alias}/remove", status=409)
+    post(host, base + f"/judges/{judge_id}/remove", status=409)
+
+    with db_open(path) as db:
+        db.execute(
+            "UPDATE model_operation_tasks SET state='failed' WHERE room_id=?",
+            (room["room_id"],),
+        )
+    post(host, base + f"/ai/{alias}/remove")
+    post(host, base + f"/judges/{judge_id}/remove")
+
+
 def test_ai_seat_removal_obeys_minimum_roster(lab):
     _, _, admin, host, player, third, _, room, base = lab
     alias = post(host, base + "/ai", {"name": "AI 参赛席"})["alias"]
