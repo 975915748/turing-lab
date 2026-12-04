@@ -289,7 +289,7 @@ def test_block_uid_validation_and_deleted_account_cleanup_notifies_survivor(env)
 
 
 def test_block_and_message_send_race_obeys_immediate_transaction_order(env):
-    _, app, _, users = env
+    path, app, _, users = env
     first, first_uid = users[0]
     second, second_uid = users[1]
     make_friends(first, second)
@@ -332,7 +332,8 @@ def test_block_and_message_send_race_obeys_immediate_transaction_order(env):
         "text": "拉黑提交后的新消息",
         "client_message_id": "after-race",
     }, status=403)
-    with db_open(first.app.state.db_path if hasattr(first.app.state, "db_path") else app.state.db_path) as db:
+    assert later["detail"] == "无法完成该操作。"
+    with db_open(path) as db:
         count = db.execute(
             "SELECT COUNT(*) FROM dm_messages WHERE sender_user_id=? AND recipient_user_id=?",
             (int(first_uid[2:]), int(second_uid[2:])),
@@ -365,10 +366,10 @@ def test_block_schema_upgrade_creates_a_pre_migration_backup(tmp_path):
 
 
 def test_block_does_not_change_room_membership_or_judge_anonymity(env):
-    _, _, admin, users = env
+    _, app, admin, users = env
     first, first_uid = users[0]
     second, second_uid = users[1]
-    judge = TestClient(first.app)
+    judge = TestClient(app)
     room = post(admin, "/api/rooms", {"title": "拉黑不影响比赛"})
     base = f"/api/rooms/{room['room_id']}"
     post(first, "/api/join", {"code": room["code"], "role": "player"})
