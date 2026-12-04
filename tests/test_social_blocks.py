@@ -260,6 +260,40 @@ def test_admin_batch_invites_fail_atomically_when_any_recipient_blocks(env):
         ).fetchone()[0] == 0
 
 
+
+def test_block_list_is_paginated_idempotent_and_owner_scoped(env):
+    _, _, _, users = env
+    first, _ = users[0]
+    second, second_uid = users[1]
+    third, third_uid = users[2]
+    fourth, fourth_uid = users[3]
+    post(first, f"/api/me/blocks/{second_uid}")
+    post(first, f"/api/me/blocks/{third_uid}")
+    post(first, f"/api/me/blocks/{fourth_uid}")
+    # Repeating the same operation cannot create a duplicate directed edge.
+    post(first, f"/api/me/blocks/{second_uid}")
+
+    page_one = first.get("/api/me/blocks?limit=2").json()
+    assert len(page_one["blocks"]) == 2
+    assert page_one["has_more"] is True
+    assert page_one["next_before_id"] is not None
+    page_two = first.get(
+        f"/api/me/blocks?limit=2&before_id={page_one['next_before_id']}"
+    ).json()
+    assert len(page_two["blocks"]) == 1
+    assert page_two["has_more"] is False
+    assert {row["uid"] for row in page_one["blocks"] + page_two["blocks"]} == {
+        second_uid, third_uid, fourth_uid,
+    }
+    assert second.get("/api/me/blocks").json()["blocks"] == []
+    with db_open(env[0]) as db:
+        assert db.execute(
+            "SELECT COUNT(*) FROM user_blocks WHERE blocker_id=?",
+            (int(first.get("/api/me").json()["user"]["uid"][2:]),),
+        ).fetchone()[0] == 3
+
+
+
 def test_block_uid_validation_and_deleted_account_cleanup_notifies_survivor(env):
     path, _, admin, users = env
     first, first_uid = users[0]
