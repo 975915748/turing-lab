@@ -1125,6 +1125,10 @@ def check_judge_registration(db, room, user_id, viewer=None):
             raise HTTPException(404, '用户不存在或账号已删除。')
         if account['is_admin']:
             raise HTTPException(403, '管理员账号不能作为独立真人裁判加入。')
+        prior=db.execute('SELECT removed_at FROM room_judges WHERE room_id=? AND user_id=?',
+                         (room['id'],user_id)).fetchone()
+        if prior and prior['removed_at'] is not None:
+            raise HTTPException(409,'该用户已被房主移出本场比赛，不能重新加入。')
         check_no_other_active_judge_room(db, user_id, room['id'], viewer)
     if db.execute('SELECT 1 FROM members WHERE room_id=? AND user_id=?',(room['id'],user_id)).fetchone():
         raise HTTPException(409, '本房间的参赛者不能同时担任裁判。')
@@ -4206,7 +4210,8 @@ def create_app(db_path=None):
                 return {'ok':True,'already_joined':True}
             check_judge_registration(db,room,target['id'],viewer=u)
             label=norm_text(body.label,40)
-            db.execute('INSERT INTO room_judges(room_id,user_id,label,created_at) VALUES(?,?,?,?)',
+            db.execute('''INSERT INTO room_judges(room_id,user_id,label,created_at) VALUES(?,?,?,?)
+                ON CONFLICT(room_id,user_id) DO UPDATE SET left_at=NULL,label=excluded.label''',
                        (room_id,target['id'],label,utcnow()))
             log_event(db,room_id,room['current_round'],'judge_added','管理员','已绑定独立裁判账号')
         await app.state.hub.notify(room_id,'judge_added')
