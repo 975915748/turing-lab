@@ -756,7 +756,7 @@ async function refreshSocialUi(options={}){
  const context=capturePersonalCenterContext();
  await loadSocial(options);
  if(!isCurrentPersonalModelAccountContext(context))return;
- if(state.profileSection==='friends')await loadBlocks({afterCurrent:true}).catch(()=>{});
+ if(options.refreshBlocks||state.profileSection==='friends')await loadBlocks({afterCurrent:true}).catch(()=>{});
  if(isCurrentPersonalModelAccountContext(context))refreshSocialPanel();
 }
 function receiveOnce(seen,id){
@@ -779,7 +779,7 @@ function connectDmWs(){
   if(message.type==='social_updated'){
    const request=message.friend_request;
    if(request&&receiveOnce(state.friendEventIds,request.id+':'+request.created_at))toast('收到新的好友申请。');
-   await refreshSocialUi({afterCurrent:true}).catch(()=>{});
+   await refreshSocialUi({afterCurrent:true,refreshBlocks:true}).catch(()=>{});
    if(!current())return;
    if(typeof loadRoomInvites==='function')await loadRoomInvites().catch(()=>{});
    if(!current())return;
@@ -836,7 +836,7 @@ function connectDmWs(){
    if(!await confirmAccountSession()||!current())return;
   }catch{if(current())ws.close();return;}
   ws.__sessionReady=true;
-  refreshSocialUi().catch(()=>{});
+  refreshSocialUi({refreshBlocks:true}).catch(()=>{});
   syncOpenDm()?.catch(()=>{});
   if(typeof loadRoomInvites==='function')loadRoomInvites().catch(()=>{});
   // Replay only after the cookie is verified, through the same visibility
