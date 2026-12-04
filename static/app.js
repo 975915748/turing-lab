@@ -1510,7 +1510,7 @@ function roomRoster(r){
 function roomVerdictLocked(r){return !!r.verdict_locked||(r.judges||[]).some(j=>j.locked);}
 function renderHumanRemoval(r,locked){
  const reason=r.status!=='open'?'比赛已结束，不能移除参赛者。':locked?'裁判已锁定判断，不能移除参赛者。':
-  r.match_started&&r.humans.length+r.ais.length<=2?'开赛后须保留至少两名参赛者。':'';
+  r.match_started&&r.humans.length+r.ais.length<=2?'移除 AI 后仍须保留至少两名参赛者。':'';
  return '<h3>人类参赛者</h3>'+(r.humans.length?r.humans.map(h=>{
   const self=h.alias===r.mine;
   return `<div class="feed-item member-management-row"><div><strong>${esc(h.alias)} · ${esc(h.name)}${self?' · 我':''}</strong><div class="tiny muted">${esc(h.uid)}</div></div>${self?'':`<button class="small danger" data-action="remove-human" data-id="${h.user_id}" ${reason?'disabled aria-describedby="roomRemovalReason"':''}>移出房间</button>`}</div>`;
