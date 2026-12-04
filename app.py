@@ -4917,10 +4917,7 @@ def create_app(db_path=None):
         with connection(immediate=True) as db:
             u=caller(request,db,mutate=True)
             room,_=require_room_manager(db,room_id,u)
-            if room['status']!='open' or room['verdict_locked_at'] or db.execute(
-                'SELECT 1 FROM judge_verdicts WHERE room_id=? LIMIT 1',(room_id,)).fetchone() or db.execute(
-                'SELECT 1 FROM ai_judge_verdicts WHERE room_id=? LIMIT 1',(room_id,)).fetchone():
-                raise HTTPException(409,'比赛结束或裁判开始锁定最终判断后不可移除参赛者。')
+            require_seat_removal_allowed(db,room,target_type='human_player')
             member=db.execute('SELECT alias FROM members WHERE room_id=? AND user_id=? AND removed_at IS NULL',
                               (room_id,user_id)).fetchone()
             if not member:
