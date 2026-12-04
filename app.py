@@ -1991,7 +1991,6 @@ def round_markdown(db, room, number, user, mine):
         'SELECT alias,name,removed_at FROM ai_players WHERE room_id=? ORDER BY alias',
         (room['id'],))}
     lines += ['', '## 参赛者回答', '']
-    rendered_aliases = set()
     for a in sorted(historical_aliases):
         answer = r['answers'].get(a)
         if answer:
@@ -2015,7 +2014,6 @@ def round_markdown(db, room, number, user, mine):
         else:
             # Keep the answer visible even if its original seat metadata is gone.
             lines += [f'### {a} · 参赛者', status_text, '']
-        rendered_aliases.add(a)
     lines += ['', '## 本轮事件时间线', '']
     for event in db.execute('SELECT kind,actor,text,created_at FROM events WHERE room_id=? AND round_number=? ORDER BY id',
                             (room['id'],number)):
