@@ -3,3 +3,4 @@ uvicorn[standard]>=0.30,<1.0
 httpx>=0.27,<1
 httpcore>=1.0.9,<1.1
 cryptography>=43,<47
+opentelemetry-api>=1.44,<1.46
