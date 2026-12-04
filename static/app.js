@@ -1185,8 +1185,10 @@ function bindingLabel(item){
 
 function renderHumanJudgeAdminPanel(r){
  const judges=(r.judges||[]).filter(j=>j.kind==='human');
+ const reason=r.status!=='open'?'比赛已结束，不能移除裁判。':roomVerdictLocked(r)?'裁判已锁定最终判断，不能移除裁判。':'';
  return '<section class="card compact"><div class="label-line"><h2>真人裁判</h2><span class="pill">'+judges.length+' 位真人裁判</span></div>'+
- '<div class="feed">'+judges.map(j=>'<div class="feed-item"><div class="label-line"><strong>'+esc(j.label)+'</strong><span class="pill '+(j.locked?'ok':'')+'">'+(j.locked?'✓ 已锁定':'未锁定')+'</span></div><div class="tiny muted">UID：'+esc(j.uid||'不可用')+'</div><button class="small spaced" data-action="copy-uid" data-uid="'+esc(j.uid||'')+'">复制 UID</button></div>').join('')+'</div></section>';
+ (judges.length?'<div class="feed">'+judges.map(j=>'<div class="feed-item"><div class="label-line"><strong>'+esc(j.label)+'</strong><span class="pill '+(j.locked?'ok':'')+'">'+(j.locked?'✓ 已锁定':'未锁定')+'</span></div><div class="tiny muted">UID：'+esc(j.uid||'不可用')+'</div><div class="buttonrow"><button class="small" data-action="copy-uid" data-uid="'+esc(j.uid||'')+'">复制 UID</button><button class="small danger" data-action="remove-human-judge" data-id="'+j.id+'" '+(reason?'disabled':'')+'>移除裁判</button></div></div>').join('')+'</div>':D('尚无真人裁判席。'))+
+ (reason?'<p class="hint">'+esc(reason)+'</p>':'<p class="hint">移除后该裁判不能继续参与本场；已提交的问题和记录保留。</p>')+'</section>';
 }
 function personaDraftKey(type,key,roomId=state.roomId,matchNumber=state.room?.match_number){
  return `${roomId}:${matchNumber}:${type}:${key}`;
@@ -1264,10 +1266,12 @@ function judgeAdminPanel(r){
  const autoAwaiting=awaiting.filter(j=>usable(j));
  const aliases=[...r.humans,...r.ais].map(x=>x.alias).sort();
  const canEdit=r.status==='open'&&!r.verdict_locked&&!r.personas_frozen&&!judges.some(j=>j.locked);
+  const canRemove=r.status==='open'&&!roomVerdictLocked(r)&&!(r.personas_frozen&&!r.match_started);
  let html='<section class="card compact"><div class="label-line"><h2>AI 裁判</h2><span class="pill">'+judges.length+' 位 AI 裁判</span></div>'+
  '<p class="hint">AI 裁判可绑定你自己的个人模型配置自动出题和判断，也可手动转录。绑定后，本房间房主和全站管理员可通过比赛操作触发该配置的模型调用，服务商可能按实际调用量计费。绑定他人配置时，只能看到当前席位的必要摘要，不能读取或编辑对方的个人配置。</p>';
+ if(r.personas_frozen&&!r.match_started)html+='<p class="hint">本场 AI 席位人设已冻结；如需移除席位，请先取消准备并重置配置。</p>';
  if(judges.length){
-  html+=judges.map(j=>'<div class="feed-item"><div class="label-line"><strong>'+esc(j.label)+'</strong><span class="pill '+(j.locked?'ok':'')+'">'+(j.locked?'✓ 已锁定':'未锁定')+'</span></div>'+
+  html+=judges.map(j=>'<div class="feed-item"><div class="label-line"><strong>'+esc(j.label)+'</strong><span class="pill '+(j.locked?'ok':'')+'">'+(j.locked?'✓ 已锁定':'未锁定')+'</span>'+(canRemove?'<button class="small danger" data-action="remove-ai-judge" data-id="'+j.id+'">移除裁判席</button>':'')+'</div>'+
    '<div class="tiny muted">当前绑定：'+esc(bindingLabel(j))+'</div><form data-form="bind-ai-judge-model" data-id="'+j.id+'" class="binding-row"><select name="model_profile_id" '+(canEdit?'':'disabled')+'>'+modelBindingOptions(j)+'</select><button class="small" type="submit" '+(canEdit?'':'disabled')+'>更新绑定</button></form>'+personaEditor('judge',j.id,j.persona,!canEdit)+'</div>').join('');
  }else html+=D('尚无 AI 裁判席。');
  if(r.model_request_limit!==null&&r.model_request_limit!==undefined&&
@@ -1433,10 +1437,11 @@ function renderJudgeRound(r){
  const questionSubmitted=round.questions?.some(x=>x.mine);
  const ready=r.rounds.every(x=>x.status==='revealed');
  const aliases=r.aliases||[];
+ const historicalAliases=[...new Set([...Object.keys(round.answers||{}),...(round.timed_out||[])])].sort();
  const canLock=!finished&&!r.my_verdict&&ready;
  const pending=r.rounds.find(x=>x.number===r.current_round)?.status==='draft';
  const questions=(round.questions||[]).map(q=>`<div class="feed-item"><strong>${esc(q.judge)}</strong><div class="feed-text">${esc(q.text)}</div></div>`).join('')||D('尚无裁判提交问题');
- const answers=round.status==='revealed'?aliases.map(a=>`<div class="answer-card"><strong>匿名参与者 ${esc(a)}</strong>${round.timed_out?.includes(a)?'<span class="pill">超时未提交</span>':''}${round.answers[a]?.edited_at?'<span class="pill">本轮答复已修订</span>':''}<div class="answer-content">${esc(round.answers[a]?.text||(round.timed_out?.includes(a)?'（超时未提交）':'（未提交）'))}</div></div>`).join(''):
+ const answers=round.status==='revealed'?historicalAliases.map(a=>`<div class="answer-card"><strong>匿名参与者 ${esc(a)}</strong>${round.timed_out?.includes(a)?'<span class="pill">超时未提交</span>':''}${round.answers[a]?.edited_at?'<span class="pill">本轮答复已修订</span>':''}<div class="answer-content">${esc(round.answers[a]?.text||(round.timed_out?.includes(a)?'（超时未提交）':'（未提交）'))}</div></div>`).join(''):
  `<div class="notice">🔒 尚未全部提交：${round.submitted.length}/${aliases.length}。在所有回答统一公开前，裁判同样不能读取任何回答正文。</div>`;
  const form=canLock?`<form data-form="judge-verdict"><p class="hint">只根据匿名回答判断。所有预测只保存在你的独立记录中，其他裁判始终无法通过网站读取。</p>${aliases.map(a=>`<div class="label-line" style="margin:8px 0"><label>参与者 ${esc(a)}</label><select name="pred-${esc(a)}" required><option value="">选择</option><option value="Human">人类</option><option value="AI">AI</option></select></div>`).join('')}<label class="field">判断依据</label><textarea name="evidence" data-draft="judge-evidence" required maxlength="5000">${myDraft('judge-evidence')}</textarea><label class="field">置信度 (0-100)</label><input name="confidence" type="number" min="0" max="100" value="50" required><label class="field">最弱环节（可选）</label><textarea name="weakness" maxlength="5000"></textarea><label class="field">可能误判原因（可选）</label><textarea name="possible_error" maxlength="5000"></textarea><div class="form-actions"><button class="primary" type="submit">锁定我自己的判断</button></div></form>`:
  r.my_verdict?`<div class="locked">🔒 你的判决已锁定，不能修改。其他裁判的判断对你保密。</div><div class="answer-card"><strong>我的判断</strong><div class="answer-content">${aliases.map(a=>a+'：'+predictionLabel(r.my_verdict.predictions?.[a])).join('\n')}</div><div class="hint">置信度 ${esc(r.my_verdict.confidence)}%</div><div class="question spaced">${esc(r.my_verdict.evidence)}</div>${renderVerdictNotes(r.my_verdict)}</div>`:
@@ -1532,11 +1537,17 @@ ${myDraft('ai-edit-text',r.ai_edits?.[r.ais.find(a=>submitted.has(a.alias))?.ali
  return renderPersonaPreparationControl(r)+aiParticipantBox+judgeAdminPanel(r)+renderModelOperationPanel(r,{allowRetry:true})+renderRevealedSeatPersonas(r);
 }
 function renderRoomParticipants(r){
- const finished=r.status==='finished';
+ const finished=r.status==='finished',locked=roomVerdictLocked(r);
+ const aiRemovalReason=r.status!=='open'?'比赛已结束，不能移除 AI 参赛者。':locked?'裁判已锁定最终判断，不能移除 AI 参赛者。':
+  (r.can_manage&&r.personas_frozen&&!r.match_started?'本场准备已冻结，请先取消准备并编辑。':
+   (r.match_started&&r.humans.length+r.ais.length<=2?'移除后必须保留至少两名参赛者。':''));
+ const aiRows=r.ais.length?'<ul>'+r.ais.map(a=>'<li class="member-management-row"><span>'+esc(a.alias)+' · '+esc(a.name)+'</span>'+
+  (r.can_manage?'<button class="small danger" data-action="remove-ai-player" data-alias="'+esc(a.alias)+'" '+(aiRemovalReason?'disabled aria-describedby="aiRemovalReason"':'')+'>移除 AI</button>':'')+'</li>').join('')+'</ul>':D('尚无 AI 参赛席。');
  return `<section class="card compact"><div class="label-line"><h2>参赛者</h2><span class="pill">${r.is_owner?'房主':'管理员'}</span></div>
- ${renderHumanRemoval(r,roomVerdictLocked(r))}
+ ${renderHumanRemoval(r,locked)}
  <div class="divider"></div><h3>AI 参赛者 · ${r.ais.length} 席</h3>
- ${r.ais.length?'<ul>'+r.ais.map(a=>'<li>'+esc(a.alias)+' · '+esc(a.name)+'</li>').join('')+'</ul>':D('尚无 AI 参赛席。')}
+ ${aiRows}
+ ${r.can_manage&&aiRemovalReason&&r.ais.length?'<p class="hint" id="aiRemovalReason">'+esc(aiRemovalReason)+'</p>':''}
  ${r.roster_recovery?D('人数不足，补齐至两名参赛者后才能继续；已有记录保留。'):''}
  ${!finished?roomPageButton('ai','前往 AI 席位') :''}
  ${!r.mine&&(!r.self_withdrawn||!r.match_started)&&(r.rounds[0].status==='draft'||r.roster_recovery)&&(!r.personas_frozen||r.roster_recovery)&&!finished?`<button class="small" data-action="admin-join">作为人类玩家加入</button>`:''}
@@ -1563,7 +1574,9 @@ function renderRoomResults(r){
 function renderRoomRound(r){
  const n=state.selectedRound,round=roomRound(r,n),roster=roomRoster(r),active=n===r.current_round,finished=r.status==='finished';
  const submitted=new Set(round.submitted);
- const answerView=round.status==='revealed'?roster.map(p=>`<div class="answer-card"><strong>${esc(p.alias)} · ${esc(p.label)}</strong><span class="pill" style="margin-left:7px">${p.role}</span>${round.timed_out?.includes(p.alias)?'<span class="pill">超时未提交</span>':''}<div class="tiny muted">${esc(shortDate(round.answers[p.alias]?.submitted_at))}</div>${round.answers[p.alias]?.edited_at?'<span class="pill">主持人已修订</span>':''}<div class="answer-content">${esc(round.answers[p.alias]?.text||(round.timed_out?.includes(p.alias)?'（超时未提交）':'（无回答）'))}</div></div>`).join(''):
+ const activeAliases=new Set(roster.map(p=>p.alias));
+ const removedAnswers=round.status==='revealed'?Object.entries(round.answers||{}).filter(([alias])=>!activeAliases.has(alias)).map(([alias,answer])=>`<div class="answer-card"><strong>${esc(alias)} · 已移除席位</strong><div class="tiny muted">${esc(shortDate(answer.submitted_at))}</div>${answer.edited_at?'<span class="pill">主持人已修订</span>':''}<div class="answer-content">${esc(answer.text||'（无回答）')}</div></div>`).join(''):'';
+ const answerView=round.status==='revealed'?roster.map(p=>`<div class="answer-card"><strong>${esc(p.alias)} · ${esc(p.label)}</strong><span class="pill" style="margin-left:7px">${p.role}</span>${round.timed_out?.includes(p.alias)?'<span class="pill">超时未提交</span>':''}<div class="tiny muted">${esc(shortDate(round.answers[p.alias]?.submitted_at))}</div>${round.answers[p.alias]?.edited_at?'<span class="pill">主持人已修订</span>':''}<div class="answer-content">${esc(round.answers[p.alias]?.text||(round.timed_out?.includes(p.alias)?'（超时未提交）':'（无回答）'))}</div></div>`).join('')+removedAnswers:
    `<div class="notice">🔒 回答暂时隐藏。已提交 ${round.submitted.length} / ${roster.length}；全部参赛者（含 AI）提交后，服务器会自动向所有在线玩家公布。</div>${round.answers[r.mine]?.text?`<div class="answer-card"><strong>我已提交的回答</strong><div class="answer-content">${esc(round.answers[r.mine].text)}</div></div>`:''}`;
  const canAnswer=active&&!finished&&round.status==='collecting'&&r.mine&&!submitted.has(r.mine);
  return `<section class="card"><div class="label-line"><div><div class="overline">JUDGE / ROUND ${n}</div><h2 style="margin:5px 0 0">裁判问题</h2></div><span class="pill ${round.status==='revealed'?'ok':'warn'}">${round.status==='draft'?'等待发布':round.status==='collecting'?'正在收集回答':'本轮已揭晓'}</span></div><div class="question spaced">${esc(round.question||'管理员尚未开启本轮作答。')}</div>${renderRoundTimer(r,round,active)}${(round.status==='draft'||finished)&&round.questions?.length?`<div class="feed spaced">${round.questions.map(q=>`<div class="feed-item"><strong>${esc(q.judge)}</strong><div class="feed-text">${esc(q.text)}</div></div>`).join('')}</div>`:''}<div class="buttonrow spaced"><button class="small" data-action="download-log">↓ 下载本轮 Log (.md)</button>${finished?'<button class="small" data-action="download-full-log">↓ 下载整场 Log (.md)</button>':''}</div></section>
@@ -1965,6 +1978,24 @@ app.addEventListener('click',async e=>{const b=e.target.closest('[data-action]')
    const person=state.room.humans.find(h=>h.user_id===Number(b.dataset.id));
    if(person&&confirm(`确定将 ${person.alias} · ${person.name} 移出房间吗？历史回答会保留，但对方不能重新加入。`)){
     await api(`/api/rooms/${state.roomId}/members/${person.user_id}/remove`,{method:'POST'});await refreshRoom();toast('已移出参赛者');
+   }
+  }
+  if(action==='remove-human-judge'){
+   const judge=(state.room.judges||[]).find(j=>j.kind==='human'&&j.id===Number(b.dataset.id));
+   if(judge&&confirm(`确定移除真人裁判「${judge.label}」吗？已提交的问题和记录会保留。`)){
+    await api(`/api/rooms/${state.roomId}/judges/${judge.id}/remove`,{method:'POST'});await refreshRoom();toast('已移除真人裁判');
+   }
+  }
+  if(action==='remove-ai-judge'){
+   const judge=(state.room.judges||[]).find(j=>j.kind==='ai'&&j.id===Number(b.dataset.id));
+   if(judge&&confirm(`确定移除 AI 裁判席「${judge.label}」吗？历史问题和记录会保留。`)){
+    await api(`/api/rooms/${state.roomId}/ai-judges/${judge.id}/remove`,{method:'POST'});await refreshRoom();toast('已移除 AI 裁判席');
+   }
+  }
+  if(action==='remove-ai-player'){
+   const seat=state.room.ais.find(a=>a.alias===b.dataset.alias);
+   if(seat&&confirm(`确定移除 AI 参赛席 ${seat.alias} · ${seat.name} 吗？历史回答会保留。`)){
+    await api(`/api/rooms/${state.roomId}/ai/${encodeURIComponent(seat.alias)}/remove`,{method:'POST'});await refreshRoom();toast('已移除 AI 参赛席');
    }
   }
   if(action==='withdraw'){

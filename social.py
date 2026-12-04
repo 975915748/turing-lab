@@ -205,6 +205,8 @@ def ensure_app_schema(db, now):
     judge_columns = {row["name"] for row in db.execute("PRAGMA table_info(room_judges)")}
     if "left_at" not in judge_columns:
         db.execute("ALTER TABLE room_judges ADD COLUMN left_at TEXT")
+    if "removed_at" not in judge_columns:
+        db.execute("ALTER TABLE room_judges ADD COLUMN removed_at TEXT")
     # Older active matches are backfilled from the server-side start event.
     db.execute(
         """UPDATE rooms SET match_started_at=(
@@ -588,7 +590,7 @@ def register_social_routes(
                                 "alias": existing["alias"], "already_joined": True}
                 else:
                     existing = db.execute(
-                        """SELECT label FROM room_judges WHERE room_id=? AND user_id=? AND left_at IS NULL""",
+                        """SELECT label FROM room_judges WHERE room_id=? AND user_id=? AND left_at IS NULL AND removed_at IS NULL""",
                         (room_id, user["id"]),
                     ).fetchone()
                     if existing:

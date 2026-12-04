@@ -91,7 +91,9 @@ def freeze_match_personas(db,room,*,source="workflow",participant_roster_revisio
     room_id,match_number,frozen_at,source,participant_roster_revision) VALUES(?,?,?,?,?)""",
     (room_id,match_number,frozen_at,source,participant_roster_revision))
  for seat_type,key_column,label_column,table in (("participant","alias","name","ai_players"),("judge","id","label","ai_judges")):
-  for row in db.execute(f"SELECT * FROM {table} WHERE room_id=? ORDER BY {key_column}",(room_id,)).fetchall():
+  columns={x["name"] for x in db.execute(f"PRAGMA table_info({table})")}
+  active_filter=" AND removed_at IS NULL" if "removed_at" in columns else ""
+  for row in db.execute(f"SELECT * FROM {table} WHERE room_id=?{active_filter} ORDER BY {key_column}",(room_id,)).fetchall():
    config=persona_config_from_row(row,seat_type); profile_id=row["model_profile_id"] if "model_profile_id" in row.keys() else None; model=None
    if profile_id is not None:
     p=db.execute("SELECT id,owner_user_id,name,model,base_url,temperature,max_tokens,timeout_seconds FROM model_profiles WHERE id=?",(profile_id,)).fetchone()

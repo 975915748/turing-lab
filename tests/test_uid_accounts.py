@@ -194,16 +194,19 @@ def snapshot(db):
         for column in persona_columns:
             for row in rows:
                 row.pop(column,None)
-        # Exit, timer and workflow migrations add nullable columns.
+        # Seat-removal, exit, timer and workflow migrations add nullable columns.
         added_columns={
             'rooms':('closed_at','round_duration_seconds'),
             'members':('leave_reason',),
-            'room_judges':('left_at',),
+            'room_judges':('left_at','removed_at'),
+            'ai_players':('removed_at',),
+            'ai_judges':('removed_at',),
             'rounds':('started_at','duration_seconds','deadline_at','timeout_ended_at'),
         }.get(name,())
         for column in added_columns:
             for row in rows:
-                assert row.pop(column,None) is None
+                if row.get(column) is None:
+                    row.pop(column,None)
         result[name] = rows
     return result
 
@@ -224,12 +227,12 @@ def test_legacy_migration_preserves_all_records_backup_and_passwords(tmp_path):
             assert row.pop('records_deleted') == 0
         assert after == before
         assert db.execute('PRAGMA foreign_key_check').fetchall() == []
-    backups = list(tmp_path.glob('legacy.pre-v1_13-*.sqlite3'))
+    backups = list(tmp_path.glob('legacy.pre-v1_14-*.sqlite3'))
     assert len(backups) == 1
     with db_open(backups[0]) as db:
         assert snapshot(db) == before
     create_app(path)
-    assert len(list(tmp_path.glob('legacy.pre-v1_13-*.sqlite3'))) == 1
+    assert len(list(tmp_path.glob('legacy.pre-v1_14-*.sqlite3'))) == 1
     assert seed_admin(path, 'legacy_admin', '不覆盖', 'new-password') is False
     # All original identities retain their IDs; old username login is explicit.
     for old_name, uid in (('legacy_admin', 'TL00000007'), ('legacy_player', 'TL00000023'), ('TL00000023', 'TL00000030')):

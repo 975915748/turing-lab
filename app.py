@@ -102,6 +102,11 @@ def init_db(path):
             old_workflow_columns={x['name'] for x in old.execute('PRAGMA table_info(round_workflows)')} if 'round_workflows' in old_tables else set()
             old_player_columns={x['name'] for x in old.execute('PRAGMA table_info(ai_players)')} if 'ai_players' in old_tables else set()
             old_judge_columns={x['name'] for x in old.execute('PRAGMA table_info(ai_judges)')} if 'ai_judges' in old_tables else set()
+            old_room_judge_columns={x['name'] for x in old.execute('PRAGMA table_info(room_judges)')} if 'room_judges' in old_tables else set()
+            needs_seat_removal_schema=(
+                ('ai_players' in old_tables and 'removed_at' not in old_player_columns) or
+                ('ai_judges' in old_tables and 'removed_at' not in old_judge_columns) or
+                ('room_judges' in old_tables and 'removed_at' not in old_room_judge_columns))
             old_freeze_columns={x['name'] for x in old.execute('PRAGMA table_info(match_persona_freezes)')} if 'match_persona_freezes' in old_tables else set()
             persona_columns={'persona_preset_id','persona_preset_version','persona_custom_prompt',
                              'persona_output_length','persona_history_rounds','persona_revision'}
@@ -142,9 +147,10 @@ def init_db(path):
                     x['name'] for x in old.execute('PRAGMA table_info(members)')}) or
                 ('answers' in old_tables and 'edited_at' not in {
                     x['name'] for x in old.execute('PRAGMA table_info(answers)')}) or
-                needs_workflow_schema or needs_community_schema):
+                needs_workflow_schema or needs_community_schema or needs_seat_removal_schema):
                 stamp = datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S')
-                backup_tag = ('v1_13' if needs_community_schema else
+                backup_tag = ('v1_14' if needs_seat_removal_schema else
+                              'v1_13' if needs_community_schema else
                               'v1_12' if needs_persona_schema else
                               'v1_10' if needs_workflow_schema else
                               'v1_9' if 'model_operation_tasks' not in old_tables or
@@ -206,6 +212,7 @@ def init_db(path):
             persona_output_length TEXT NOT NULL DEFAULT 'default',
             persona_history_rounds INTEGER NOT NULL DEFAULT 5,
             persona_revision INTEGER NOT NULL DEFAULT 1,
+            removed_at TEXT,
             PRIMARY KEY(room_id,alias));
         CREATE TABLE IF NOT EXISTS rounds (
             id INTEGER PRIMARY KEY, room_id INTEGER NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
@@ -242,6 +249,7 @@ def init_db(path):
             room_id INTEGER NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
             user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
             label TEXT NOT NULL, created_at TEXT NOT NULL,
+            removed_at TEXT,
             PRIMARY KEY (room_id,user_id));
         CREATE TABLE IF NOT EXISTS judge_questions (
             id INTEGER PRIMARY KEY, room_id INTEGER NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
@@ -263,7 +271,8 @@ def init_db(path):
             persona_custom_prompt TEXT NOT NULL DEFAULT '',
             persona_output_length TEXT NOT NULL DEFAULT 'default',
             persona_history_rounds INTEGER NOT NULL DEFAULT 5,
-            persona_revision INTEGER NOT NULL DEFAULT 1);
+            persona_revision INTEGER NOT NULL DEFAULT 1,
+            removed_at TEXT);
         CREATE TABLE IF NOT EXISTS model_profiles (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             owner_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
@@ -400,6 +409,12 @@ def init_db(path):
                     db.execute(f'ALTER TABLE {table} ADD COLUMN {column} {definition}')
         if 'removed_at' not in {x['name'] for x in db.execute('PRAGMA table_info(members)')}:
             db.execute('ALTER TABLE members ADD COLUMN removed_at TEXT')
+        for table in ('ai_players','ai_judges','room_judges'):
+            if 'removed_at' not in {x['name'] for x in db.execute(f'PRAGMA table_info({table})')}:
+                db.execute(f'ALTER TABLE {table} ADD COLUMN removed_at TEXT')
+        db.execute('CREATE INDEX IF NOT EXISTS idx_ai_players_active ON ai_players(room_id,removed_at,alias)')
+        db.execute('CREATE INDEX IF NOT EXISTS idx_ai_judges_active ON ai_judges(room_id,removed_at,id)')
+        db.execute('CREATE INDEX IF NOT EXISTS idx_room_judges_active ON room_judges(room_id,removed_at,user_id)')
         if 'client_message_id' not in {x['name'] for x in db.execute('PRAGMA table_info(chat_messages)')}:
             db.execute('ALTER TABLE chat_messages ADD COLUMN client_message_id TEXT')
         db.execute('''CREATE UNIQUE INDEX IF NOT EXISTS idx_chat_messages_client_message
@@ -970,7 +985,7 @@ def require_origin(headers):
 
 
 def is_judge(db, room_id, user):
-    return db.execute('SELECT label FROM room_judges WHERE room_id=? AND user_id=? AND left_at IS NULL',
+    return db.execute('SELECT label FROM room_judges WHERE room_id=? AND user_id=? AND left_at IS NULL AND removed_at IS NULL',
                       (room_id, user['id'])).fetchone()
 
 
@@ -996,6 +1011,27 @@ def require_room_manager(db, room_id, user):
     return room, mine
 
 
+def require_seat_removal_allowed(db, room, *, target_type=None, target_key=None, ai_seat=False):
+    if (room['status']!='open' or room['verdict_locked_at'] or
+            db.execute('SELECT 1 FROM judge_verdicts WHERE room_id=? LIMIT 1',(room['id'],)).fetchone() or
+            db.execute('SELECT 1 FROM ai_judge_verdicts WHERE room_id=? LIMIT 1',(room['id'],)).fetchone()):
+        raise HTTPException(409,'比赛结束或已有裁判锁定最终判断，不能移除席位。')
+    workflow=db.execute("""SELECT 1 FROM round_workflows
+        WHERE room_id=? AND match_number=?
+          AND state IN ('queued','generating_questions','starting_round','generating_answers',
+                        'waiting_input','blocked','failed') LIMIT 1""",
+        (room['id'],room['match_number'])).fetchone()
+    if workflow:
+        raise HTTPException(409,'本场存在尚未完成的服务端工作流，请先恢复或取消工作流，再移除席位。')
+    if ai_seat and not room['match_started_at'] and is_match_persona_frozen(db,room['id'],room['match_number']):
+        raise HTTPException(409,'本场准备已冻结，请先取消准备并编辑，再移除 AI 席位。')
+    if target_type is not None and db.execute("""SELECT 1 FROM model_operation_tasks
+        WHERE room_id=? AND match_number=? AND target_type IN ('ai_player','ai_judge')
+          AND state IN ('queued','requesting') LIMIT 1""",
+        (room['id'],room['match_number'])).fetchone():
+        raise HTTPException(409,'本场仍有 AI 模型任务正在处理，请等待任务结束后再移除席位。')
+
+
 def can_view_room(db, room_id, user):
     if not user:
         return False
@@ -1007,7 +1043,7 @@ def can_view_room(db, room_id, user):
     if room['owner_id'] == user['id']:
         return True
     return bool(db.execute('''SELECT 1 FROM members WHERE room_id=? AND user_id=? AND removed_at IS NULL
-        UNION ALL SELECT 1 FROM room_judges WHERE room_id=? AND user_id=? AND left_at IS NULL LIMIT 1''',
+        UNION ALL SELECT 1 FROM room_judges WHERE room_id=? AND user_id=? AND left_at IS NULL AND removed_at IS NULL LIMIT 1''',
         (room_id,user['id'],room_id,user['id'])).fetchone())
 
 
@@ -1024,13 +1060,13 @@ def judge_records(db, room_id):
     people = db.execute("""SELECT j.user_id,j.label,u.username,j.created_at,
         EXISTS(SELECT 1 FROM judge_verdicts v WHERE v.room_id=j.room_id AND v.judge_user_id=j.user_id) AS locked
         FROM room_judges j JOIN users u ON u.id=j.user_id
-        WHERE j.room_id=? AND j.left_at IS NULL AND (u.deleted_at IS NULL OR EXISTS(
+        WHERE j.room_id=? AND j.left_at IS NULL AND j.removed_at IS NULL AND (u.deleted_at IS NULL OR EXISTS(
             SELECT 1 FROM judge_verdicts v WHERE v.room_id=j.room_id AND v.judge_user_id=j.user_id))""", (room_id,)).fetchall()
     ai = db.execute("""SELECT j.id,j.label,j.created_at,j.model_profile_id,
         j.persona_preset_id,j.persona_preset_version,j.persona_custom_prompt,
         j.persona_output_length,j.persona_history_rounds,j.persona_revision,
         EXISTS(SELECT 1 FROM ai_judge_verdicts v WHERE v.room_id=j.room_id AND v.ai_judge_id=j.id) AS locked
-        FROM ai_judges j WHERE j.room_id=?""", (room_id,)).fetchall()
+        FROM ai_judges j WHERE j.room_id=? AND j.removed_at IS NULL""", (room_id,)).fetchall()
     data = [dict(r, id=r['user_id'], kind='human') for r in people]
     data += [dict(r, kind='ai', username=None, user_id=None) for r in ai]
     return sorted(data, key=lambda r: (r['created_at'], r['kind'], r['id']))
@@ -1040,7 +1076,7 @@ def check_no_other_active_judge_room(db, user_id, room_id, viewer=None):
     conflict = db.execute('''SELECT r.id,r.title FROM room_judges j
         JOIN rooms r ON r.id=j.room_id
         JOIN users u ON u.id=j.user_id
-        WHERE j.user_id=? AND j.room_id<>? AND j.left_at IS NULL AND r.status='open'
+        WHERE j.user_id=? AND j.room_id<>? AND j.left_at IS NULL AND j.removed_at IS NULL AND r.status='open'
           AND u.deleted_at IS NULL
         ORDER BY r.id LIMIT 1''', (user_id, room_id)).fetchone()
     if conflict:
@@ -1057,8 +1093,8 @@ def check_restart_judge_conflicts(db, room_id, viewer=None):
         JOIN users u ON u.id=target_judge.user_id AND u.deleted_at IS NULL
         JOIN room_judges other ON other.user_id=target_judge.user_id AND other.room_id<>target_judge.room_id
         JOIN rooms r ON r.id=other.room_id
-        WHERE target_judge.room_id=? AND target_judge.left_at IS NULL
-          AND other.left_at IS NULL AND r.status='open'
+        WHERE target_judge.room_id=? AND target_judge.left_at IS NULL AND target_judge.removed_at IS NULL
+          AND other.left_at IS NULL AND other.removed_at IS NULL AND r.status='open'
         ORDER BY u.id,r.id''', (room_id,)).fetchall()
     if conflicts:
         details = []
@@ -1089,6 +1125,12 @@ def check_judge_registration(db, room, user_id, viewer=None):
             raise HTTPException(404, '用户不存在或账号已删除。')
         if account['is_admin']:
             raise HTTPException(403, '管理员账号不能作为独立真人裁判加入。')
+        prior=db.execute('SELECT left_at,removed_at FROM room_judges WHERE room_id=? AND user_id=?',
+                         (room['id'],user_id)).fetchone()
+        if prior and prior['removed_at'] is not None:
+            raise HTTPException(409,'该用户已被房主移出本场比赛，不能重新加入。')
+        if prior and prior['left_at'] is not None and room['match_started_at']:
+            raise HTTPException(409,'该裁判已退出本场比赛，下一场可以重新加入。')
         check_no_other_active_judge_room(db, user_id, room['id'], viewer)
     if db.execute('SELECT 1 FROM members WHERE room_id=? AND user_id=?',(room['id'],user_id)).fetchone():
         raise HTTPException(409, '本房间的参赛者不能同时担任裁判。')
@@ -1107,7 +1149,7 @@ def aliases(db, room_id):
         (room_id,1 if include_deleted else 0)).fetchall()
     ais = db.execute('''SELECT alias,name,model_profile_id,persona_preset_id,persona_preset_version,
         persona_custom_prompt,persona_output_length,persona_history_rounds,persona_revision
-        FROM ai_players WHERE room_id=? ORDER BY alias''', (room_id,)).fetchall()
+        FROM ai_players WHERE room_id=? AND removed_at IS NULL ORDER BY alias''', (room_id,)).fetchall()
     all_aliases = sorted([r['alias'] for r in humans] + [r['alias'] for r in ais])
     return humans, ais, all_aliases
 
@@ -1228,9 +1270,11 @@ def join_room_seat(db, room, user, role, *, allow_frozen=True, source='invite_co
     if room['status'] == 'closed':
         raise HTTPException(409, '房间已关闭，不能加入。')
     left_judge = db.execute(
-        'SELECT left_at FROM room_judges WHERE room_id=? AND user_id=?',
+        'SELECT left_at,removed_at FROM room_judges WHERE room_id=? AND user_id=?',
         (room_id, user['id']),
     ).fetchone()
+    if left_judge and left_judge['removed_at'] is not None:
+        raise HTTPException(403, '你已被房主移出本场比赛，不能重新加入。')
     if left_judge and left_judge['left_at'] is not None and room['match_started_at']:
         raise HTTPException(403, '你已退出本场比赛，下一场可以重新加入。')
     if role == 'judge':
@@ -1318,7 +1362,7 @@ def name_change_status(db, user_id):
     active = db.execute('''SELECT r.id FROM rooms r
         WHERE r.status='open' AND r.match_started_at IS NOT NULL AND (
             r.owner_id=? OR
-            EXISTS(SELECT 1 FROM room_judges j WHERE j.room_id=r.id AND j.user_id=? AND j.left_at IS NULL) OR
+            EXISTS(SELECT 1 FROM room_judges j WHERE j.room_id=r.id AND j.user_id=? AND j.left_at IS NULL AND j.removed_at IS NULL) OR
             EXISTS(SELECT 1 FROM members m WHERE m.room_id=r.id AND m.user_id=? AND m.removed_at IS NULL)
         ) LIMIT 1''', (user_id, user_id, user_id)).fetchone()
     locked = bool(active)
@@ -1331,7 +1375,7 @@ def name_change_status(db, user_id):
 def room_lock_user_ids(db, room_id):
     rows = db.execute('''SELECT owner_id AS user_id FROM rooms WHERE id=?
         UNION SELECT user_id FROM members WHERE room_id=?
-        UNION SELECT user_id FROM room_judges WHERE room_id=?''',
+        UNION SELECT user_id FROM room_judges WHERE room_id=? AND left_at IS NULL AND removed_at IS NULL''',
         (room_id, room_id, room_id)).fetchall()
     return [int(row['user_id']) for row in rows if row['user_id'] is not None]
 
@@ -1339,7 +1383,7 @@ def room_lock_user_ids(db, room_id):
 def active_participant_count(db, room_id):
     humans=db.execute('''SELECT COUNT(*) FROM members m JOIN users u ON u.id=m.user_id
         WHERE m.room_id=? AND m.removed_at IS NULL AND u.deleted_at IS NULL''',(room_id,)).fetchone()[0]
-    ais=db.execute('SELECT COUNT(*) FROM ai_players WHERE room_id=?',(room_id,)).fetchone()[0]
+    ais=db.execute('SELECT COUNT(*) FROM ai_players WHERE room_id=? AND removed_at IS NULL',(room_id,)).fetchone()[0]
     return int(humans)+int(ais)
 
 
@@ -1351,14 +1395,14 @@ def workflow_roster_revision(db, room_id):
         ORDER BY m.alias,m.user_id''',(room_id,)).fetchall()]
     ais=[tuple(row) for row in db.execute('''SELECT 'ai' AS kind,alias,name,model_profile_id,
         persona_preset_id,persona_preset_version,persona_custom_prompt,persona_output_length,
-        persona_history_rounds,persona_revision FROM ai_players WHERE room_id=? ORDER BY alias''',(room_id,)).fetchall()]
+        persona_history_rounds,persona_revision FROM ai_players WHERE room_id=? AND removed_at IS NULL ORDER BY alias''',(room_id,)).fetchall()]
     human_judges=[tuple(row) for row in db.execute('''SELECT 'human' AS kind,j.user_id,j.label
         FROM room_judges j JOIN users u ON u.id=j.user_id
-        WHERE j.room_id=? AND j.left_at IS NULL AND u.deleted_at IS NULL
+        WHERE j.room_id=? AND j.left_at IS NULL AND j.removed_at IS NULL AND u.deleted_at IS NULL
         ORDER BY j.user_id''',(room_id,)).fetchall()]
     ai_judges=[tuple(row) for row in db.execute('''SELECT 'ai' AS kind,id,label,model_profile_id,
         persona_preset_id,persona_preset_version,persona_custom_prompt,persona_output_length,
-        persona_history_rounds,persona_revision FROM ai_judges WHERE room_id=? ORDER BY id''',(room_id,)).fetchall()]
+        persona_history_rounds,persona_revision FROM ai_judges WHERE room_id=? AND removed_at IS NULL ORDER BY id''',(room_id,)).fetchall()]
     payload={'participants':humans+ais,'judges':human_judges+ai_judges}
     return hashlib.sha256(json.dumps(payload,ensure_ascii=False,separators=(',',':')).encode('utf-8')).hexdigest()
 
@@ -1376,7 +1420,7 @@ def participant_roster_revision(db, room_id):
         ORDER BY m.alias,m.user_id''',(room_id,)).fetchall()]
     ais=[tuple(row) for row in db.execute('''SELECT 'ai' AS kind,alias,name,persona_preset_id,
         persona_custom_prompt,persona_output_length,persona_history_rounds,persona_revision
-        FROM ai_players WHERE room_id=? ORDER BY alias''',(room_id,)).fetchall()]
+        FROM ai_players WHERE room_id=? AND removed_at IS NULL ORDER BY alias''',(room_id,)).fetchall()]
     payload=humans+ais
     return hashlib.sha256(json.dumps(payload,ensure_ascii=False,separators=(',',':')).encode('utf-8')).hexdigest()
 
@@ -1530,7 +1574,7 @@ def match_readiness(db, room):
         LEFT JOIN model_profiles mp ON mp.id=j.model_profile_id
         LEFT JOIN users u ON u.id=mp.owner_user_id
         LEFT JOIN ai_judge_questions q ON q.room_id=j.room_id AND q.round_number=? AND q.ai_judge_id=j.id
-        WHERE j.room_id=? ORDER BY j.id''',(rnd['number'],room['id'])).fetchall()
+        WHERE j.room_id=? AND j.removed_at IS NULL ORDER BY j.id''',(rnd['number'],room['id'])).fetchall()
     auto_pending=0
     unbound_ai_pending=0
     unavailable_ai_pending=0
@@ -1663,7 +1707,7 @@ def public_room(db, room, user, mine):
             verdicts.append({'judge':room['judge'],'legacy':True,**verdict})
         for row in db.execute('''SELECT j.label,v.verdict_json FROM judge_verdicts v
             JOIN room_judges j ON j.room_id=v.room_id AND j.user_id=v.judge_user_id
-            WHERE v.room_id=? AND j.left_at IS NULL ORDER BY j.created_at,j.user_id''',(room['id'],)):
+            WHERE v.room_id=? AND j.left_at IS NULL AND j.removed_at IS NULL ORDER BY j.created_at,j.user_id''',(room['id'],)):
             verdicts.append({'judge':row['label'],'kind':'human','legacy':False,
                              **json.loads(row['verdict_json'])})
         for row in db.execute('''SELECT j.label,v.verdict_json FROM ai_judge_verdicts v
@@ -1703,8 +1747,8 @@ def public_room(db, room, user, mine):
     profile_summaries = {}
     if manager:
         bound_ids={row['model_profile_id'] for row in db.execute(
-            '''SELECT model_profile_id FROM ai_players WHERE room_id=? AND model_profile_id IS NOT NULL
-               UNION SELECT model_profile_id FROM ai_judges WHERE room_id=? AND model_profile_id IS NOT NULL''',
+            '''SELECT model_profile_id FROM ai_players WHERE room_id=? AND removed_at IS NULL AND model_profile_id IS NOT NULL
+               UNION SELECT model_profile_id FROM ai_judges WHERE room_id=? AND removed_at IS NULL AND model_profile_id IS NOT NULL''',
             (room['id'],room['id']))}
         for profile_id in sorted(bound_ids):
             row=db.execute('''SELECT mp.*,u.deleted_at AS owner_deleted_at FROM model_profiles mp
@@ -1721,7 +1765,7 @@ def public_room(db, room, user, mine):
         now_round = current_round(db,room)
         ai_edits = {row['alias']:row['text'] for row in db.execute('''SELECT a.alias,a.text FROM answers a
             JOIN ai_players ai ON ai.room_id=? AND ai.alias=a.alias
-            WHERE a.round_id=?''',(room['id'],now_round['id']))}
+            WHERE a.round_id=? AND ai.removed_at IS NULL''',(room['id'],now_round['id']))}
     my_points_result=None
     if room['status']=='finished' and not is_judge_view:
         points_row=db.execute('''SELECT outcome,delta,points_after,streak_after,settled_at
@@ -1930,27 +1974,47 @@ def round_markdown(db, room, number, user, mine):
     for s in data['suggestions']:
         if s['round_number'] == number:
             lines += [f'- {s["created_at"]} {s["alias"] or "管理员"}（{s["display_name"]}）：{s["text"]}']
+    # Build the historical roster from this round's own records. While a round is
+    # still collecting, retain active seats as well so an in-progress log can show
+    # who has not submitted yet. A revealed round is represented only by answers
+    # and timeout records, including seats removed after they participated.
+    round_row = current_round(db, room, number)
+    submitted_aliases = {row['alias'] for row in db.execute(
+        'SELECT alias FROM answers WHERE round_id=?', (round_row['id'],))}
+    historical_aliases = submitted_aliases | set(r['timed_out'])
+    if r['status'] != 'revealed':
+        historical_aliases.update(h['alias'] for h in data['humans'])
+        historical_aliases.update(ai['alias'] for ai in data['ais'])
+    human_seats = {row['alias']: row for row in db.execute('''SELECT m.alias,m.user_id,
+        u.display_name,u.username,m.removed_at FROM members m
+        JOIN users u ON m.user_id=u.id WHERE m.room_id=? ORDER BY m.alias''',(room['id'],))}
+    ai_seats = {row['alias']: row for row in db.execute(
+        'SELECT alias,name,removed_at FROM ai_players WHERE room_id=? ORDER BY alias',
+        (room['id'],))}
     lines += ['', '## 参赛者回答', '']
-    for h in data['humans']:
-        a = h['alias']
+    for a in sorted(historical_aliases):
         answer = r['answers'].get(a)
-        # 未公开时只显示提交状态，自己可以看到自己的回答。
-        lines += [f'### {a} · 人类 · {h["name"]} (@{h["username"]}) · UID {h["uid"]}',
-                  f'提交时间：{answer["submitted_at"]}' if answer else '',
-                  answer['text'] if answer else '（超时未提交）' if a in r['timed_out'] else
-                  '（已提交，待统一揭晓）' if a in r['submitted'] else '（未提交）', '']
-    for departed in db.execute('''SELECT m.alias,u.id AS user_id,u.display_name,u.username,m.removed_at FROM members m
-        JOIN users u ON m.user_id=u.id WHERE m.room_id=? AND m.removed_at IS NOT NULL ORDER BY m.alias''',(room['id'],)):
-        a=departed['alias']
-        answer=r['answers'].get(a)
-        lines += [f'### {a} · 已移出的原人类参赛者 · {departed["display_name"]} (@{departed["username"]}) · UID {user_uid(departed["user_id"])}',
-                  answer['text'] if answer else '（超时未提交）' if a in r['timed_out'] else '（本轮未提交）', '']
-    for ai in data['ais']:
-        a = ai['alias']
-        answer = r['answers'].get(a)
-        lines += [f'### {a} · AI · {ai["name"]}', '',
-                  answer['text'] if answer else '（超时未提交）' if a in r['timed_out'] else
-                  '（已提交，待统一揭晓）' if a in r['submitted'] else '（未提交）', '']
+        if answer:
+            status_text = answer['text']
+        elif a in submitted_aliases:
+            status_text = '（已提交，待统一揭晓）'
+        elif a in r['timed_out']:
+            status_text = '（超时未提交）'
+        else:
+            status_text = '（未提交）'
+        if a in human_seats:
+            h = human_seats[a]
+            label = '已移出的原人类参赛者' if h['removed_at'] else '人类'
+            lines += [f'### {a} · {label} · {h["display_name"]} (@{h["username"]}) · UID {user_uid(h["user_id"])}',
+                      f'提交时间：{answer["submitted_at"]}' if answer else '',
+                      status_text, '']
+        elif a in ai_seats:
+            ai = ai_seats[a]
+            label = '已移出的 AI 参赛者' if ai['removed_at'] else 'AI'
+            lines += [f'### {a} · {label} · {ai["name"]}', '', status_text, '']
+        else:
+            # Keep the answer visible even if its original seat metadata is gone.
+            lines += [f'### {a} · 参赛者', status_text, '']
     lines += ['', '## 本轮事件时间线', '']
     for event in db.execute('SELECT kind,actor,text,created_at FROM events WHERE room_id=? AND round_number=? ORDER BY id',
                             (room['id'],number)):
@@ -2629,7 +2693,7 @@ def create_app(db_path=None):
             if len(roster)<2:
                 raise HTTPException(409,'至少需要两名在场参赛者才能生成 AI 裁判问题。')
             if target_judge_id is not None and not db.execute(
-                    'SELECT 1 FROM ai_judges WHERE room_id=? AND id=?',(room_id,target_judge_id)).fetchone():
+                    'SELECT 1 FROM ai_judges WHERE room_id=? AND id=? AND removed_at IS NULL',(room_id,target_judge_id)).fetchone():
                 raise HTTPException(404,'AI 裁判席不存在。')
             if not is_match_persona_frozen(db,room_id,room['match_number']):
                 freeze_match_personas(db,room,source='question_generation',
@@ -2640,7 +2704,7 @@ def create_app(db_path=None):
                 LEFT JOIN model_profiles mp ON mp.id=j.model_profile_id
                 LEFT JOIN users u ON u.id=mp.owner_user_id
                 LEFT JOIN ai_judge_questions q ON q.room_id=j.room_id AND q.round_number=? AND q.ai_judge_id=j.id
-                WHERE j.room_id=? ORDER BY j.id''',(rnd['number'],room_id)).fetchall()
+                WHERE j.room_id=? AND j.removed_at IS NULL ORDER BY j.id''',(rnd['number'],room_id)).fetchall()
             if target_judge_id is not None:
                 rows=[row for row in rows if row['judge_id']==target_judge_id]
             match_number=room['match_number']
@@ -2726,7 +2790,7 @@ def create_app(db_path=None):
                     return '参赛名单已变化；请取消准备并重新入队。'
                 if anonymous_match_packet(db,room_id,round_number-1,persona.get('history_rounds',5))!=seat_history:
                     return '历史匿名资料已变化；请刷新房间后重新生成问题。'
-                binding=db.execute('SELECT model_profile_id FROM ai_judges WHERE room_id=? AND id=?',
+                binding=db.execute('SELECT model_profile_id FROM ai_judges WHERE room_id=? AND id=? AND removed_at IS NULL',
                                    (room_id,judge_id)).fetchone()
                 if not binding or binding['model_profile_id']!=profile['id']:
                     return 'AI 裁判席位的模型绑定已变化；未向服务商发送请求。'
@@ -2800,7 +2864,7 @@ def create_app(db_path=None):
                 JOIN model_profiles mp ON mp.id=ai.model_profile_id AND mp.ownership_issue IS NULL
                 JOIN users profile_owner ON profile_owner.id=mp.owner_user_id AND profile_owner.deleted_at IS NULL
                 LEFT JOIN answers a ON a.round_id=? AND a.alias=ai.alias
-                WHERE ai.room_id=? AND a.id IS NULL ORDER BY ai.alias''',(rnd['id'],room_id)).fetchall()
+                WHERE ai.room_id=? AND ai.removed_at IS NULL AND a.id IS NULL ORDER BY ai.alias''',(rnd['id'],room_id)).fetchall()
             if target_alias is not None:
                 rows=[row for row in rows if row['alias']==target_alias.upper()]
             match_number=room['match_number']
@@ -2870,7 +2934,7 @@ def create_app(db_path=None):
                     persona.get('history_rounds',5))
                 if current_history!=history:
                     return '该 AI 参赛席自己的历史回答已变化；旧回答不能写入当前比赛。'
-                binding=db.execute('SELECT model_profile_id FROM ai_players WHERE room_id=? AND alias=?',
+                binding=db.execute('SELECT model_profile_id FROM ai_players WHERE room_id=? AND alias=? AND removed_at IS NULL',
                                    (room_id,alias)).fetchone()
                 if not binding or binding['model_profile_id']!=profile['id']:
                     return 'AI 参赛席的模型绑定已变化；未向服务商发送请求。'
@@ -3260,10 +3324,10 @@ def create_app(db_path=None):
             rooms = db.execute('''SELECT DISTINCT r.id,r.title,r.status,r.current_round,r.created_at,r.match_number,
                 CASE WHEN ?=1 THEN 'admin'
                      WHEN r.owner_id=? THEN 'owner'
-                     WHEN EXISTS(SELECT 1 FROM room_judges j WHERE j.room_id=r.id AND j.user_id=? AND j.left_at IS NULL) THEN 'judge'
+                     WHEN EXISTS(SELECT 1 FROM room_judges j WHERE j.room_id=r.id AND j.user_id=? AND j.left_at IS NULL AND j.removed_at IS NULL) THEN 'judge'
                      ELSE 'player' END AS role
                 FROM rooms r LEFT JOIN members m ON r.id=m.room_id
-                LEFT JOIN room_judges j ON j.room_id=r.id AND j.left_at IS NULL
+                LEFT JOIN room_judges j ON j.room_id=r.id AND j.left_at IS NULL AND j.removed_at IS NULL
                 WHERE (m.user_id=? AND m.removed_at IS NULL) OR j.user_id=? OR r.owner_id=? OR ?=1 ORDER BY r.id DESC''',
                 (u['is_admin'],u['id'],u['id'],u['id'],u['id'],u['id'],u['is_admin'])).fetchall()
             finished = db.execute('''SELECT id,title,match_number,records_deleted FROM rooms
@@ -3570,7 +3634,7 @@ def create_app(db_path=None):
                 room_ids=[r['id'] for r in db.execute('SELECT id FROM rooms')]
             else:
                 room_ids=[r['room_id'] for r in db.execute('''SELECT room_id FROM members WHERE user_id=? AND removed_at IS NULL
-                    UNION SELECT room_id FROM room_judges WHERE user_id=?
+                    UNION SELECT room_id FROM room_judges WHERE user_id=? AND left_at IS NULL AND removed_at IS NULL
                     UNION SELECT id AS room_id FROM rooms WHERE owner_id=?''',(u['id'],u['id'],u['id']))]
             result={'ok':True,'user':dict(row,uid=user_uid(row['id']),csrf=u['csrf'],
                                            **name_change_status(db,u['id']))}
@@ -3674,11 +3738,11 @@ def create_app(db_path=None):
                     continue
                 humans,ais,_=aliases(db,room['id'])
                 human_judges=int(db.execute(
-                    'SELECT COUNT(*) FROM room_judges j JOIN users u ON u.id=j.user_id WHERE j.room_id=? AND j.left_at IS NULL AND u.deleted_at IS NULL',
+                    'SELECT COUNT(*) FROM room_judges j JOIN users u ON u.id=j.user_id WHERE j.room_id=? AND j.left_at IS NULL AND j.removed_at IS NULL AND u.deleted_at IS NULL',
                     (room['id'],)).fetchone()[0])
-                ai_judges=int(db.execute('SELECT COUNT(*) FROM ai_judges WHERE room_id=?',(room['id'],)).fetchone()[0])
-                has_model_ai=bool(db.execute('''SELECT 1 FROM ai_players WHERE room_id=? AND model_profile_id IS NOT NULL
-                    UNION SELECT 1 FROM ai_judges WHERE room_id=? AND model_profile_id IS NOT NULL LIMIT 1''',
+                ai_judges=int(db.execute('SELECT COUNT(*) FROM ai_judges WHERE room_id=? AND removed_at IS NULL',(room['id'],)).fetchone()[0])
+                has_model_ai=bool(db.execute('''SELECT 1 FROM ai_players WHERE room_id=? AND removed_at IS NULL AND model_profile_id IS NOT NULL
+                    UNION SELECT 1 FROM ai_judges WHERE room_id=? AND removed_at IS NULL AND model_profile_id IS NOT NULL LIMIT 1''',
                     (room['id'],room['id'])).fetchone())
                 tags=[]
                 if human_judges and not ai_judges: tags.append('纯真人裁判')
@@ -3818,8 +3882,9 @@ def create_app(db_path=None):
             if not room:
                 raise HTTPException(404,'房间不存在。')
             check_match_number(room,body.match_number)
-            member=db.execute('SELECT * FROM members WHERE room_id=? AND user_id=?',(room_id,u['id'])).fetchone()
-            judge=db.execute('SELECT * FROM room_judges WHERE room_id=? AND user_id=?',(room_id,u['id'])).fetchone()
+            member=db.execute('''SELECT * FROM members WHERE room_id=? AND user_id=?
+                AND (removed_at IS NULL OR leave_reason='voluntary')''',(room_id,u['id'])).fetchone()
+            judge=db.execute('SELECT * FROM room_judges WHERE room_id=? AND user_id=? AND removed_at IS NULL',(room_id,u['id'])).fetchone()
             manager=can_manage_room(room,u)
             if not (member or judge or manager):
                 raise HTTPException(403,'你不属于这个房间。')
@@ -4123,7 +4188,7 @@ def create_app(db_path=None):
             clear_match_records(db,room_id)
             db.execute('''DELETE FROM members WHERE room_id=? AND (removed_at IS NOT NULL OR
                 user_id IN (SELECT id FROM users WHERE deleted_at IS NOT NULL))''',(room_id,))
-            db.execute('''DELETE FROM room_judges WHERE room_id=? AND (left_at IS NOT NULL OR user_id IN
+            db.execute('''DELETE FROM room_judges WHERE room_id=? AND (left_at IS NOT NULL OR removed_at IS NOT NULL OR user_id IN
                 (SELECT id FROM users WHERE deleted_at IS NOT NULL))''',(room_id,))
             db.execute('''UPDATE rooms SET status='open',current_round=1,records_deleted=0,
                 match_started_at=NULL,closed_at=NULL,match_number=match_number+1 WHERE id=?''',(room_id,))
@@ -4168,7 +4233,8 @@ def create_app(db_path=None):
                 return {'ok':True,'already_joined':True}
             check_judge_registration(db,room,target['id'],viewer=u)
             label=norm_text(body.label,40)
-            db.execute('INSERT INTO room_judges(room_id,user_id,label,created_at) VALUES(?,?,?,?)',
+            db.execute('''INSERT INTO room_judges(room_id,user_id,label,created_at) VALUES(?,?,?,?)
+                ON CONFLICT(room_id,user_id) DO UPDATE SET left_at=NULL,label=excluded.label''',
                        (room_id,target['id'],label,utcnow()))
             log_event(db,room_id,room['current_round'],'judge_added','管理员','已绑定独立裁判账号')
         await app.state.hub.notify(room_id,'judge_added')
@@ -4199,7 +4265,7 @@ def create_app(db_path=None):
         with connection(immediate=True) as db:
             u=caller(request,db,mutate=True)
             room,_=require_room_manager(db,room_id,u)
-            if not db.execute('SELECT 1 FROM ai_judges WHERE room_id=? AND id=?',(room_id,judge_id)).fetchone():
+            if not db.execute('SELECT 1 FROM ai_judges WHERE room_id=? AND id=? AND removed_at IS NULL',(room_id,judge_id)).fetchone():
                 raise HTTPException(404,'AI 裁判席不存在。')
             if body.keep_existing:
                 return {'ok':True,'unchanged':True}
@@ -4213,7 +4279,7 @@ def create_app(db_path=None):
                 raise HTTPException(409,'此 AI 裁判已锁定判断，不能更换模型绑定。')
             if body.model_profile_id is not None:
                 require_owned_model_profile(db,body.model_profile_id,u['id'])
-            db.execute('UPDATE ai_judges SET model_profile_id=? WHERE room_id=? AND id=?',
+            db.execute('UPDATE ai_judges SET model_profile_id=? WHERE room_id=? AND id=? AND removed_at IS NULL',
                        (body.model_profile_id,room_id,judge_id))
         await app.state.hub.notify(room_id,'model_profile_changed')
         return {'ok':True}
@@ -4244,7 +4310,7 @@ def create_app(db_path=None):
         with connection(immediate=True) as db:
             u=caller(request,db,mutate=True)
             room,_=require_room_manager(db,room_id,u)
-            if not db.execute('SELECT 1 FROM ai_judges WHERE room_id=? AND id=?',
+            if not db.execute('SELECT 1 FROM ai_judges WHERE room_id=? AND id=? AND removed_at IS NULL',
                               (room_id,judge_id)).fetchone():
                 raise HTTPException(404,'AI 裁判席不存在。')
             if room['status']!='open' or room['verdict_locked_at']:
@@ -4599,7 +4665,7 @@ def create_app(db_path=None):
         with connection(immediate=True) as db:
             u=caller(request,db,mutate=True)
             room,_=require_room_manager(db,room_id,u)
-            if not db.execute('SELECT 1 FROM ai_players WHERE room_id=? AND alias=?',(room_id,alias)).fetchone():
+            if not db.execute('SELECT 1 FROM ai_players WHERE room_id=? AND alias=? AND removed_at IS NULL',(room_id,alias)).fetchone():
                 raise HTTPException(404,'AI 参赛席不存在。')
             if body.keep_existing:
                 return {'ok':True,'unchanged':True}
@@ -4610,7 +4676,7 @@ def create_app(db_path=None):
                 raise HTTPException(409,'比赛结束或裁判已锁定判断，不能更换模型绑定。')
             if body.model_profile_id is not None:
                 require_owned_model_profile(db,body.model_profile_id,u['id'])
-            db.execute('UPDATE ai_players SET model_profile_id=? WHERE room_id=? AND alias=?',
+            db.execute('UPDATE ai_players SET model_profile_id=? WHERE room_id=? AND alias=? AND removed_at IS NULL',
                        (body.model_profile_id,room_id,alias))
         await app.state.hub.notify(room_id,'model_profile_changed')
         return {'ok':True}
@@ -4629,7 +4695,7 @@ def create_app(db_path=None):
             require_persona_editable(db,room)
             cur=db.execute('''UPDATE ai_judges SET persona_preset_id=?,persona_preset_version=?,
                 persona_custom_prompt=?,persona_output_length=?,persona_history_rounds=?,
-                persona_revision=persona_revision+1 WHERE room_id=? AND id=?''',
+                persona_revision=persona_revision+1 WHERE room_id=? AND id=? AND removed_at IS NULL''',
                 (config['preset_id'],config['preset_version'],config['custom_system_prompt'],
                  config['output_length'],config['history_rounds'],room_id,judge_id))
             if cur.rowcount!=1:
@@ -4652,7 +4718,7 @@ def create_app(db_path=None):
             require_persona_editable(db,room)
             cur=db.execute('''UPDATE ai_players SET persona_preset_id=?,persona_preset_version=?,
                 persona_custom_prompt=?,persona_output_length=?,persona_history_rounds=?,
-                persona_revision=persona_revision+1 WHERE room_id=? AND alias=?''',
+                persona_revision=persona_revision+1 WHERE room_id=? AND alias=? AND removed_at IS NULL''',
                 (config['preset_id'],config['preset_version'],config['custom_system_prompt'],
                  config['output_length'],config['history_rounds'],room_id,alias))
             if cur.rowcount!=1:
@@ -4787,7 +4853,7 @@ def create_app(db_path=None):
             room,_=require_room_manager(db,room_id,u)
             if room['status']!='open':
                 raise HTTPException(409,'比赛已结束。')
-            if not db.execute('SELECT 1 FROM ai_players WHERE room_id=? AND alias=?',(room_id,alias)).fetchone():
+            if not db.execute('SELECT 1 FROM ai_players WHERE room_id=? AND alias=? AND removed_at IS NULL',(room_id,alias)).fetchone():
                 raise HTTPException(404,'没有这个 AI 参赛位。')
             rnd=current_round(db,room)
             if rnd['status']!='collecting':
@@ -4844,7 +4910,7 @@ def create_app(db_path=None):
             if db.execute('SELECT 1 FROM judge_verdicts WHERE room_id=? LIMIT 1',(room_id,)).fetchone() or db.execute(
                 'SELECT 1 FROM ai_judge_verdicts WHERE room_id=? LIMIT 1',(room_id,)).fetchone():
                 raise HTTPException(409,'已有裁判锁定判断，不能修改已经展示的回答。')
-            if not db.execute('SELECT 1 FROM ai_players WHERE room_id=? AND alias=?',(room_id,alias)).fetchone():
+            if not db.execute('SELECT 1 FROM ai_players WHERE room_id=? AND alias=? AND removed_at IS NULL',(room_id,alias)).fetchone():
                 raise HTTPException(404,'AI 参赛位不存在。')
             rnd=current_round(db,room)
             if rnd['status'] not in ('collecting','revealed'):
@@ -4871,10 +4937,7 @@ def create_app(db_path=None):
         with connection(immediate=True) as db:
             u=caller(request,db,mutate=True)
             room,_=require_room_manager(db,room_id,u)
-            if room['status']!='open' or room['verdict_locked_at'] or db.execute(
-                'SELECT 1 FROM judge_verdicts WHERE room_id=? LIMIT 1',(room_id,)).fetchone() or db.execute(
-                'SELECT 1 FROM ai_judge_verdicts WHERE room_id=? LIMIT 1',(room_id,)).fetchone():
-                raise HTTPException(409,'比赛结束或裁判开始锁定最终判断后不可移除参赛者。')
+            require_seat_removal_allowed(db,room,target_type='human_player')
             member=db.execute('SELECT alias FROM members WHERE room_id=? AND user_id=? AND removed_at IS NULL',
                               (room_id,user_id)).fetchone()
             if not member:
@@ -4896,6 +4959,70 @@ def create_app(db_path=None):
         app.state.workflow_worker.wake()
         await app.state.hub.notify(room_id,'round_revealed' if finished else 'member_removed')
         await app.state.hub.notify_accounts([user_id], {'type':'name_lock_updated'})
+        return {'ok':True,'revealed':finished}
+
+    @app.post('/api/rooms/{room_id}/judges/{user_id}/remove')
+    async def remove_human_judge(room_id:int,user_id:int,request:Request):
+        with connection(immediate=True) as db:
+            u=caller(request,db,mutate=True)
+            room,_=require_room_manager(db,room_id,u)
+            require_seat_removal_allowed(db,room,target_type='human_judge')
+            judge=db.execute('SELECT label FROM room_judges WHERE room_id=? AND user_id=? AND left_at IS NULL AND removed_at IS NULL',
+                             (room_id,user_id)).fetchone()
+            if not judge:
+                raise HTTPException(404,'此用户不是当前房间的真人裁判。')
+            now=utcnow()
+            db.execute('UPDATE room_judges SET left_at=?,removed_at=? WHERE room_id=? AND user_id=? AND left_at IS NULL AND removed_at IS NULL',
+                       (now,now,room_id,user_id))
+            log_event(db,room_id,room['current_round'],'judge_removed','房间管理者',
+                      f'移除真人裁判 {judge["label"]}；历史问题和记录保留')
+        await app.state.hub.notify(room_id,'judge_removed')
+        await app.state.hub.notify_accounts([user_id],{'type':'name_lock_updated'})
+        return {'ok':True}
+
+    @app.post('/api/rooms/{room_id}/ai-judges/{judge_id}/remove')
+    async def remove_ai_judge(room_id:int,judge_id:int,request:Request):
+        with connection(immediate=True) as db:
+            u=caller(request,db,mutate=True)
+            room,_=require_room_manager(db,room_id,u)
+            require_seat_removal_allowed(db,room,target_type='ai_judge',target_key=judge_id,ai_seat=True)
+            judge=db.execute('SELECT label FROM ai_judges WHERE room_id=? AND id=? AND removed_at IS NULL',
+                             (room_id,judge_id)).fetchone()
+            if not judge:
+                raise HTTPException(404,'AI 裁判席不存在或已经移除。')
+            db.execute('UPDATE ai_judges SET removed_at=? WHERE room_id=? AND id=? AND removed_at IS NULL',
+                       (utcnow(),room_id,judge_id))
+            log_event(db,room_id,room['current_round'],'ai_judge_removed','房间管理者',
+                      f'移除 AI 裁判席 {judge["label"]}；历史问题和记录保留')
+        await app.state.hub.notify(room_id,'ai_judge_removed')
+        return {'ok':True}
+
+    @app.post('/api/rooms/{room_id}/ai/{alias}/remove')
+    async def remove_ai_participant(room_id:int,alias:str,request:Request):
+        alias=alias.upper()
+        with connection(immediate=True) as db:
+            u=caller(request,db,mutate=True)
+            room,_=require_room_manager(db,room_id,u)
+            require_seat_removal_allowed(db,room,target_type='ai_player',target_key=alias,ai_seat=True)
+            seat=db.execute('SELECT name FROM ai_players WHERE room_id=? AND alias=? AND removed_at IS NULL',
+                            (room_id,alias)).fetchone()
+            if not seat:
+                raise HTTPException(404,'AI 参赛席不存在或已经移除。')
+            _,_,roster=aliases(db,room_id)
+            if room['match_started_at'] and len(roster)<=2:
+                raise HTTPException(409,'开赛后移除仍须保留至少两名参赛者。')
+            db.execute('UPDATE ai_players SET removed_at=? WHERE room_id=? AND alias=? AND removed_at IS NULL',
+                       (utcnow(),room_id,alias))
+            log_event(db,room_id,room['current_round'],'ai_participant_removed','房间管理者',
+                      f'移除 AI 参赛席 {alias} · {seat["name"]}；历史回答保留')
+            rnd=current_round(db,room)
+            finished=False
+            if rnd['status']=='collecting':
+                finished=is_complete(db,rnd,room_id)
+                if finished:
+                    log_event(db,room_id,rnd['number'],'round_revealed','系统','当前在场参赛者已全部提交，统一公开')
+        app.state.workflow_worker.wake()
+        await app.state.hub.notify(room_id,'round_revealed' if finished else 'ai_participant_removed')
         return {'ok':True,'revealed':finished}
 
     @app.post('/api/rooms/{room_id}/next')
@@ -4920,7 +5047,7 @@ def create_app(db_path=None):
             db.execute('UPDATE rooms SET current_round=? WHERE id=?',(next_num,room_id))
             next_round_row=current_round(db,room,next_num)
             has_model_ai_judge=db.execute('''SELECT 1 FROM ai_judges
-                WHERE room_id=? AND model_profile_id IS NOT NULL LIMIT 1''',(room_id,)).fetchone()
+                WHERE room_id=? AND removed_at IS NULL AND model_profile_id IS NOT NULL LIMIT 1''',(room_id,)).fetchone()
             workflow_id=None
             if has_model_ai_judge:
                 workflow_id,_,_=create_round_workflow(
@@ -5101,7 +5228,7 @@ def create_app(db_path=None):
                 JOIN model_profiles mp ON mp.id=j.model_profile_id AND mp.ownership_issue IS NULL
                 JOIN users profile_owner ON profile_owner.id=mp.owner_user_id AND profile_owner.deleted_at IS NULL
                 LEFT JOIN ai_judge_verdicts v ON v.room_id=j.room_id AND v.ai_judge_id=j.id
-                WHERE j.room_id=? AND v.ai_judge_id IS NULL ORDER BY j.id''',(room_id,)).fetchall()
+                WHERE j.room_id=? AND j.removed_at IS NULL AND v.ai_judge_id IS NULL ORDER BY j.id''',(room_id,)).fetchall()
             if target_judge_id is not None:
                 rows=[row for row in rows if row['judge_id']==target_judge_id]
             match_number=room['match_number']
@@ -5172,7 +5299,7 @@ def create_app(db_path=None):
                             return False
                         if not model_call_actor_valid(db,room_id,actor_id,session_hash) or not model_profile_snapshot_valid(db,profile):
                             return False
-                        binding=db.execute('SELECT model_profile_id FROM ai_judges WHERE room_id=? AND id=?',
+                        binding=db.execute('SELECT model_profile_id FROM ai_judges WHERE room_id=? AND id=? AND removed_at IS NULL',
                                            (room_id,judge_id)).fetchone()
                         if not binding or binding['model_profile_id']!=profile['id']:
                             return False
@@ -5208,7 +5335,7 @@ def create_app(db_path=None):
                     if not model_call_actor_valid(db,room_id,actor_id,session_hash) or not model_profile_snapshot_valid(db,profile):
                         finish_model_operation_in_db(db,operation_id,'stale',error='生成期间登录权限或模型配置所属账号发生变化，旧判决未保存。')
                         return {'judge_id':judge_id,'status':'skipped'}
-                    binding=db.execute('SELECT model_profile_id FROM ai_judges WHERE room_id=? AND id=?',
+                    binding=db.execute('SELECT model_profile_id FROM ai_judges WHERE room_id=? AND id=? AND removed_at IS NULL',
                                        (room_id,judge_id)).fetchone()
                     if not binding or binding['model_profile_id']!=profile['id']:
                         finish_model_operation_in_db(db,operation_id,'stale',error='生成期间 AI 裁判席绑定发生变化，旧判决未保存。')
@@ -5296,7 +5423,7 @@ def create_app(db_path=None):
                     raise HTTPException(409,'当前轮次已开始或变化，不能重试出题。')
                 if active_participant_count(db,room_id)<2:
                     raise HTTPException(409,'至少需要两名在场参赛者才能重新出题。')
-                judge=db.execute('SELECT model_profile_id,label FROM ai_judges WHERE room_id=? AND id=?',
+                judge=db.execute('SELECT model_profile_id,label FROM ai_judges WHERE room_id=? AND id=? AND removed_at IS NULL',
                                  (room_id,int(target_key))).fetchone()
                 if not judge or judge['model_profile_id']!=task['profile_id']:
                     raise HTTPException(409,'AI 裁判席已删除或更换绑定，不能重试旧任务。')
@@ -5316,7 +5443,7 @@ def create_app(db_path=None):
                 rnd=current_round(db,room)
                 if rnd['number']!=task['round_number'] or rnd['status']!='collecting':
                     raise HTTPException(409,'当前轮次已结束或变化，不能重试回答。')
-                seat=db.execute('SELECT name,model_profile_id FROM ai_players WHERE room_id=? AND alias=?',
+                seat=db.execute('SELECT name,model_profile_id FROM ai_players WHERE room_id=? AND alias=? AND removed_at IS NULL',
                                 (room_id,target_key)).fetchone()
                 if not seat or seat['model_profile_id']!=task['profile_id']:
                     raise HTTPException(409,'AI 参赛席已删除或更换绑定，不能重试旧任务。')
@@ -5334,7 +5461,7 @@ def create_app(db_path=None):
                 rounds=db.execute('SELECT status FROM rounds WHERE room_id=? ORDER BY number',(room_id,)).fetchall()
                 if not rounds or any(row['status']!='revealed' for row in rounds):
                     raise HTTPException(409,'所有轮次必须保持已揭晓状态，才能重试最终判断。')
-                judge=db.execute('SELECT model_profile_id FROM ai_judges WHERE room_id=? AND id=?',
+                judge=db.execute('SELECT model_profile_id FROM ai_judges WHERE room_id=? AND id=? AND removed_at IS NULL',
                                  (room_id,int(target_key))).fetchone()
                 if not judge or judge['model_profile_id']!=task['profile_id']:
                     raise HTTPException(409,'AI 裁判席已删除或更换绑定，不能重试旧任务。')
@@ -5364,7 +5491,7 @@ def create_app(db_path=None):
         with connection(immediate=True) as db:
             u=caller(request,db,mutate=True)
             room,_=require_room_manager(db,room_id,u)
-            if not db.execute('SELECT 1 FROM ai_judges WHERE room_id=? AND id=?',
+            if not db.execute('SELECT 1 FROM ai_judges WHERE room_id=? AND id=? AND removed_at IS NULL',
                               (room_id,judge_id)).fetchone():
                 raise HTTPException(404,'AI 裁判席不存在。')
             if room['status']!='open' or room['verdict_locked_at']:
