@@ -89,7 +89,7 @@ def test_nonadmin_owner_can_remove_all_seat_types_and_preserve_history(lab):
 
 
 def test_ai_seat_removal_obeys_minimum_roster(lab):
-    _, _, _, host, player, third, _, room, base = lab
+    _, _, admin, host, player, third, _, room, base = lab
     alias = post(host, base + "/ai", {"name": "AI 参赛席"})["alias"]
     post(host, base + "/question", {"text": "首轮问题"})
     post(host, base + "/start")
@@ -100,7 +100,7 @@ def test_ai_seat_removal_obeys_minimum_roster(lab):
     # A separate room with only two active participants must retain both after start.
     other = post(host, "/api/rooms", {"title": "Minimum roster"})
     other_base = f"/api/rooms/{other['room_id']}"
-    post(player, "/api/join", {"code": other["code"]})
+    post(admin, "/api/join", {"code": other["code"]})
     only_ai = post(host, other_base + "/ai", {"name": "唯一 AI"})["alias"]
     post(host, other_base + "/question", {"text": "首轮问题"})
     post(host, other_base + "/start")
