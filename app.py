@@ -1983,7 +1983,8 @@ def round_markdown(db, room, number, user, mine):
         'SELECT alias FROM answers WHERE round_id=?', (round_row['id'],))}
     historical_aliases = submitted_aliases | set(r['timed_out'])
     if r['status'] != 'revealed':
-        historical_aliases.update(data['aliases'])
+        historical_aliases.update(h['alias'] for h in data['humans'])
+        historical_aliases.update(ai['alias'] for ai in data['ais'])
     human_seats = {row['alias']: row for row in db.execute('''SELECT m.alias,m.user_id,
         u.display_name,u.username,m.removed_at FROM members m
         JOIN users u ON m.user_id=u.id WHERE m.room_id=? ORDER BY m.alias''',(room['id'],))}
