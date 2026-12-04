@@ -194,11 +194,13 @@ def snapshot(db):
         for column in persona_columns:
             for row in rows:
                 row.pop(column,None)
-        # Exit, timer and workflow migrations add nullable columns.
+        # Seat-removal, exit, timer and workflow migrations add nullable columns.
         added_columns={
             'rooms':('closed_at','round_duration_seconds'),
             'members':('leave_reason',),
-            'room_judges':('left_at',),
+            'room_judges':('left_at','removed_at'),
+            'ai_players':('removed_at',),
+            'ai_judges':('removed_at',),
             'rounds':('started_at','duration_seconds','deadline_at','timeout_ended_at'),
         }.get(name,())
         for column in added_columns:
@@ -224,7 +226,7 @@ def test_legacy_migration_preserves_all_records_backup_and_passwords(tmp_path):
             assert row.pop('records_deleted') == 0
         assert after == before
         assert db.execute('PRAGMA foreign_key_check').fetchall() == []
-    backups = list(tmp_path.glob('legacy.pre-v1_13-*.sqlite3'))
+    backups = list(tmp_path.glob('legacy.pre-v1_14-*.sqlite3'))
     assert len(backups) == 1
     with db_open(backups[0]) as db:
         assert snapshot(db) == before
