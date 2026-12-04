@@ -1,0 +1,128 @@
+"""Room owners can remove live contestant and judge seats without losing match history."""
+import pytest
+from fastapi.testclient import TestClient
+
+from app import create_app, db_open
+from test_social_points import fixture_clients, post
+
+
+@pytest.fixture
+def lab(tmp_path):
+    path, app, admin, host, player, third, judge = fixture_clients(tmp_path)
+    room = post(host, "/api/rooms", {"title": "Seat removal"})
+    base = f"/api/rooms/{room['room_id']}"
+    post(player, "/api/join", {"code": room["code"]})
+    post(third, "/api/join", {"code": room["code"]})
+    return path, app, admin, host, player, third, judge, room, base
+
+
+def test_nonadmin_owner_can_remove_all_seat_types_and_preserve_history(lab):
+    path, _, _, host, player, third, judge, room, base = lab
+    assert not host.get("/api/me").json()["user"]["is_admin"]
+    assert host.get(base).json()["can_manage"]
+
+    ai_alias = post(host, base + "/ai", {"name": "待移除 AI"})["alias"]
+    judge_uid = judge.get("/api/me").json()["user"]["uid"]
+    judge_id = judge.get("/api/me").json()["user"]["id"]
+    post(host, base + "/judges/assign", {"uid": judge_uid, "label": "真人裁判甲"})
+    ai_judge_id = post(host, base + "/ai-judges", {"name": "AI 裁判甲"})["id"]
+
+    # The ordinary participant has no seat-management authority.
+    post(player, base + f"/ai/{ai_alias}/remove", status=403)
+    post(player, base + f"/ai-judges/{ai_judge_id}/remove", status=403)
+    post(player, base + f"/judges/{judge_id}/remove", status=403)
+
+    # Create historical material before removing the seats.
+    post(judge, base + "/judge-questions", {"text": "真人裁判历史问题"})
+    post(host, base + f"/ai-judges/{ai_judge_id}/questions", {"text": "AI 裁判历史问题"})
+    post(host, base + "/start")
+    post(host, base + f"/ai/{ai_alias}/answer", {"text": "AI 参赛者历史回答"})
+
+    post(host, base + f"/ai/{ai_alias}/remove")
+    post(host, base + f"/judges/{judge_id}/remove")
+    post(host, base + f"/ai-judges/{ai_judge_id}/remove")
+
+    view = host.get(base).json()
+    assert ai_alias not in {seat["alias"] for seat in view["ais"]}
+    assert not view["judges"]
+    questions = view["rounds"][0]["questions"]
+    assert {q["text"] for q in questions} >= {"真人裁判历史问题", "AI 裁判历史问题"}
+
+    # A removed human judge cannot rejoin this match with the same invite code.
+    post(judge, "/api/join", {"code": room["code"], "role": "judge"}, status=403)
+    assert judge.get(base).status_code == 403
+
+    post(player, base + "/answers", {"text": "参赛者一回答"})
+    post(third, base + "/answers", {"text": "参赛者二回答"})
+    revealed = host.get(base).json()["rounds"][0]
+    assert revealed["status"] == "revealed"
+    assert revealed["answers"][ai_alias]["text"] == "AI 参赛者历史回答"
+
+    with db_open(path) as db:
+        ai_player = db.execute(
+            "SELECT removed_at FROM ai_players WHERE room_id=? AND alias=?",
+            (room["room_id"], ai_alias),
+        ).fetchone()
+        ai_judge = db.execute(
+            "SELECT removed_at FROM ai_judges WHERE room_id=? AND id=?",
+            (room["room_id"], ai_judge_id),
+        ).fetchone()
+        human_judge = db.execute(
+            "SELECT left_at,removed_at FROM room_judges WHERE room_id=? AND user_id=?",
+            (room["room_id"], judge_id),
+        ).fetchone()
+        assert ai_player["removed_at"]
+        assert ai_judge["removed_at"]
+        assert human_judge["left_at"] and human_judge["removed_at"]
+        assert db.execute(
+            "SELECT COUNT(*) FROM answers WHERE alias=?",
+            (ai_alias,),
+        ).fetchone()[0] == 1
+        assert db.execute(
+            "SELECT COUNT(*) FROM ai_judge_questions WHERE ai_judge_id=?",
+            (ai_judge_id,),
+        ).fetchone()[0] == 1
+        assert db.execute(
+            "SELECT COUNT(*) FROM judge_questions WHERE judge_user_id=?",
+            (judge_id,),
+        ).fetchone()[0] == 1
+
+
+def test_ai_seat_removal_obeys_minimum_roster_and_persona_freeze(lab):
+    _, _, _, host, player, third, _, room, base = lab
+    alias = post(host, base + "/ai", {"name": "AI 参赛席"})["alias"]
+    post(host, base + "/question", {"text": "首轮问题"})
+    post(host, base + "/start")
+    # Two human participants plus the AI seat: removal is allowed and leaves two.
+    post(host, base + f"/ai/{alias}/remove")
+    assert alias not in {seat["alias"] for seat in host.get(base).json()["ais"]}
+
+    # A separate room with only two active participants must retain both after start.
+    other = post(host, "/api/rooms", {"title": "Minimum roster"})
+    other_base = f"/api/rooms/{other['room_id']}"
+    post(player, "/api/join", {"code": other["code"]})
+    only_ai = post(host, other_base + "/ai", {"name": "唯一 AI"})["alias"]
+    post(host, other_base + "/question", {"text": "首轮问题"})
+    post(host, other_base + "/start")
+    post(host, other_base + f"/ai/{only_ai}/remove", status=409)
+
+
+def test_seat_removal_columns_migrate_with_preupgrade_backup(tmp_path):
+    path = tmp_path / "seat-removal.sqlite3"
+    from app import seed_admin
+
+    seed_admin(path, "admin", "Admin", "admin-password")
+    create_app(path)
+    with db_open(path) as db:
+        for index in ("idx_ai_players_active", "idx_ai_judges_active", "idx_room_judges_active"):
+            db.execute(f"DROP INDEX IF EXISTS {index}")
+        db.execute("ALTER TABLE ai_players DROP COLUMN removed_at")
+        db.execute("ALTER TABLE ai_judges DROP COLUMN removed_at")
+        db.execute("ALTER TABLE room_judges DROP COLUMN removed_at")
+
+    create_app(path)
+    with db_open(path) as db:
+        for table in ("ai_players", "ai_judges", "room_judges"):
+            columns = {row["name"] for row in db.execute(f"PRAGMA table_info({table})")}
+            assert "removed_at" in columns
+    assert list(tmp_path.glob("seat-removal.pre-v1_14-*.sqlite3"))
