@@ -1974,27 +1974,48 @@ def round_markdown(db, room, number, user, mine):
     for s in data['suggestions']:
         if s['round_number'] == number:
             lines += [f'- {s["created_at"]} {s["alias"] or "管理员"}（{s["display_name"]}）：{s["text"]}']
+    # Build the historical roster from this round's own records. While a round is
+    # still collecting, retain active seats as well so an in-progress log can show
+    # who has not submitted yet. A revealed round is represented only by answers
+    # and timeout records, including seats removed after they participated.
+    round_row = current_round(db, room, number)
+    submitted_aliases = {row['alias'] for row in db.execute(
+        'SELECT alias FROM answers WHERE round_id=?', (round_row['id'],))}
+    historical_aliases = submitted_aliases | set(r['timed_out'])
+    if r['status'] != 'revealed':
+        historical_aliases.update(data['aliases'])
+    human_seats = {row['alias']: row for row in db.execute('''SELECT m.alias,m.user_id,
+        u.display_name,u.username,m.removed_at FROM members m
+        JOIN users u ON m.user_id=u.id WHERE m.room_id=? ORDER BY m.alias''',(room['id'],))}
+    ai_seats = {row['alias']: row for row in db.execute(
+        'SELECT alias,name,removed_at FROM ai_players WHERE room_id=? ORDER BY alias',
+        (room['id'],))}
     lines += ['', '## 参赛者回答', '']
-    for h in data['humans']:
-        a = h['alias']
+    rendered_aliases = set()
+    for a in sorted(historical_aliases):
         answer = r['answers'].get(a)
-        # 未公开时只显示提交状态，自己可以看到自己的回答。
-        lines += [f'### {a} · 人类 · {h["name"]} (@{h["username"]}) · UID {h["uid"]}',
-                  f'提交时间：{answer["submitted_at"]}' if answer else '',
-                  answer['text'] if answer else '（超时未提交）' if a in r['timed_out'] else
-                  '（已提交，待统一揭晓）' if a in r['submitted'] else '（未提交）', '']
-    for departed in db.execute('''SELECT m.alias,u.id AS user_id,u.display_name,u.username,m.removed_at FROM members m
-        JOIN users u ON m.user_id=u.id WHERE m.room_id=? AND m.removed_at IS NOT NULL ORDER BY m.alias''',(room['id'],)):
-        a=departed['alias']
-        answer=r['answers'].get(a)
-        lines += [f'### {a} · 已移出的原人类参赛者 · {departed["display_name"]} (@{departed["username"]}) · UID {user_uid(departed["user_id"])}',
-                  answer['text'] if answer else '（超时未提交）' if a in r['timed_out'] else '（本轮未提交）', '']
-    for ai in data['ais']:
-        a = ai['alias']
-        answer = r['answers'].get(a)
-        lines += [f'### {a} · AI · {ai["name"]}', '',
-                  answer['text'] if answer else '（超时未提交）' if a in r['timed_out'] else
-                  '（已提交，待统一揭晓）' if a in r['submitted'] else '（未提交）', '']
+        if answer:
+            status_text = answer['text']
+        elif a in submitted_aliases:
+            status_text = '（已提交，待统一揭晓）'
+        elif a in r['timed_out']:
+            status_text = '（超时未提交）'
+        else:
+            status_text = '（未提交）'
+        if a in human_seats:
+            h = human_seats[a]
+            label = '已移出的原人类参赛者' if h['removed_at'] else '人类'
+            lines += [f'### {a} · {label} · {h["display_name"]} (@{h["username"]}) · UID {user_uid(h["user_id"])}',
+                      f'提交时间：{answer["submitted_at"]}' if answer else '',
+                      status_text, '']
+        elif a in ai_seats:
+            ai = ai_seats[a]
+            label = '已移出的 AI 参赛者' if ai['removed_at'] else 'AI'
+            lines += [f'### {a} · {label} · {ai["name"]}', '', status_text, '']
+        else:
+            # Keep the answer visible even if its original seat metadata is gone.
+            lines += [f'### {a} · 参赛者', status_text, '']
+        rendered_aliases.add(a)
     lines += ['', '## 本轮事件时间线', '']
     for event in db.execute('SELECT kind,actor,text,created_at FROM events WHERE room_id=? AND round_number=? ORDER BY id',
                             (room['id'],number)):
