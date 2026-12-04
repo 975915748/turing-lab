@@ -201,6 +201,7 @@ async function init(){
  applyPrefs();
  try{await enterSession(await readSession());}
  catch(error){state.me=null;state.roomId=null;renderAuth();}
+}
 function renderAuth(){
  clearDmState();state.social=null;state.roomInvites={received:[],sent:[],pending_count:0};state.communityPublicRooms=[];state.communityPublicBeforeId=null;state.communityPublicHasMore=false;stopAccountSocket();stopWs();setConnection('未登录',false);syncGlobalNavigation();
  const reg=state.tab==='register',recovery=!!state.recoveryMode&&!reg,legacy=!!state.legacyLogin;
@@ -218,7 +219,6 @@ function renderAuth(){
   : '<p class="hint spaced">'+(legacy?'仅升级前的账号支持旧登录名；登录后可在大厅查看 UID。':'旧账号也已分配 UID，可先用原登录名登录查看。')+'</p><div class="buttonrow"><button class="small" data-action="toggle-legacy-login">'+(legacy?'使用 UID 登录':'使用旧登录名')+'</button><button class="small" data-action="toggle-account-recovery">忘记密码？使用恢复码</button></div>';
  app.innerHTML='<div class="auth"><div class="intro"><div class="hero-mark">T.</div><div class="overline">HUMAN × AI / ANONYMOUS JUDGING</div><h1>在同一个房间里，<br>验证谁更像人类。</h1><p class="muted">支持真人裁判独立登录与 AI 裁判由房主手动转录；各裁判独立判断。AI 回答仍由房主手动录入；全部参赛者提交后统一公布回答。</p><div class="stat-row"><div class="stat">◈ 自由注册</div><div class="stat">◈ 匿名裁判包</div><div class="stat">◈ 完整轮次日志</div></div></div>'+
   '<section class="card"><div class="overline">欢迎加入</div><h2 style="margin:7px 0 0">'+heading+'</h2>'+tabs+form+help+'</section></div>';
-}
 }
 function renderLobby(){
  state.roomContextEpoch=(state.roomContextEpoch||0)+1;state.roomRefreshVersion=(state.roomRefreshVersion||0)+1;
