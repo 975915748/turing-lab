@@ -136,6 +136,23 @@ def test_sensitive_values_are_not_echoed_by_recovery_validation_errors(env):
     assert secret_code not in response.text
     assert secret_password not in response.text
 
+    malformed_reset = client.post(
+        "/api/account-recovery/reset",
+        json=[uid, secret_code, secret_password, secret_password],
+    )
+    assert malformed_reset.status_code == 422
+    assert secret_code not in malformed_reset.text
+    assert secret_password not in malformed_reset.text
+
+    csrf = player.get("/api/me").json()["user"]["csrf"]
+    malformed_generate = player.post(
+        "/api/me/recovery",
+        json=[secret_password],
+        headers={"X-CSRF-Token": csrf},
+    )
+    assert malformed_generate.status_code == 422
+    assert secret_password not in malformed_generate.text
+
 
 def test_recovery_reset_revokes_every_session_and_account_websocket(env):
     path, app, _admin, player, *_ = env

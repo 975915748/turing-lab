@@ -17,7 +17,9 @@ from typing import Any, Literal, Optional
 from urllib.parse import urlparse
 
 from fastapi import FastAPI, HTTPException, Query, Request, Response, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, PlainTextResponse
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 from pydantic import BaseModel, Field, StrictInt
 from starlette.staticfiles import StaticFiles
 
@@ -2212,6 +2214,18 @@ def create_app(db_path=None):
     path = Path(db_path or os.getenv('DB_PATH', str(DATABASE)))
     init_db(path)
     app = FastAPI(title='图灵测试多人主持台', docs_url=None, redoc_url=None)
+
+    @app.exception_handler(RequestValidationError)
+    async def recovery_validation_error_handler(request: Request, exc: RequestValidationError):
+        if request.url.path in ('/api/me/recovery', '/api/account-recovery/reset'):
+            # Pydantic's default error payload includes the raw invalid input.
+            # Never echo a malformed body that may contain a password or recovery code.
+            message = ('恢复信息无效或已失效。'
+                       if request.url.path == '/api/account-recovery/reset'
+                       else '请求格式无效。')
+            return JSONResponse(status_code=422, content={'detail':message})
+        return await request_validation_exception_handler(request, exc)
+
     app.state.path = path
     app.state.hub = Hub(path)
     async def model_call(profile, messages, api_key, preflight=None, operation_id=None):
