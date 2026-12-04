@@ -1209,14 +1209,16 @@ function updateProfileName(){
 function renderFriendSearchResult(){
  const box=$('#friendSearchResult');if(!box)return;
  const result=state.friendSearchResult;
- const blockAction=result?.blocked_by_me
+ const canBlock=!!result&&result.uid!==state.me?.user?.uid;
+ const blockAction=!canBlock?'':result.blocked_by_me
   ?'<button class="small" data-action="social-unblock" data-uid="'+esc(result.uid)+'">解除拉黑</button>'
   :'<button class="small danger" data-action="social-block" data-uid="'+esc(result.uid)+'">拉黑</button>';
- const friendAction=result?.status==='none'
-  ?'<button class="small primary" data-action="friend-add" data-uid="'+esc(result.uid)+'">发送好友申请</button>'
-  :result?.status==='incoming'?'对方已向你发送申请，请处理收到的申请'
-  :result?.status==='outgoing'?'申请已发送'
-  :result?'已经是好友':'';
+ const friendAction=!result?'':result.blocked_by_me
+  ?'已拉黑该账号，解除后才能重新申请'
+  :result.status==='none'
+   ?'<button class="small primary" data-action="friend-add" data-uid="'+esc(result.uid)+'">发送好友申请</button>'
+   :result.status==='incoming'?'对方已向你发送申请，请处理收到的申请'
+   :result.status==='outgoing'?'申请已发送':'已经是好友';
  updateSocialRegion('#friendSearchResult',result?'<div class="feed-item spaced"><strong>'+esc(result.display_name)+'</strong> · '+esc(result.uid)+'<div class="hint">积分 '+esc(result.total_points)+' · 连胜 '+esc(result.current_streak)+'</div><div class="buttonrow">'+friendAction+blockAction+'</div></div>':'');
 }
 function modelProfileOptions(r){
