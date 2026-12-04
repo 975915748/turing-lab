@@ -262,7 +262,7 @@ def test_admin_batch_invites_fail_atomically_when_any_recipient_blocks(env):
         headers={"X-CSRF-Token": admin.get("/api/me").json()["user"]["csrf"]},
     )
     assert response.status_code == 403
-    assert response.json()["detail"] == "无法完成该操作。"
+    assert response.json()["detail"] == "无法完成该操作，本批邀请均未发送。"
     with db_open(path) as db:
         assert db.execute(
             "SELECT COUNT(*) FROM room_invites WHERE room_id=? AND status='pending'",
