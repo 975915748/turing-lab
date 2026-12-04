@@ -26,7 +26,8 @@ const savedUrl = 'https://93.184.216.34/v1';
   const create = page.locator('form[data-form="personal-model-create"]');
   const edit = page.locator('form[data-form="personal-model-edit"]');
   const selectSection = async section => {
-    await page.locator('[data-action="profile-menu"][aria-expanded="false"]').click();
+    const menu=page.locator('[data-action="profile-menu"]');
+    if(await menu.count()&&await menu.isVisible()&&await menu.getAttribute('aria-expanded')==='false')await menu.click();
     const target=section==='model-create'?'models':section;
     await page.locator('[data-profile-section="' + target + '"]').click();
     if(section==='model-create'){
