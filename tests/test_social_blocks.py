@@ -428,6 +428,8 @@ def test_block_does_not_change_room_membership_or_judge_anonymity(env):
     assert first.get(base).json()["mine"] == first_alias
     assert second.get(base).json()["mine"] == second_alias
     assert first.get(base).status_code == second.get(base).status_code == 200
+    post(first, base + "/chat", {"match_number": 1, "text": "拉黑后房间公共聊天仍可用"})
+    assert second.get(base + "/chat?match_number=1").json()["messages"][0]["text"] == "拉黑后房间公共聊天仍可用"
 
     post(judge, base + "/judge-questions", {"text": "拉黑后比赛仍然正常"}, match=1)
     post(admin, base + "/start")
