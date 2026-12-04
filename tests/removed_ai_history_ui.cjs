@@ -70,7 +70,7 @@ async function openRoomScene(page, name) {
     await page.waitForFunction(() =>
       state.room?.is_judge && state.room?.rounds?.[0]?.status === 'revealed'
     );
-    await openRoomScene(page, 'round');
+    // Judges only have the round page; it is rendered by default without a room menu.
 
     const historicalCard = page.locator('.answer-card').filter({ hasText: '匿名参与者 ' + ai.alias });
     await historicalCard.waitFor({ state: 'visible' });
