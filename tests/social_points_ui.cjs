@@ -54,6 +54,7 @@ async function api(page, method, route, body = {}, match = null) {
   }, { method, route, body, match });
 }
 async function openPersonalCenter(page) {
+  if(await page.locator('#profileContent').isVisible())return;
   await page.waitForFunction(()=>{const button=document.querySelector('#globalProfile');return !!button&&!button.disabled;});
   await page.locator('#globalProfile').click();
   await visible(page.locator('form[data-form="profile-name"]'));
