@@ -88,6 +88,41 @@ def test_nonadmin_owner_can_remove_all_seat_types_and_preserve_history(lab):
         ).fetchone()[0] == 1
 
 
+
+
+def test_removed_ai_answer_is_preserved_in_round_and_full_logs(lab):
+    _, _, _, host, player, third, _, _, base = lab
+    alias = post(host, base + "/ai", {"name": "移除后仍应保留的 AI"})["alias"]
+    post(host, base + "/question", {"text": "历史回答测试问题"})
+    post(host, base + f"/ai/{alias}/answer", {"text": "移除前提交的 AI 历史回答"})
+    post(host, base + f"/ai/{alias}/remove")
+    post(player, base + "/answers", {"text": "真人参赛者 A 回答"})
+    post(third, base + "/answers", {"text": "真人参赛者 B 回答"})
+
+    round_view = host.get(base).json()["rounds"][0]
+    assert round_view["status"] == "revealed"
+    assert round_view["answers"][alias]["text"] == "移除前提交的 AI 历史回答"
+
+    for client in (host, player, third):
+        response = client.get(base + "/rounds/1/log")
+        assert response.status_code == 200
+        assert f"{alias} · 已移出的 AI 参赛者" in response.text
+        assert "移除前提交的 AI 历史回答" in response.text
+
+    post(host, base + "/verdict", {
+        "predictions": {"A": "Human", "B": "Human"},
+        "confidence": 90,
+        "evidence": "只判断仍在场的参赛者。",
+    })
+    post(host, base + "/reveal")
+    for client in (host, player, third):
+        response = client.get(base + "/log")
+        assert response.status_code == 200
+        assert f"{alias} · 已移出的 AI 参赛者" in response.text
+        assert "移除前提交的 AI 历史回答" in response.text
+
+
+
 def test_seat_removal_waits_for_any_inflight_ai_model_task(lab):
     path, _, _, host, _, third, judge, room, base = lab
     judge_uid = judge.get("/api/me").json()["user"]["uid"]
