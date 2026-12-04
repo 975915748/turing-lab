@@ -1264,10 +1264,11 @@ function judgeAdminPanel(r){
  const autoAwaiting=awaiting.filter(j=>usable(j));
  const aliases=[...r.humans,...r.ais].map(x=>x.alias).sort();
  const canEdit=r.status==='open'&&!r.verdict_locked&&!r.personas_frozen&&!judges.some(j=>j.locked);
+  const canRemove=r.status==='open'&&!roomVerdictLocked(r)&&!(r.personas_frozen&&!r.match_started);
  let html='<section class="card compact"><div class="label-line"><h2>AI 裁判</h2><span class="pill">'+judges.length+' 位 AI 裁判</span></div>'+
  '<p class="hint">AI 裁判可绑定你自己的个人模型配置自动出题和判断，也可手动转录。绑定后，本房间房主和全站管理员可通过比赛操作触发该配置的模型调用，服务商可能按实际调用量计费。绑定他人配置时，只能看到当前席位的必要摘要，不能读取或编辑对方的个人配置。</p>';
  if(judges.length){
-  html+=judges.map(j=>'<div class="feed-item"><div class="label-line"><strong>'+esc(j.label)+'</strong><span class="pill '+(j.locked?'ok':'')+'">'+(j.locked?'✓ 已锁定':'未锁定')+'</span></div>'+
+  html+=judges.map(j=>'<div class="feed-item"><div class="label-line"><strong>'+esc(j.label)+'</strong><span class="pill '+(j.locked?'ok':'')+'">'+(j.locked?'✓ 已锁定':'未锁定')+'</span>'+(canRemove?'<button class="small danger" data-action="remove-ai-judge" data-id="'+j.id+'">移除裁判席</button>':'')+'</div>'+
    '<div class="tiny muted">当前绑定：'+esc(bindingLabel(j))+'</div><form data-form="bind-ai-judge-model" data-id="'+j.id+'" class="binding-row"><select name="model_profile_id" '+(canEdit?'':'disabled')+'>'+modelBindingOptions(j)+'</select><button class="small" type="submit" '+(canEdit?'':'disabled')+'>更新绑定</button></form>'+personaEditor('judge',j.id,j.persona,!canEdit)+'</div>').join('');
  }else html+=D('尚无 AI 裁判席。');
  if(r.model_request_limit!==null&&r.model_request_limit!==undefined&&
@@ -1513,6 +1514,16 @@ function renderHumanRemoval(r,locked){
  }).join(''):D('当前没有人类参赛者。'))+
   (reason?'<p class="hint" id="roomRemovalReason">'+esc(reason)+'</p>':'<p class="hint">移除后该账号本场无法重新加入；已有回答保留。</p>');
 }
+function renderHumanJudgeRemoval(r,locked){
+ if(!r.can_manage)return '';
+ const judges=(r.judges||[]).filter(j=>j.kind==='human');
+ if(!judges.length)return '';
+ const reason=r.status!=='open'?'比赛已结束，不能移除裁判。':locked?'裁判已锁定最终判断，不能移除裁判。':'';
+ return '<div class="divider"></div><h3>真人裁判 · '+judges.length+' 席</h3>'+judges.map(j=>
+  '<div class="feed-item member-management-row"><div><strong>'+esc(j.label)+'</strong><div class="tiny muted">'+esc(j.uid||'')+'</div></div>'+
+  '<button class="small danger" data-action="remove-human-judge" data-id="'+j.id+'" '+(reason?'disabled aria-describedby="judgeRemovalReason"':'')+'>移除裁判</button></div>'
+ ).join('')+(reason?'<p class="hint" id="judgeRemovalReason">'+esc(reason)+'</p>':'<p class="hint">移除后该裁判不能继续参与本场；已提交的问题和记录保留。</p>');
+}
 function renderSavedPackets(r){
  if(!r.can_manage||!r.packets.length)return '';
  return '<section class="card compact">'+(r.packets.length?`<details class="packet-panel" data-packet-panel data-key="${r.id}:${r.match_number}" ${state.packetPanels[`${r.id}:${r.match_number}`]?'open':''}><summary><strong>单轮裁判包快照</strong><span class="pill">${r.packets.length} 份</span></summary><div class="packet-panel-body"><p class="hint">每份快照仅包含该轮裁判问题和参赛者答复，生成后内容固定；修订回复后请重新生成快照。</p>${r.packets.slice(0,6).map(p=>`<div class="feed-item" style="margin-top:7px"><div class="label-line"><strong>仅第 ${p.through_round} 轮 · v${p.version}</strong><span class="pill ${p.sent_at?'ok':''}">${p.sent_at?'已确认发送':'待发送'}</span></div><div class="tiny muted">SHA256: ${esc(p.sha256.slice(0,16))}…</div><div class="buttonrow spaced"><button class="small" data-action="view-packet" data-id="${p.id}">查看 / 复制</button>${p.sent_at?'':`<button class="small" data-action="mark-sent" data-id="${p.id}">标记已发送</button>`}</div></div>`).join('')}</div></details>`:'')+'</section>';
@@ -1532,11 +1543,18 @@ ${myDraft('ai-edit-text',r.ai_edits?.[r.ais.find(a=>submitted.has(a.alias))?.ali
  return renderPersonaPreparationControl(r)+aiParticipantBox+judgeAdminPanel(r)+renderModelOperationPanel(r,{allowRetry:true})+renderRevealedSeatPersonas(r);
 }
 function renderRoomParticipants(r){
- const finished=r.status==='finished';
- return `<section class="card compact"><div class="label-line"><h2>参赛者</h2><span class="pill">${r.is_owner?'房主':'管理员'}</span></div>
- ${renderHumanRemoval(r,roomVerdictLocked(r))}
+ const finished=r.status==='finished',locked=roomVerdictLocked(r);
+ const aiRemovalReason=r.status!=='open'?'比赛已结束，不能移除 AI 参赛者。':locked?'裁判已锁定最终判断，不能移除 AI 参赛者。':
+  (r.can_manage&&r.personas_frozen&&!r.match_started?'本场准备已冻结，请先取消准备并编辑。':
+   (r.match_started&&r.humans.length+r.ais.length<=2?'开赛后须保留至少两名参赛者。':''));
+ const aiRows=r.ais.length?'<ul>'+r.ais.map(a=>'<li class="member-management-row"><span>'+esc(a.alias)+' · '+esc(a.name)+'</span>'+
+  (r.can_manage?'<button class="small danger" data-action="remove-ai-player" data-alias="'+esc(a.alias)+'" '+(aiRemovalReason?'disabled aria-describedby="aiRemovalReason"':'')+'>移除 AI</button>':'')+'</li>').join('')+'</ul>':D('尚无 AI 参赛席。');
+ return `<section class="card compact"><div class="label-line"><h2>参赛者与裁判</h2><span class="pill">${r.is_owner?'房主':r.is_admin?'管理员':'房间成员'}</span></div>
+ ${renderHumanRemoval(r,locked)}
+ ${renderHumanJudgeRemoval(r,locked)}
  <div class="divider"></div><h3>AI 参赛者 · ${r.ais.length} 席</h3>
- ${r.ais.length?'<ul>'+r.ais.map(a=>'<li>'+esc(a.alias)+' · '+esc(a.name)+'</li>').join('')+'</ul>':D('尚无 AI 参赛席。')}
+ ${aiRows}
+ ${r.can_manage&&aiRemovalReason&&r.ais.length?'<p class="hint" id="aiRemovalReason">'+esc(aiRemovalReason)+'</p>':''}
  ${r.roster_recovery?D('人数不足，补齐至两名参赛者后才能继续；已有记录保留。'):''}
  ${!finished?roomPageButton('ai','前往 AI 席位') :''}
  ${!r.mine&&(!r.self_withdrawn||!r.match_started)&&(r.rounds[0].status==='draft'||r.roster_recovery)&&(!r.personas_frozen||r.roster_recovery)&&!finished?`<button class="small" data-action="admin-join">作为人类玩家加入</button>`:''}
@@ -1965,6 +1983,24 @@ app.addEventListener('click',async e=>{const b=e.target.closest('[data-action]')
    const person=state.room.humans.find(h=>h.user_id===Number(b.dataset.id));
    if(person&&confirm(`确定将 ${person.alias} · ${person.name} 移出房间吗？历史回答会保留，但对方不能重新加入。`)){
     await api(`/api/rooms/${state.roomId}/members/${person.user_id}/remove`,{method:'POST'});await refreshRoom();toast('已移出参赛者');
+   }
+  }
+  if(action==='remove-human-judge'){
+   const judge=(state.room.judges||[]).find(j=>j.kind==='human'&&j.id===Number(b.dataset.id));
+   if(judge&&confirm(`确定移除真人裁判「${judge.label}」吗？已提交的问题和记录会保留。`)){
+    await api(`/api/rooms/${state.roomId}/judges/${judge.id}/remove`,{method:'POST'});await refreshRoom();toast('已移除真人裁判');
+   }
+  }
+  if(action==='remove-ai-judge'){
+   const judge=(state.room.judges||[]).find(j=>j.kind==='ai'&&j.id===Number(b.dataset.id));
+   if(judge&&confirm(`确定移除 AI 裁判席「${judge.label}」吗？历史问题和记录会保留。`)){
+    await api(`/api/rooms/${state.roomId}/ai-judges/${judge.id}/remove`,{method:'POST'});await refreshRoom();toast('已移除 AI 裁判席');
+   }
+  }
+  if(action==='remove-ai-player'){
+   const seat=state.room.ais.find(a=>a.alias===b.dataset.alias);
+   if(seat&&confirm(`确定移除 AI 参赛席 ${seat.alias} · ${seat.name} 吗？历史回答会保留。`)){
+    await api(`/api/rooms/${state.roomId}/ai/${encodeURIComponent(seat.alias)}/remove`,{method:'POST'});await refreshRoom();toast('已移除 AI 参赛席');
    }
   }
   if(action==='withdraw'){
