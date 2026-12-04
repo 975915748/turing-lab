@@ -423,8 +423,9 @@ async function logout(page) {
     await pageA.setViewportSize({ width: 390, height: 844 });
     await pageA.getByRole('button', { name: '个人中心', exact: true }).click();
     await section(pageA, 'friends');
-    await pageA.locator('[data-action="toggle-friend-search"]').click();
-    await visible(pageA.locator('form[data-form="friend-search"]'));
+    const mobileSearch=pageA.locator('form[data-form="friend-search"]');
+    if(!(await mobileSearch.count()))await pageA.locator('[data-action="toggle-friend-search"]').click();
+    await visible(mobileSearch);
     assert(await pageA.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     const themeButton = pageA.locator('#themeBtn');
     await themeButton.click();
