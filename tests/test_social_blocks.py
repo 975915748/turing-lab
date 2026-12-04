@@ -182,8 +182,10 @@ def test_blocks_are_directional_unblock_does_not_restore_friendship_and_third_pa
     assert first.get("/api/me/social").json()["friends"][0]["uid"] == third_uid
 
     request(second, "DELETE", f"/api/me/blocks/{first_uid}")
-    assert first.get("/api/me/social").json()["friends"] == []
     assert second.get("/api/me/social").json()["friends"] == []
+    first_friends = first.get("/api/me/social").json()["friends"]
+    assert second_uid not in [friend["uid"] for friend in first_friends]
+    assert third_uid in [friend["uid"] for friend in first_friends]
     assert first.get(f"/api/messages/{second_uid}").json()["can_send"] is False
 
     new_request = post(first, "/api/friends/requests", {"uid": second_uid})
@@ -298,6 +300,22 @@ def test_block_list_is_paginated_idempotent_and_owner_scoped(env):
             (int(first.get("/api/me").json()["user"]["uid"][2:]),),
         ).fetchone()[0] == 3
 
+
+
+def test_block_mutations_require_authentication_and_csrf_before_uid_validation(env):
+    _, app, _, users = env
+    unauthenticated = TestClient(app)
+    authenticated, _ = users[0]
+
+    for method in ("POST", "DELETE"):
+        path = "/api/me/blocks/not-a-uid"
+        response = unauthenticated.request(method, path, json={})
+        assert response.status_code == 401
+        # A logged-in caller still needs CSRF even when the target UID is invalid.
+        response = authenticated.request(method, path, json={})
+        assert response.status_code == 403
+
+    post(authenticated, "/api/me/blocks/not-a-uid", status=404)
 
 
 def test_block_uid_validation_and_deleted_account_cleanup_notifies_survivor(env):
