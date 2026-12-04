@@ -1026,10 +1026,10 @@ def require_seat_removal_allowed(db, room, *, target_type=None, target_key=None,
     if ai_seat and not room['match_started_at'] and is_match_persona_frozen(db,room['id'],room['match_number']):
         raise HTTPException(409,'本场准备已冻结，请先取消准备并编辑，再移除 AI 席位。')
     if target_type is not None and db.execute("""SELECT 1 FROM model_operation_tasks
-        WHERE room_id=? AND match_number=? AND target_type=? AND target_key=?
+        WHERE room_id=? AND match_number=? AND target_type IN ('ai_player','ai_judge')
           AND state IN ('queued','requesting') LIMIT 1""",
-        (room['id'],room['match_number'],target_type,str(target_key))).fetchone():
-        raise HTTPException(409,'该 AI 席位仍有模型任务正在处理，请等待任务结束后再移除。')
+        (room['id'],room['match_number'])).fetchone():
+        raise HTTPException(409,'本场仍有 AI 模型任务正在处理，请等待任务结束后再移除 AI 席位。')
 
 
 def can_view_room(db, room_id, user):
