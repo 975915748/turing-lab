@@ -66,12 +66,12 @@ def test_match_persona_snapshot_is_immutable_and_revealed_without_secrets():
             room_id INTEGER, alias TEXT, name TEXT, model_profile_id INTEGER,
             persona_preset_id TEXT, persona_preset_version INTEGER,
             persona_custom_prompt TEXT, persona_output_length TEXT,
-            persona_history_rounds INTEGER, persona_revision INTEGER);
+            persona_history_rounds INTEGER, persona_revision INTEGER, removed_at TEXT);
         CREATE TABLE ai_judges(
             id INTEGER, room_id INTEGER, label TEXT, model_profile_id INTEGER,
             persona_preset_id TEXT, persona_preset_version INTEGER,
             persona_custom_prompt TEXT, persona_output_length TEXT,
-            persona_history_rounds INTEGER, persona_revision INTEGER);
+            persona_history_rounds INTEGER, persona_revision INTEGER, removed_at TEXT);
         CREATE TABLE model_profiles(
             id INTEGER, owner_user_id INTEGER, name TEXT, model TEXT, base_url TEXT,
             temperature REAL, max_tokens INTEGER, timeout_seconds INTEGER);
