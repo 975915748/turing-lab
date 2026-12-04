@@ -48,7 +48,15 @@ def test_recovery_generation_rotation_status_and_revocation(env):
             "SELECT 1 FROM account_recovery_credentials WHERE user_id=?", (user_id,)
         ).fetchone() is None
 
-    first = make_code(player)
+    csrf = player.get("/api/me").json()["user"]["csrf"]
+    first_response = player.post(
+        "/api/me/recovery",
+        json={"current_password": "player-password"},
+        headers={"X-CSRF-Token": csrf},
+    )
+    assert first_response.status_code == 200
+    assert first_response.headers.get("cache-control") == "no-store"
+    first = first_response.json()
     first_code = first["recovery_code"]
     assert first["ok"] is True
     assert len(first_code.replace("-", "")) == 64
@@ -102,6 +110,9 @@ def test_invalid_recovery_information_is_generic_and_wrong_code_does_not_consume
     wrong_account = reset(app, uid_of(other), code, client=anonymous)
     assert wrong_account.status_code == 400
     assert wrong_account.json()["detail"] == "恢复信息无效或已失效。"
+    oversized_uid = reset(app, uid + ("x" * 1000), code, client=anonymous)
+    assert oversized_uid.status_code == 400
+    assert oversized_uid.json()["detail"] == "恢复信息无效或已失效。"
 
     success = reset(app, uid, code, client=anonymous)
     assert success.status_code == 200
@@ -294,6 +305,26 @@ def test_recovery_reset_rejects_cross_origin_and_password_mismatch(env):
         headers={"Origin": "https://evil.example"},
     )
     assert cross_origin.status_code == 403
+    # Validation and cross-origin rejection must not consume the saved code.
+    success = reset(app, uid, code, client=anonymous)
+    assert success.status_code == 200
+
+
+
+def test_total_request_limit_counts_password_validation_failures(env):
+    _path, app, _admin, player, *_ = env
+    uid = uid_of(player)
+    code = make_code(player)["recovery_code"]
+    anonymous = TestClient(app)
+    for _ in range(10):
+        response = reset(
+            app, uid, code, password="new-password",
+            confirm="different-password", client=anonymous,
+        )
+        assert response.status_code == 422
+    blocked = reset(app, uid, code, client=anonymous)
+    assert blocked.status_code == 429
+    assert blocked.json()["detail"] == "恢复请求过于频繁，请 15 分钟后重试。"
 
 
 def test_ordinary_user_cannot_target_another_accounts_recovery(env):

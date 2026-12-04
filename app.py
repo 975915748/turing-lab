@@ -3682,7 +3682,7 @@ def create_app(db_path=None):
         return {'has_code':bool(row),'created_at':row['created_at'] if row else None}
 
     @app.post('/api/me/recovery')
-    def generate_my_recovery_code(body:RecoveryCredentialData,request:Request):
+    def generate_my_recovery_code(body:RecoveryCredentialData,request:Request,response:Response):
         password=body.current_password
         if not isinstance(password,str) or not 1<=len(password)<=200:
             raise HTTPException(403,'当前密码不正确。')
@@ -3709,6 +3709,7 @@ def create_app(db_path=None):
                     created_at=excluded.created_at,
                     version=account_recovery_credentials.version+1''',
                 (u['id'],digest,created_at))
+        response.headers['Cache-Control']='no-store'
         return {'ok':True,'recovery_code':display_code,'created_at':created_at}
 
     @app.delete('/api/me/recovery')
@@ -3737,29 +3738,36 @@ def create_app(db_path=None):
     async def reset_account_password_with_recovery_code(
             body:AccountRecoveryResetData,request:Request,response:Response):
         require_origin(request.headers)
-        if not isinstance(body.new_password,str) or not isinstance(body.confirm_password,str):
-            raise HTTPException(422,'新密码长度必须为 8～200 位。')
-        if body.new_password!=body.confirm_password:
-            raise HTTPException(422,'两次输入的新密码不一致。')
-        if not 8<=len(body.new_password)<=200:
-            raise HTTPException(422,'新密码长度必须为 8～200 位。')
-
-        uid_input=body.uid.strip() if isinstance(body.uid,str) else ''
-        uid_key=uid_input.upper()[:40]
+        # Bound UID work before normalization; invalid long values get their own
+        # opaque bucket and cannot collide with a real account's UID rate limit.
+        uid_raw=body.uid if isinstance(body.uid,str) else ''
+        uid_input=uid_raw[:41].strip()
+        uid_valid=bool(isinstance(body.uid,str) and len(uid_raw)<=40 and 1<=len(uid_input)<=40)
+        uid_key=(uid_input.upper() if uid_valid else
+                 'invalid:'+hashlib.sha256(uid_raw[:80].encode('utf-8')).hexdigest())
         client_ip=request.client.host if request.client else 'unknown'
         with connection(immediate=True) as db:
             allowed=reserve_recovery_attempt(db,uid_key,client_ip)
         if not allowed:
             raise HTTPException(429,'恢复请求过于频繁，请 15 分钟后重试。')
 
-        if not isinstance(body.uid,str) or not isinstance(body.recovery_code,str):
+        # Count every reset request, including password-validation failures, but
+        # do not count a mismatched/invalid new password as a bad recovery code.
+        if not isinstance(body.new_password,str) or not isinstance(body.confirm_password,str):
+            raise HTTPException(422,'新密码长度必须为 8～200 位。')
+        if not 8<=len(body.new_password)<=200 or not 8<=len(body.confirm_password)<=200:
+            raise HTTPException(422,'新密码长度必须为 8～200 位。')
+        if body.new_password!=body.confirm_password:
+            raise HTTPException(422,'两次输入的新密码不一致。')
+
+        if not uid_valid or not isinstance(body.recovery_code,str):
             with connection(immediate=True) as db:
                 record_recovery_failure(db,uid_key,client_ip)
             raise HTTPException(400,'恢复信息无效或已失效。')
 
         normalized=normalize_recovery_code(body.recovery_code)
         with connection() as db:
-            user=lookup_account(db,uid=uid_key) if 1<=len(uid_input)<=40 else None
+            user=lookup_account(db,uid=uid_key) if uid_valid else None
             credential=(db.execute(
                 'SELECT digest,version FROM account_recovery_credentials WHERE user_id=?',
                 (user['id'],)).fetchone() if user else None)
