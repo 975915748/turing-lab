@@ -1542,7 +1542,7 @@ function renderRoomParticipants(r){
    (r.match_started&&r.humans.length+r.ais.length<=2?'开赛后须保留至少两名参赛者。':''));
  const aiRows=r.ais.length?'<ul>'+r.ais.map(a=>'<li class="member-management-row"><span>'+esc(a.alias)+' · '+esc(a.name)+'</span>'+
   (r.can_manage?'<button class="small danger" data-action="remove-ai-player" data-alias="'+esc(a.alias)+'" '+(aiRemovalReason?'disabled aria-describedby="aiRemovalReason"':'')+'>移除 AI</button>':'')+'</li>').join('')+'</ul>':D('尚无 AI 参赛席。');
- return `<section class="card compact"><div class="label-line"><h2>参赛者与裁判</h2><span class="pill">${r.is_owner?'房主':r.is_admin?'管理员':'房间成员'}</span></div>
+ return `<section class="card compact"><div class="label-line"><h2>参赛者</h2><span class="pill">${r.is_owner?'房主':'管理员'}</span></div>
  ${renderHumanRemoval(r,locked)}
  <div class="divider"></div><h3>AI 参赛者 · ${r.ais.length} 席</h3>
  ${aiRows}
