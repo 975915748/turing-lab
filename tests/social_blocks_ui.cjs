@@ -70,6 +70,7 @@ async function openProfile(page, uid, section) {
 
     await makeFriends(a, b, uidB);
     await makeFriends(a, d, uidD);
+    await api(a, 'PUT', '/api/friends/' + uidD + '/note', { note: '跨会话刷新后保留的备注' });
     await api(a, 'POST', '/api/messages/' + uidB, {
       text: 'B 的历史私信应保留', client_message_id: 'browser-block-b-history',
     });
@@ -102,6 +103,8 @@ async function openProfile(page, uid, section) {
     await searchInput.fill(uidE);
     await api(aSecond, 'POST', '/api/me/blocks/' + uidE);
     await page.locator('#socialBlocks').getByText(uidE, { exact: true }).waitFor();
+    const dRowAfterRefresh = page.locator('#socialFriends .feed-item').filter({ hasText: uidD });
+    await dRowAfterRefresh.getByText('跨会话刷新后保留的备注', { exact: true }).waitFor();
     assert.equal(await searchInput.inputValue(), uidE, 'social refresh must preserve the UID search draft');
 
     await page.locator('[data-profile-section="messages"]').click();
@@ -144,6 +147,17 @@ async function openProfile(page, uid, section) {
       text: '第三账号之间仍可私信', client_message_id: 'third-party-browser-message',
     });
     assert.equal((await api(b, 'GET', '/api/me/blocks')).blocks.length, 0);
+
+    // Switch accounts in this same browser. The previous account's private
+    // block list must not remain visible after logout and a new login.
+    await page.locator('[data-profile-section="basic"]').click();
+    await page.locator('[data-action="profile-logout"]').click();
+    await page.waitForFunction(() => !state.me?.user);
+    await login(a, uidB);
+    await openProfile(page, uidB, 'friends');
+    await page.locator('#socialBlocks').getByText('黑名单为空。', { exact: true }).waitFor();
+    assert.equal(await page.locator('#socialBlocks').getByText(uidC, { exact: true }).count(), 0);
+    assert.equal(await page.locator('#socialBlocks').getByText(uidE, { exact: true }).count(), 0);
 
     assert.deepEqual(pageErrors, []);
     console.log('Friend, search and DM block controls; private block list; read-only history; draft and third-party isolation: passed');

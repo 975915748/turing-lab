@@ -420,17 +420,17 @@ python -m pytest -q
 
 - [A/B 人工验收入口](docs/tasks/2026-12-04-ui-navigation-ab-manual-acceptance.md)：第二批导航重构的人工操作路径（有房间上下文 / 无房间上下文）。
 - `tests/test_uid_ui.py`：账号注册与 UID、真人裁判加入、个人模型配置、人设和问题入口、模型调用记录、好友私信、积分、全站导航、大厅信息排序、个人中心资源页合并，以及账号切换和页面导航竞态。
-- `tests/test_social_blocks_ui.py`：好友页、UID 搜索、私信会话拉黑入口、历史只读、WebSocket 刷新与草稿保留。
+- `tests/test_social_blocks_ui.py`：好友页、UID 搜索、私信会话拉黑入口、历史只读、WebSocket 刷新、备注 / 搜索 / 私信草稿保留及账号切换隔离。
 - `tests/test_model_config_ui.py`：模型配置交互和模型问题生成流程。
 - `tests/test_host_ui.py`：房主操作和房间删除。
 - `tests/test_room_departures_ui.py`：退赛、退房、关闭确认、返回大厅和再次开赛。
 
 后端与业务回归还覆盖房间公共聊天和个人中心（`tests/test_chat_personal_center.py`）、好友与私信接口（`tests/test_social_points.py`、`tests/test_social_blocks.py`）、积分计算（`tests/test_points.py`）、账号与锁名（`tests/test_uid_accounts.py`、`tests/test_name_lock.py`）、裁判和比赛流程（`tests/test_flow.py`、`tests/test_human_judge_self_service.py`、`tests/test_mixed_judges.py`、`tests/test_multi_judge.py`、`tests/test_match_readiness.py`、`tests/test_round_workflows.py`）、模型 API 与任务（`tests/test_model_api.py`、`tests/test_model_operations.py`）、人设（`tests/test_seat_personas.py`）、房间管理（`tests/test_room_delete.py`、`tests/test_room_departures.py`、`tests/test_room_hosts.py`），以及文案和 Docker 打包检查（`tests/test_copy_cleanup.py`、`tests/test_docker_package.py`）；本地人工验收账号创建、好友关系幂等性、隔离保护和清理（`tests/test_seed_test_accounts.py`）。
 
-不准备运行浏览器验收时，可排除四个浏览器测试入口，只运行其余 pytest 测试：
+不准备运行浏览器验收时，可排除五个浏览器测试入口，只运行其余 pytest 测试：
 
 ```powershell
-python -m pytest -q --ignore=tests/test_uid_ui.py --ignore=tests/test_host_ui.py --ignore=tests/test_model_config_ui.py --ignore=tests/test_room_departures_ui.py
+python -m pytest -q --ignore=tests/test_uid_ui.py --ignore=tests/test_host_ui.py --ignore=tests/test_model_config_ui.py --ignore=tests/test_room_departures_ui.py --ignore=tests/test_social_blocks_ui.py
 ```
 
 GitHub Actions 的 `.github/workflows/tests.yml` 会检查前端及浏览器测试脚本的 JavaScript 语法，安装 Chromium 并运行完整的 `python -m pytest -q`，随后构建生产 Docker 镜像并验证运行时模块导入。CI 使用 Chromium 默认通道，不依赖 Microsoft Edge.
