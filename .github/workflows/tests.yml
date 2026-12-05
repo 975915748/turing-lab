@@ -51,7 +51,7 @@ jobs:
         run: docker build --pull -t turing-lab:ci .
       - name: Verify runtime imports inside Docker image
         run: |
-          docker run --rm --entrypoint python turing-lab:ci -c "import app, model_api, railway_start, question_bank; print('Docker runtime imports passed')"
+          docker run --rm --entrypoint python turing-lab:ci -c "import app, model_api, railway_start, question_bank; from scripts.backup_sqlite import create_backup, verify_snapshot, restore_to_candidate; print('Docker runtime imports passed')"
       - name: Verify account recovery runtime import
         run: docker run --rm --entrypoint python turing-lab:ci -c "import account_recovery; print('Account recovery import passed')"
       - name: Upload browser acceptance screenshots

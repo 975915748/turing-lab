@@ -21,3 +21,7 @@ def test_dockerfile_copies_all_runtime_python_modules():
         "The production image must copy app.py, model_api.py, railway_start.py, "
         "points.py, and social.py into /app."
     )
+
+def test_dockerfile_includes_operator_backup_tools():
+    dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
+    assert "COPY scripts ./scripts" in dockerfile
