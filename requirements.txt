@@ -3,3 +3,5 @@ uvicorn[standard]>=0.30,<1.0
 httpx>=0.27,<1
 httpcore>=1.0.9,<1.1
 cryptography>=43,<47
+# FastAPI's built-in telemetry adapter requires the OpenTelemetry 1.45 logger API.
+opentelemetry-api>=1.45,<1.46
