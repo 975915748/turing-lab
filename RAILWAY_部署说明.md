@@ -198,3 +198,43 @@ python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().d
 
 如果启动迁移失败，保留启动日志、自动生成的迁移备份和 Railway 升级前快照；不要删除 Volume 或改用空数据库。回退前先评估升级后的数据库兼容性，必要时在维护窗口内配套恢复旧版代码与升级前数据库备份。
 
+
+## 7. 备份与恢复（PR33）
+
+生产 SQLite 数据库路径仍为 /app/data/game.sqlite3。应用迁移期间由 app.py:init_db 生成的 .pre-v1_* 文件保存在数据库同目录，仅用于迁移回退；它们不能替代独立灾难恢复备份。
+
+仓库提供 scripts/backup_sqlite.py，并随 Docker 镜像复制到 /app/scripts。命令示例：
+
+    python scripts/backup_sqlite.py backup --source /app/data/game.sqlite3 --output-dir /path/to/approved/independent-backup
+
+    python scripts/backup_sqlite.py verify --source /path/to/backup.sqlite3
+
+    python scripts/backup_sqlite.py restore --source /path/to/backup.sqlite3 --destination /app/data/game.sqlite3.restore
+
+- backup 使用 SQLite Backup API，能够取得 WAL 模式下已提交数据的一致性副本；不会直接复制运行中的单个数据库文件。正常备份不要求停止 Web 服务。
+- 目标目录必须在源数据库目录树之外。脚本不会上传、排程、删除或覆盖备份；不同目录不一定代表不同物理卷。生产目标必须是另行批准、独立管理且加密的存储位置。
+- 命令执行后会检查 integrity_check 和 foreign_key_check，输出文件大小、数据库逻辑大小、表数量和 SHA-256，不输出数据库记录或密钥。备份文件包含账号、比赛和加密凭据数据，应限制访问并安全保管。
+- restore 只创建一个新的恢复候选文件，拒绝覆盖已有文件或活动数据库。它不会自动切换生产数据库。
+
+### 7.1 生产备份
+
+执行前由 Railway 项目管理员确认目标位置、容量、加密方式、访问权限和保留策略。将 --output-dir 指向已批准的独立挂载或受控存储；不要使用 /app/data 子目录或容器临时目录冒充独立备份。执行后记录时间、SHA-256、大小、负责人，并在另一处执行 verify。
+
+当前已核查的 production 环境只有 turing-lab-data（500 MB）挂载在 /app/data；Railway 服务级备份记录为 0，自动备份计划为 0。尚未配置独立备份位置。是否开启 Railway 原生备份、增加容量或产生传输费用须先由用户确认，本项目不会自动开启。
+
+### 7.2 生产恢复
+
+1. 确认备份来源、SHA-256、备份时点和匹配的应用 commit；安排无比赛进行的维护窗口。
+2. 停止 Web 服务写入并确认所有实例已停止。先把当前生产数据库通过 SQLite Backup API 备份到独立位置，保留当前部署 commit。
+3. 对待恢复备份执行 verify，再使用 restore 写入新候选文件。候选文件通过完整性和外键检查后，才可进入切换步骤。
+4. 在获授权的前提下，归档当前 game.sqlite3 及可能存在的 -wal / -shm 文件，再把候选文件切换到 DB_PATH。不得直接删除当前数据库或清空数据卷。
+5. 使用匹配代码启动原服务，检查启动日志、/api/health、账号登录、房间读取、比赛历史、积分与积分账本；模型凭据仅检查可解密状态，不打印密钥。
+6. 明确处理备份时间点之后产生的新数据。恢复失败时停止写入，保留全部副本和日志，恢复先前保留的当前状态。
+
+恢复会覆盖备份时间点之后的数据库状态，可能丢失新增比赛、账号和积分变化；必须事先决定是否补录。停服、切换、重启和公网验收都需要用户或 Railway 项目管理员授权。本说明不授权执行生产恢复。
+
+### 7.3 容量与保留
+
+设数据库逻辑大小为 S，完整备份保留 N 份，粗略额外存储需求约为 N × S，另计 WAL、迁移副本和文件系统开销。Railway 快照若使用共享 / 增量存储，应以实际计费口径为准；不能假设免费。当前卷实际用量与数据库大小尚未读取，500 MB 仅为卷规格。
+
+备份频率、保留周期、独立存储位置和费用均待用户确认。未获授权前，不新增 Volume、对象存储、定时任务，不自动清理旧副本，也不扩大卷规格。
