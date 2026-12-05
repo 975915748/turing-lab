@@ -85,6 +85,16 @@ python railway_start.py
 
 **用户名或显示名字都不能代替 UID 作为账号身份。请保存 UID。**
 
+### 账号恢复码
+
+- 登录后进入个人中心“账号设置”，在“账号恢复”区域输入当前密码，生成或重新生成一次性恢复码。每个账号最多只有一份有效恢复码；重新生成或撤销会立即使旧码失效。
+- 恢复码由安全随机源生成，长期有效且只能成功使用一次。生成成功后完整内容只展示一次；请复制或手动保存包含 UID 与恢复码的凭证。刷新、切换账号或离开页面后，平台不会再次显示原码。
+- 忘记密码时，在登录页选择“忘记密码？使用恢复码”，输入 UID、恢复码和新密码。成功恢复后所有旧登录会话失效，需要使用新密码重新登录。
+- 正常修改密码会保留现有恢复码；如需更换，可在账号设置中重新生成。管理员人工重置密码会使旧恢复码失效。
+- 恢复码丢失或尚未生成时，首版没有邮箱 / 手机找回流程，请联系管理员人工处理。管理员不能通过公开 UID 或显示名字代替恢复凭证。
+- 恢复码请离线妥善保存，不要发给他人。恢复写操作与密码恢复请求总量每 UID 15 分钟最多 10 次、每来源最多 40 次；失败（包括错码、当前密码校验失败和新密码校验失败）每 UID 最多 5 次、每来源最多 20 次。超限等待窗口结束后自动恢复，不会永久锁定登录或恢复码。
+
+
 ## 2. 创建房间与加入身份
 
 ### 全站导航与比赛大厅
@@ -420,6 +430,7 @@ python -m pytest -q
 
 - [A/B 人工验收入口](docs/tasks/2026-12-04-ui-navigation-ab-manual-acceptance.md)：第二批导航重构的人工操作路径（有房间上下文 / 无房间上下文）。
 - `tests/test_uid_ui.py`：账号注册与 UID、真人裁判加入、个人模型配置、人设和问题入口、模型调用记录、好友私信、积分、全站导航、大厅信息排序、个人中心资源页合并，以及账号切换和页面导航竞态。
+- `tests/test_account_recovery.py`、`tests/test_account_recovery_ui.py`：一次性恢复码 API、并发消费、限流、会话撤销和真实浏览器生成 / 保存 / 恢复流程。
 - `tests/test_social_blocks_ui.py`：好友页、UID 搜索、私信会话拉黑入口、历史只读、WebSocket 断线重连补拉、社区邀请控件刷新、备注 / 搜索 / 私信草稿保留、账号切换隔离及房主 / 管理员权限保持。
 - `tests/test_model_config_ui.py`：模型配置交互和模型问题生成流程。
 - `tests/test_host_ui.py`：房主操作和房间删除。
@@ -427,10 +438,10 @@ python -m pytest -q
 
 后端与业务回归还覆盖房间公共聊天和个人中心（`tests/test_chat_personal_center.py`）、好友与私信接口（`tests/test_social_points.py`、`tests/test_social_blocks.py`）、积分计算（`tests/test_points.py`）、账号与锁名（`tests/test_uid_accounts.py`、`tests/test_name_lock.py`）、裁判和比赛流程（`tests/test_flow.py`、`tests/test_human_judge_self_service.py`、`tests/test_mixed_judges.py`、`tests/test_multi_judge.py`、`tests/test_match_readiness.py`、`tests/test_round_workflows.py`）、模型 API 与任务（`tests/test_model_api.py`、`tests/test_model_operations.py`）、人设（`tests/test_seat_personas.py`）、房间管理（`tests/test_room_delete.py`、`tests/test_room_departures.py`、`tests/test_room_hosts.py`），以及文案和 Docker 打包检查（`tests/test_copy_cleanup.py`、`tests/test_docker_package.py`）；本地人工验收账号创建、好友关系幂等性、隔离保护和清理（`tests/test_seed_test_accounts.py`）。
 
-不准备运行浏览器验收时，可排除五个浏览器测试入口，只运行其余 pytest 测试：
+不准备运行浏览器验收时，可排除以下浏览器测试入口，只运行其余 pytest 测试：
 
 ```powershell
-python -m pytest -q --ignore=tests/test_uid_ui.py --ignore=tests/test_host_ui.py --ignore=tests/test_model_config_ui.py --ignore=tests/test_room_departures_ui.py --ignore=tests/test_social_blocks_ui.py
+python -m pytest -q --ignore=tests/test_uid_ui.py --ignore=tests/test_host_ui.py --ignore=tests/test_model_config_ui.py --ignore=tests/test_room_departures_ui.py --ignore=tests/test_social_blocks_ui.py --ignore=tests/test_account_recovery_ui.py
 ```
 
 GitHub Actions 的 `.github/workflows/tests.yml` 会检查前端及浏览器测试脚本的 JavaScript 语法，安装 Chromium 并运行完整的 `python -m pytest -q`，随后构建生产 Docker 镜像并验证运行时模块导入。CI 使用 Chromium 默认通道，不依赖 Microsoft Edge.

@@ -165,7 +165,7 @@ def snapshot(db):
         'dm_conversations', 'dm_messages', 'dm_read_positions', 'api_rate_limits',
         'round_workflows', 'round_timeouts',
         'match_persona_freezes', 'match_seat_persona_snapshots',
-        'room_invites', 'user_blocks',
+        'room_invites', 'account_recovery_credentials', 'account_recovery_attempts', 'user_blocks',
     )
     placeholders = ','.join('?' for _ in schema_additions)
     tables = [r[0] for r in db.execute(

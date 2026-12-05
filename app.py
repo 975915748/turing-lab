@@ -13,17 +13,22 @@ import time
 from contextlib import contextmanager
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
-from typing import Literal, Optional
+from typing import Any, Literal, Optional
 from urllib.parse import urlparse
 
 from fastapi import FastAPI, HTTPException, Query, Request, Response, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, PlainTextResponse
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 from pydantic import BaseModel, Field, StrictInt
 from starlette.staticfiles import StaticFiles
 
 from model_api import (ModelAPIError, chat_completion, decrypt_api_key,
                        encrypt_api_key, has_valid_credential_key, parse_json_object,
                        validate_base_url)
+from account_recovery import (generate_recovery_code, normalize_recovery_code,
+                              recovery_code_digest, reserve_recovery_attempt,
+                              record_recovery_failure)
 from points import points_state, settle_match_points
 from social import register_social_routes, ensure_app_schema, cleanup_deleted_account
 from question_bank import list_questions
@@ -127,6 +132,9 @@ def init_db(path):
             )
             needs_community_schema=('rooms' in old_tables and
                 not {'public_listing','public_description'}.issubset(old_room_columns))
+            needs_recovery_schema=(
+                'account_recovery_credentials' not in old_tables or
+                'account_recovery_attempts' not in old_tables)
             needs_block_schema='user_blocks' not in old_tables
             if 'users' in old_tables and (
                 'model_operation_tasks' not in old_tables or
@@ -148,9 +156,10 @@ def init_db(path):
                     x['name'] for x in old.execute('PRAGMA table_info(members)')}) or
                 ('answers' in old_tables and 'edited_at' not in {
                     x['name'] for x in old.execute('PRAGMA table_info(answers)')}) or
-                needs_workflow_schema or needs_community_schema or needs_seat_removal_schema or needs_block_schema):
+                needs_workflow_schema or needs_community_schema or needs_seat_removal_schema or
+                needs_recovery_schema or needs_block_schema):
                 stamp = datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S')
-                backup_tag = ('v1_15' if needs_block_schema else
+                backup_tag = ('v1_15' if needs_recovery_schema or needs_block_schema else
                               'v1_14' if needs_seat_removal_schema else
                               'v1_13' if needs_community_schema else
                               'v1_12' if needs_persona_schema else
@@ -190,6 +199,15 @@ def init_db(path):
         CREATE TABLE IF NOT EXISTS login_attempts (
             identity TEXT PRIMARY KEY, failure_count INTEGER NOT NULL,
             first_failed_at TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS account_recovery_credentials (
+            user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+            digest TEXT NOT NULL, created_at TEXT NOT NULL,
+            version INTEGER NOT NULL DEFAULT 1 CHECK(version>=1));
+        CREATE TABLE IF NOT EXISTS account_recovery_attempts (
+            scope TEXT NOT NULL CHECK(scope IN ('uid','ip')),
+            identity_hash TEXT NOT NULL, window_started_at TEXT NOT NULL,
+            request_count INTEGER NOT NULL DEFAULT 0, failure_count INTEGER NOT NULL DEFAULT 0,
+            PRIMARY KEY(scope,identity_hash));
         CREATE TABLE IF NOT EXISTS rooms (
             id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, code TEXT NOT NULL UNIQUE,
             judge TEXT NOT NULL DEFAULT '裁判', status TEXT NOT NULL DEFAULT 'open',
@@ -748,6 +766,19 @@ class ChangePasswordData(BaseModel, extra='forbid'):
     current_password: str = Field(min_length=1, max_length=200)
     new_password: str = Field(min_length=8, max_length=200)
     confirm_password: str = Field(min_length=8, max_length=200)
+
+
+class RecoveryCredentialData(BaseModel):
+    # Any + manual validation avoids FastAPI echoing submitted passwords in 422 bodies.
+    current_password: Any = None
+
+
+class AccountRecoveryResetData(BaseModel):
+    # Sensitive fields are validated in the route so validation errors never echo them.
+    uid: Any = None
+    recovery_code: Any = None
+    new_password: Any = None
+    confirm_password: Any = None
 
 
 class ModelBindingData(BaseModel, extra='forbid'):
@@ -2184,6 +2215,28 @@ def create_app(db_path=None):
     path = Path(db_path or os.getenv('DB_PATH', str(DATABASE)))
     init_db(path)
     app = FastAPI(title='图灵测试多人主持台', docs_url=None, redoc_url=None)
+
+    @app.exception_handler(RequestValidationError)
+    async def recovery_validation_error_handler(request: Request, exc: RequestValidationError):
+        if request.url.path in ('/api/me/recovery', '/api/account-recovery/reset'):
+            # Pydantic's default error payload includes the raw invalid input.
+            # Never echo a malformed body that may contain a password or recovery code.
+            client_ip = request.client.host if request.client else 'unknown'
+            with connection(immediate=True) as db:
+                allowed = reserve_recovery_attempt(db, None, client_ip)
+                if allowed:
+                    record_recovery_failure(db, None, client_ip)
+            if not allowed:
+                return JSONResponse(
+                    status_code=429,
+                    content={'detail':'恢复请求过于频繁，请 15 分钟后重试。'},
+                )
+            message = ('恢复信息无效或已失效。'
+                       if request.url.path == '/api/account-recovery/reset'
+                       else '请求格式无效。')
+            return JSONResponse(status_code=422, content={'detail':message})
+        return await request_validation_exception_handler(request, exc)
+
     app.state.path = path
     app.state.hub = Hub(path)
     async def model_call(profile, messages, api_key, preflight=None, operation_id=None):
@@ -3644,6 +3697,198 @@ def create_app(db_path=None):
             await app.state.hub.notify(room_id,'profile_updated')
         return result
 
+
+    @app.get('/api/me/recovery')
+    def my_recovery_status(request:Request):
+        with connection() as db:
+            u=caller(request,db)
+            row=db.execute('SELECT created_at FROM account_recovery_credentials WHERE user_id=?',
+                           (u['id'],)).fetchone()
+        return {'has_code':bool(row),'created_at':row['created_at'] if row else None}
+
+    @app.post('/api/me/recovery')
+    def generate_my_recovery_code(body:RecoveryCredentialData,request:Request,response:Response):
+        with connection() as db:
+            u=caller(request,db,mutate=True)
+            current=db.execute('SELECT pw_hash FROM users WHERE id=? AND deleted_at IS NULL',
+                               (u['id'],)).fetchone()
+        uid_key=user_uid(u['id'])
+        client_ip=request.client.host if request.client else 'unknown'
+        with connection(immediate=True) as db:
+            allowed=reserve_recovery_attempt(db,uid_key,client_ip)
+        if not allowed:
+            raise HTTPException(429,'恢复请求过于频繁，请 15 分钟后重试。')
+
+        password=body.current_password
+        if not isinstance(password,str) or not 1<=len(password)<=200:
+            with connection(immediate=True) as db:
+                record_recovery_failure(db,uid_key,client_ip)
+            raise HTTPException(403,'当前密码不正确。')
+        if not current or not verify_password(password,current['pw_hash']):
+            with connection(immediate=True) as db:
+                record_recovery_failure(db,uid_key,client_ip)
+            raise HTTPException(403,'当前密码不正确。')
+
+        normalized,display_code=generate_recovery_code()
+        digest=recovery_code_digest(u['id'],normalized)
+        created_at=utcnow()
+        with connection(immediate=True) as db:
+            current_user=caller(request,db,mutate=True)
+            latest=db.execute('SELECT pw_hash FROM users WHERE id=? AND deleted_at IS NULL',
+                              (u['id'],)).fetchone()
+            if (current_user['id']!=u['id'] or not latest or
+                    not hmac.compare_digest(latest['pw_hash'],current['pw_hash'])):
+                raise HTTPException(409,'账号密码或登录会话已变化，请重新验证。')
+            db.execute('''INSERT INTO account_recovery_credentials(user_id,digest,created_at,version)
+                VALUES(?,?,?,1)
+                ON CONFLICT(user_id) DO UPDATE SET digest=excluded.digest,
+                    created_at=excluded.created_at,
+                    version=account_recovery_credentials.version+1''',
+                (u['id'],digest,created_at))
+        response.headers['Cache-Control']='no-store'
+        return {'ok':True,'recovery_code':display_code,'created_at':created_at}
+
+    @app.delete('/api/me/recovery')
+    def revoke_my_recovery_code(body:RecoveryCredentialData,request:Request):
+        with connection() as db:
+            u=caller(request,db,mutate=True)
+            current=db.execute('SELECT pw_hash FROM users WHERE id=? AND deleted_at IS NULL',
+                               (u['id'],)).fetchone()
+        uid_key=user_uid(u['id'])
+        client_ip=request.client.host if request.client else 'unknown'
+        with connection(immediate=True) as db:
+            allowed=reserve_recovery_attempt(db,uid_key,client_ip)
+        if not allowed:
+            raise HTTPException(429,'恢复请求过于频繁，请 15 分钟后重试。')
+
+        password=body.current_password
+        if not isinstance(password,str) or not 1<=len(password)<=200:
+            with connection(immediate=True) as db:
+                record_recovery_failure(db,uid_key,client_ip)
+            raise HTTPException(403,'当前密码不正确。')
+        if not current or not verify_password(password,current['pw_hash']):
+            with connection(immediate=True) as db:
+                record_recovery_failure(db,uid_key,client_ip)
+            raise HTTPException(403,'当前密码不正确。')
+        with connection(immediate=True) as db:
+            current_user=caller(request,db,mutate=True)
+            latest=db.execute('SELECT pw_hash FROM users WHERE id=? AND deleted_at IS NULL',
+                              (u['id'],)).fetchone()
+            if (current_user['id']!=u['id'] or not latest or
+                    not hmac.compare_digest(latest['pw_hash'],current['pw_hash'])):
+                raise HTTPException(409,'账号密码或登录会话已变化，请重新验证。')
+            removed=db.execute('DELETE FROM account_recovery_credentials WHERE user_id=?',
+                               (u['id'],)).rowcount
+        return {'ok':True,'revoked':bool(removed)}
+
+    @app.post('/api/account-recovery/reset')
+    async def reset_account_password_with_recovery_code(
+            body:AccountRecoveryResetData,request:Request,response:Response):
+        require_origin(request.headers)
+        # Bound UID work before normalization; invalid long values get their own
+        # opaque bucket and cannot collide with a real account's UID rate limit.
+        uid_raw=body.uid if isinstance(body.uid,str) else ''
+        uid_input=uid_raw[:41].strip()
+        uid_valid=bool(isinstance(body.uid,str) and len(uid_raw)<=40 and 1<=len(uid_input)<=40)
+        uid_key=(uid_input.upper() if uid_valid else
+                 'invalid:'+hashlib.sha256(uid_raw[:80].encode('utf-8')).hexdigest())
+        client_ip=request.client.host if request.client else 'unknown'
+        with connection(immediate=True) as db:
+            allowed=reserve_recovery_attempt(db,uid_key,client_ip)
+        if not allowed:
+            raise HTTPException(429,'恢复请求过于频繁，请 15 分钟后重试。')
+
+        # Count every reset request and every failed recovery attempt. Password
+        # validation errors never consume the recovery code, but do count as failures.
+        if not isinstance(body.new_password,str) or not isinstance(body.confirm_password,str):
+            with connection(immediate=True) as db:
+                record_recovery_failure(db,uid_key,client_ip)
+            raise HTTPException(422,'新密码长度必须为 8～200 位。')
+        if not 8<=len(body.new_password)<=200 or not 8<=len(body.confirm_password)<=200:
+            with connection(immediate=True) as db:
+                record_recovery_failure(db,uid_key,client_ip)
+            raise HTTPException(422,'新密码长度必须为 8～200 位。')
+        if body.new_password!=body.confirm_password:
+            with connection(immediate=True) as db:
+                record_recovery_failure(db,uid_key,client_ip)
+            raise HTTPException(422,'两次输入的新密码不一致。')
+
+        if not uid_valid or not isinstance(body.recovery_code,str):
+            with connection(immediate=True) as db:
+                record_recovery_failure(db,uid_key,client_ip)
+            raise HTTPException(400,'恢复信息无效或已失效。')
+
+        normalized=normalize_recovery_code(body.recovery_code)
+        with connection() as db:
+            user=lookup_account(db,uid=uid_key) if uid_valid else None
+            credential=(db.execute(
+                'SELECT digest,version FROM account_recovery_credentials WHERE user_id=?',
+                (user['id'],)).fetchone() if user else None)
+            candidate=normalized or ('0'*64)
+            expected=recovery_code_digest(user['id'] if user else 0,candidate)
+            stored=credential['digest'] if credential else ('0'*64)
+            valid=bool(normalized and user and credential and hmac.compare_digest(expected,stored))
+            version=credential['version'] if valid else None
+
+        if not valid:
+            with connection(immediate=True) as db:
+                record_recovery_failure(db,uid_key,client_ip)
+            raise HTTPException(400,'恢复信息无效或已失效。')
+
+        # PBKDF2 is intentionally outside the SQLite write transaction and off the event loop.
+        try:
+            new_hash=await asyncio.to_thread(hash_password,body.new_password)
+        except ValueError:
+            raise HTTPException(422,'新密码长度必须为 8～200 位。')
+
+        invalid_after_recheck=False
+        target_user_id=None
+        clear_current_cookie=False
+        with connection(immediate=True) as db:
+            latest_user=lookup_account(db,uid=uid_key)
+            latest_credential=(db.execute(
+                'SELECT digest,version FROM account_recovery_credentials WHERE user_id=?',
+                (latest_user['id'],)).fetchone() if latest_user else None)
+            latest_digest=(recovery_code_digest(latest_user['id'],normalized)
+                           if latest_user and normalized else '')
+            still_valid=bool(
+                latest_user and latest_credential and normalized and
+                latest_credential['version']==version and
+                hmac.compare_digest(latest_digest,latest_credential['digest']))
+            if not still_valid:
+                record_recovery_failure(db,uid_key,client_ip)
+                invalid_after_recheck=True
+            else:
+                target_user_id=latest_user['id']
+                token=request.cookies.get(COOKIE,'')
+                cookie_session=(db.execute(
+                    'SELECT user_id FROM sessions WHERE token_hash=?',
+                    (hashlib.sha256(token.encode()).hexdigest(),)).fetchone() if token else None)
+                clear_current_cookie=bool(cookie_session and cookie_session['user_id']==target_user_id)
+                consumed=db.execute('''DELETE FROM account_recovery_credentials
+                    WHERE user_id=? AND version=? AND digest=?''',
+                    (target_user_id,version,latest_credential['digest']))
+                if consumed.rowcount!=1:
+                    record_recovery_failure(db,uid_key,client_ip)
+                    invalid_after_recheck=True
+                else:
+                    db.execute('UPDATE users SET pw_hash=? WHERE id=? AND deleted_at IS NULL',
+                               (new_hash,target_user_id))
+                    db.execute('DELETE FROM sessions WHERE user_id=?',(target_user_id,))
+                    db.execute('DELETE FROM login_attempts WHERE identity LIKE ?',
+                               ('%:uid:'+user_uid(target_user_id),))
+                    legacy=db.execute('SELECT legacy_username FROM users WHERE id=?',
+                                      (target_user_id,)).fetchone()
+                    if legacy and legacy['legacy_username']:
+                        db.execute('DELETE FROM login_attempts WHERE identity LIKE ?',
+                                   ('%:legacy:'+legacy['legacy_username'].lower(),))
+        if invalid_after_recheck:
+            raise HTTPException(400,'恢复信息无效或已失效。')
+        if clear_current_cookie:
+            response.delete_cookie(COOKIE,path='/')
+        await app.state.hub.revoke_user(target_user_id)
+        return {'ok':True,'recovered':True}
+
     @app.post('/api/me/password')
     async def change_my_password(body:ChangePasswordData,request:Request,response:Response):
         if body.new_password!=body.confirm_password:
@@ -3657,6 +3902,8 @@ def create_app(db_path=None):
             row=db.execute('SELECT pw_hash FROM users WHERE id=? AND deleted_at IS NULL',(u['id'],)).fetchone()
             if not row or not verify_password(body.current_password,row['pw_hash']):
                 raise HTTPException(403,'当前密码不正确。')
+            recovery_code_preserved=bool(db.execute(
+                'SELECT 1 FROM account_recovery_credentials WHERE user_id=?',(u['id'],)).fetchone())
             db.execute('UPDATE users SET pw_hash=? WHERE id=? AND deleted_at IS NULL',(new_hash,u['id']))
             db.execute('DELETE FROM sessions WHERE user_id=?',(u['id'],))
             db.execute('DELETE FROM login_attempts WHERE identity LIKE ?',('%:uid:'+user_uid(u['id']),))
@@ -3665,7 +3912,7 @@ def create_app(db_path=None):
                 db.execute('DELETE FROM login_attempts WHERE identity LIKE ?',('%:legacy:'+legacy['legacy_username'].lower(),))
         response.delete_cookie(COOKIE,path='/')
         await app.state.hub.revoke_user(u['id'])
-        return {'ok':True,'signed_out':True}
+        return {'ok':True,'signed_out':True,'recovery_code_preserved':recovery_code_preserved}
 
     @app.post('/api/logout')
     async def logout(request:Request, response:Response):
@@ -3831,6 +4078,7 @@ def create_app(db_path=None):
             if not target:
                 raise HTTPException(404,'用户不存在或账号已删除。')
             db.execute('UPDATE users SET pw_hash=? WHERE id=?',(hash_password(body.password),target['id']))
+            db.execute('DELETE FROM account_recovery_credentials WHERE user_id=?',(target['id'],))
             db.execute('DELETE FROM sessions WHERE user_id=?',(target['id'],))
             for key in (':uid:'+user_uid(target['id']), ':legacy:'+(target['legacy_username'] or '').lower()):
                 db.execute('DELETE FROM login_attempts WHERE substr(identity,-length(?))=?',(key,key))
@@ -3851,6 +4099,7 @@ def create_app(db_path=None):
                 'SELECT COUNT(*) FROM users WHERE is_admin=1 AND deleted_at IS NULL').fetchone()[0]<=1:
                 raise HTTPException(409,'至少需要保留一个管理员账号。')
             # 历史署名和外键保留；清除凭据并撤销会话，不再是可使用的账号。
+            db.execute('DELETE FROM account_recovery_credentials WHERE user_id=?',(target['id'],))
             db.execute('UPDATE users SET deleted_at=?,pw_hash=?,legacy_username=NULL WHERE id=?',
                        (utcnow(),'',target['id']))
             db.execute('DELETE FROM sessions WHERE user_id=?',(target['id'],))
