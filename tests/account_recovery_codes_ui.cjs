@@ -171,7 +171,7 @@ const [site] = process.argv.slice(2);
     assert.equal(await page.locator('#accountRecoverySaveText').count(), 0);
     const localValues = await page.evaluate(() => Object.values(localStorage).join('\n'));
     assert(!localValues.includes(finalCode.replace(/-/g, '')));
-    assert(!page.url().includes(secondCode));
+    assert(!page.url().includes(finalCode));
 
     await page.locator('[data-action="profile-logout"]').click();
     await page.locator('form[data-form="login"]').waitFor();
