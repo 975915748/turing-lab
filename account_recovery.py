@@ -49,14 +49,15 @@ def _identity_hash(scope: str, value: str) -> str:
     ).hexdigest()
 
 
-def _rate_identities(uid: str, client_ip: str):
-    return (
-        ("uid", _identity_hash("uid", uid), UID_REQUEST_LIMIT, UID_FAILURE_LIMIT),
-        ("ip", _identity_hash("ip", client_ip or "unknown"), IP_REQUEST_LIMIT, IP_FAILURE_LIMIT),
-    )
+def _rate_identities(uid: str | None, client_ip: str):
+    identities = []
+    if uid is not None:
+        identities.append(("uid", _identity_hash("uid", uid), UID_REQUEST_LIMIT, UID_FAILURE_LIMIT))
+    identities.append(("ip", _identity_hash("ip", client_ip or "unknown"), IP_REQUEST_LIMIT, IP_FAILURE_LIMIT))
+    return tuple(identities)
 
 
-def reserve_recovery_attempt(db, uid: str, client_ip: str, now: datetime | None = None) -> bool:
+def reserve_recovery_attempt(db, uid: str | None, client_ip: str, now: datetime | None = None) -> bool:
     """Count every reset request and reject bounded per-UID or per-source bursts."""
     now = now or datetime.now(timezone.utc)
     cutoff = now - RECOVERY_WINDOW
@@ -98,7 +99,7 @@ def reserve_recovery_attempt(db, uid: str, client_ip: str, now: datetime | None 
     return True
 
 
-def record_recovery_failure(db, uid: str, client_ip: str, now: datetime | None = None) -> None:
+def record_recovery_failure(db, uid: str | None, client_ip: str, now: datetime | None = None) -> None:
     """Count a failed credential check; expired windows start over, not permanent locks."""
     now = now or datetime.now(timezone.utc)
     cutoff = now - RECOVERY_WINDOW

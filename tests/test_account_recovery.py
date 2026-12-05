@@ -305,6 +305,28 @@ def test_request_limits_are_bounded_per_uid_and_ip(env):
         assert not reserve_recovery_attempt(db, "TL99999999", "192.0.2.20")
 
 
+def test_malformed_recovery_requests_are_rate_limited_by_client_source(env):
+    _path, app, *_ = env
+    client = TestClient(app)
+    secret = "never-echo-this-malformed-recovery-secret"
+    malformed = '{"uid":"TL00000001","recovery_code":"' + secret + '"'
+    headers = {"Origin": "http://testserver", "Content-Type": "application/json"}
+
+    for _ in range(20):
+        response = client.post(
+            "/api/account-recovery/reset", content=malformed, headers=headers,
+        )
+        assert response.status_code == 422
+        assert response.json()["detail"] == "恢复信息无效或已失效。"
+        assert secret not in response.text
+
+    blocked = client.post(
+        "/api/account-recovery/reset", content=malformed, headers=headers,
+    )
+    assert blocked.status_code == 429
+    assert blocked.json()["detail"] == "恢复请求过于频繁，请 15 分钟后重试。"
+
+
 def test_recovery_reset_rejects_cross_origin_and_password_mismatch(env):
     _path, app, _admin, player, *_ = env
     uid = uid_of(player)

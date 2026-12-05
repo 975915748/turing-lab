@@ -2220,6 +2220,16 @@ def create_app(db_path=None):
         if request.url.path in ('/api/me/recovery', '/api/account-recovery/reset'):
             # Pydantic's default error payload includes the raw invalid input.
             # Never echo a malformed body that may contain a password or recovery code.
+            client_ip = request.client.host if request.client else 'unknown'
+            with connection(immediate=True) as db:
+                allowed = reserve_recovery_attempt(db, None, client_ip)
+                if allowed:
+                    record_recovery_failure(db, None, client_ip)
+            if not allowed:
+                return JSONResponse(
+                    status_code=429,
+                    content={'detail':'恢复请求过于频繁，请 15 分钟后重试。'},
+                )
             message = ('恢复信息无效或已失效。'
                        if request.url.path == '/api/account-recovery/reset'
                        else '请求格式无效。')
