@@ -30,7 +30,7 @@ main{min-height:calc(100vh - 170px);padding:32px 0 44px}.card{background:var(--p
 .packet-panel summary:focus-visible{outline:3px solid var(--brand2);outline-offset:2px;border-radius:10px}
 .packet-panel-body{padding:0 14px 14px}
 /* Work forms live in the wider center column rather than the cramped right rail. */
-#roomWorkspace > .card textarea{min-height:115px}
+#roomWorkspace > .card textarea,#roomWorkspace > .section textarea{min-height:115px}
 
 
 /* Room public chat and account personal center */
@@ -82,8 +82,9 @@ main{min-height:calc(100vh - 170px);padding:32px 0 44px}.card{background:var(--p
 .operation-limit-form{display:grid;grid-template-columns:minmax(8rem,14rem) max-content;gap:6px 10px;align-items:center}
 .operation-limit-form .field{grid-column:1/-1;margin:0}
 .operation-limit-form input{min-width:0;width:100%;font-size:1rem}
-.operation-list{display:flex;flex-direction:column;gap:9px}
-.operation-record{padding:12px;border:1px solid var(--line);border-radius:10px;min-width:0}
+.operation-list{display:flex;flex-direction:column;gap:0}
+.operation-record{padding:12px 0;border:0;border-bottom:1px solid var(--line2);border-radius:0;min-width:0;background:transparent}
+.operation-record:last-child{border-bottom:0}
 .operation-record .label-line{gap:10px;align-items:flex-start}
 .operation-record .label-line strong{min-width:0;overflow-wrap:anywhere}
 .operation-meta{display:flex;gap:12px;flex-wrap:wrap;margin:8px 0 5px;font-size:12px;color:var(--muted)}
@@ -153,7 +154,7 @@ main{min-height:calc(100vh - 170px);padding:32px 0 44px}.card{background:var(--p
 
 /* Friend invitations, public room discovery and judge question bank */
 #communityLobbyPanels{display:flex;flex-direction:column;gap:14px}
-.community-list{display:flex;flex-direction:column;gap:9px}
+.community-list{display:flex;flex-direction:column;gap:0}
 .community-public-list{display:flex;flex-direction:column;gap:12px}
 .community-public-room{display:flex;flex-direction:column;gap:9px;min-width:0}
 .community-public-room h3{margin:3px 0 0;overflow-wrap:anywhere}
@@ -167,7 +168,7 @@ main{min-height:calc(100vh - 170px);padding:32px 0 44px}.card{background:var(--p
 .community-room-controls textarea{width:100%;min-width:0;resize:vertical}
 .community-room-invite-notice{display:flex;align-items:center;justify-content:space-between;gap:14px;margin:0 0 14px}
 .community-room-invite-notice p{margin:4px 0 0}
-.community-question-bank{display:flex;flex-direction:column;gap:10px;margin:10px 0;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--pane)}
+.community-question-bank{display:flex;flex-direction:column;gap:10px;margin:10px 0;padding:12px 0;border:0;border-radius:0;background:transparent;box-shadow:none}
 .community-question-filters{display:grid;grid-template-columns:minmax(0,1fr);gap:5px}
 .community-question-filters label{font-size:.9rem;line-height:1.35;color:var(--muted)}
 .community-question-filters input,.community-question-filters select{font-size:1rem;margin-bottom:4px}
@@ -194,7 +195,7 @@ main{min-height:calc(100vh - 170px);padding:32px 0 44px}.card{background:var(--p
 .profile-nav .pill{margin-left:.35rem}
 .profile-nav-toggle{display:none}
 .profile-nav [hidden],#profileAccountRefresh[hidden],.form-error[hidden]{display:none}
-#profileContent:is([data-section="basic"],[data-section="requests"])>.card{width:100%;max-width:52rem}
+#profileContent:is([data-section="basic"],[data-section="requests"])>.section{width:100%;max-width:52rem}
 @media(max-width:900px){
  .profile-nav button.profile-nav-toggle{display:flex;align-items:center;gap:.5rem;width:100%;text-align:left}
  .profile-nav-toggle::after{content:"＋";margin-left:auto}
@@ -253,8 +254,8 @@ main#app { min-width: 0; }
 .community-public-room { padding:14px 0; border-bottom:1px solid var(--line2); min-width:0; }
 .community-public-room:last-child { border-bottom:0; }
 .community-public-room .buttonrow { margin-top:4px; }
-.community-invites .feed-item { padding:12px 0; border:0; border-bottom:1px solid var(--line2); border-radius:0; background:transparent; }
-.community-invites .feed-item:last-child { border-bottom:0; }
+.community-invites .row { padding:12px 0; border:0; border-bottom:1px solid var(--line2); border-radius:0; background:transparent; }
+.community-invites .row:last-child { border-bottom:0; }
 .community-invites h3 { margin:14px 0 5px; }
 .community-public-list>.label-line { margin-bottom:4px; }
 
@@ -268,8 +269,8 @@ main#app { min-width: 0; }
 .room-auxiliary>summary { display:none; cursor:pointer; list-style:none; padding:10px 12px; border:1px solid var(--line2); color:var(--dark); font-weight:600; }
 .room-auxiliary>summary::-webkit-details-marker { display:none; }
 .room-auxiliary-content { display:flex; flex-direction:column; gap:12px; min-width:0; }
-.room-auxiliary-content>.card { padding:14px; }
-.room-auxiliary-content>.card h2 { font-size:1rem; margin-bottom:9px; }
+.room-auxiliary-content>.section { padding:12px 0; }
+.room-auxiliary-content>.section h2 { font-size:1rem; margin-bottom:9px; }
 .room-auxiliary-content .roster-person { padding:7px; border-radius:7px; }
 .room-auxiliary-content .alias { width:28px; height:28px; }
 
@@ -281,12 +282,12 @@ main#app { min-width: 0; }
 .profile-nav .room-view-link { min-height:36px; margin:1px 0; padding:7px 10px; border:0; border-left:2px solid transparent; border-radius:2px 8px 8px 2px; background:transparent; font-size:.9rem; }
 .profile-nav .room-view-link.active { color:var(--cobalt); border-left-color:var(--cobalt); background:color-mix(in srgb,var(--cobalt) 8%,transparent); }
 #profileContent { min-width:0; }
-#profileContent>.card { width:100%; max-width:none; }
-#profileContent:is([data-section="basic"],[data-section="requests"])>.card { max-width:58rem; }
+#profileContent>.section { width:100%; max-width:none; }
+#profileContent:is([data-section="basic"],[data-section="requests"])>.section { max-width:58rem; }
 @media(max-width:1150px) {
  .admin-room-layout .room-view-menu { padding:11px; }
  .room-auxiliary>summary { display:flex; align-items:center; justify-content:space-between; }
- .room-auxiliary-content>.card { padding:12px; }
+ .room-auxiliary-content>.section { padding:10px 0; }
 }
 @media(max-width:900px) {
  .personal-layout { grid-template-columns:minmax(0,1fr); gap:12px; }
@@ -304,7 +305,7 @@ main#app { min-width: 0; }
  .completed-record-row { grid-template-columns:minmax(0,1fr) auto; }
  .room-auxiliary>summary { display:flex; }
  .room-auxiliary-content { gap:10px; }
- .room-auxiliary-content>.card { padding:12px; }
+ .room-auxiliary-content>.section { padding:10px 0; }
  .profile-nav { padding:8px; }
  .profile-nav-groups { gap:8px; }
  .profile-nav .room-view-link { min-height:34px; }
@@ -360,3 +361,9 @@ main#app { min-width: 0; }
  .room-page-layout .room-nav-group-title { grid-column:1/-1; }
  .room-page-layout .room-view-menu .room-view-link { margin:0; }
 }
+
+
+/* Plain management rows keep actions local instead of turning each record into a card. */
+.account-list { display:flex; flex-direction:column; min-width:0; }
+.account-row { display:grid; grid-template-columns:minmax(0,1fr); gap:8px; }
+.account-row .buttonrow { margin-top:8px; }

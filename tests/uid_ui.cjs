@@ -844,6 +844,131 @@ async function logout(page) {
         saving: state.personalModelSavePending,
       }));
       assert.deepEqual(cleared, { drafts: {}, expanded: {}, tests: {}, pending: {}, versions: {}, saving: {} });
+    } else if (scenario === 'card-sections') {
+      await page.getByRole('button', { name: '使用旧登录名', exact: true }).click();
+      await page.locator('[name="username"]').fill('browser_admin');
+      await page.locator('[name="password"]').fill('browser-password');
+      await clickSubmit(page, 'login');
+      await uidIs(page, 'TL00000001');
+      await page.locator('[data-action="personal-center"]').click();
+      await page.locator('[data-profile-section="models"]').click();
+
+      const firstModel = page.locator('details[data-model-config]').first();
+      await firstModel.waitFor();
+      assert.equal(await firstModel.evaluate(el => el.classList.contains('interactive')), true);
+      assert.equal(await firstModel.evaluate(el => el.open), false, '个人模型默认折叠状态应保留');
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
+
+      const profileSection = page.locator('#profileContent > .section');
+      await profileSection.waitFor();
+      const sectionBefore = await profileSection.boundingBox();
+      await profileSection.hover();
+      const sectionAfter = await profileSection.boundingBox();
+      assert.equal(await profileSection.evaluate(el => getComputedStyle(el).transform), 'none');
+      assert(Math.abs(sectionAfter.y - sectionBefore.y) < 0.5, '普通个人中心分区不应因 hover 移动');
+
+      const modelSummary = firstModel.locator('summary');
+      await page.mouse.move(0, 0);
+      const summaryBefore = await modelSummary.evaluate(el => getComputedStyle(el).backgroundColor);
+      await modelSummary.hover();
+      const summaryAfter = await modelSummary.evaluate(el => getComputedStyle(el).backgroundColor);
+      assert.notEqual(summaryAfter, summaryBefore, '个人模型折叠入口应保留明确 hover');
+      assert.equal(await firstModel.evaluate(el => getComputedStyle(el).transform), 'none');
+
+      await modelSummary.focus();
+      await page.keyboard.press('Shift+Tab');
+      await page.keyboard.press('Tab');
+      assert.equal(await modelSummary.evaluate(el => el.matches(':focus-visible')), true,
+        '折叠入口应保留键盘焦点状态');
+      assert.notEqual(await modelSummary.evaluate(el => getComputedStyle(el).outlineStyle), 'none',
+        '折叠入口键盘焦点应有可见轮廓');
+      await modelSummary.click();
+      assert.equal(await firstModel.evaluate(el => el.open), true);
+      await modelSummary.click();
+      assert.equal(await firstModel.evaluate(el => el.open), false);
+      await screenshot(page, 'card-section-profile-models.png');
+
+      const me = (await (await context.request.get(site + '/api/me')).json()).user;
+      const created = await context.request.post(site + '/api/rooms', {
+        data: { title: 'PR36 Card Section 验收' },
+        headers: { 'X-CSRF-Token': me.csrf },
+      });
+      assert.equal(created.status(), 200, await created.text());
+      const room = await created.json();
+      await page.goto(site + '/#room=' + room.room_id);
+      await page.getByRole('heading', { name: 'PR36 Card Section 验收', exact: true }).waitFor();
+
+      await page.locator('[data-action="room-view"][data-view="settings"]').click();
+      const settings = page.locator('#roomWorkspace .section#roomSettings');
+      await settings.waitFor();
+      const settingsBefore = await settings.boundingBox();
+      await settings.hover();
+      const settingsAfter = await settings.boundingBox();
+      assert.equal(await settings.evaluate(el => getComputedStyle(el).transform), 'none');
+      assert(Math.abs(settingsAfter.y - settingsBefore.y) < 0.5, '房间设置分区不应因 hover 移动');
+
+      await page.locator('[data-action="room-view"][data-view="ai"]').click();
+      const aiCard = page.locator('#roomWorkspace .card').filter({
+        hasText: 'AI 参赛者',
+      }).first();
+      await aiCard.waitFor();
+      const aiCardBefore = await aiCard.boundingBox();
+      await aiCard.hover();
+      const aiCardAfter = await aiCard.boundingBox();
+      assert.equal(await aiCard.evaluate(el => getComputedStyle(el).transform), 'none');
+      assert(Math.abs(aiCardAfter.y - aiCardBefore.y) < 0.5, 'AI 席位分组保持独立但不误示为整卡按钮');
+
+      const addAi = page.locator('form[data-form="add-ai"]');
+      await addAi.waitFor();
+      const addAiButton = addAi.locator('button[type="submit"]');
+      const buttonBefore = await addAiButton.evaluate(el => getComputedStyle(el).backgroundColor);
+      await addAiButton.hover();
+      const buttonAfter = await addAiButton.evaluate(el => getComputedStyle(el).backgroundColor);
+      assert.notEqual(buttonAfter, buttonBefore, '真实按钮仍应有 hover 反馈');
+      assert.equal(await addAiButton.evaluate(el => getComputedStyle(el).transform), 'none');
+      await addAi.locator('[name="name"]').fill('折叠状态验收 AI');
+      await addAiButton.click();
+      await page.waitForFunction(() => state.room?.ais?.length === 1);
+
+      let persona = page.locator('details.persona-editor').first();
+      await persona.waitFor();
+      assert.equal(await persona.evaluate(el => el.classList.contains('interactive')), true);
+      assert.equal(await persona.evaluate(el => el.open), false, 'AI 席位人设默认折叠状态应保留');
+      await persona.locator('summary').click();
+      assert.equal(await persona.evaluate(el => el.open), true);
+      await page.locator('[data-action="room-view"][data-view="settings"]').click();
+      await page.locator('[data-action="room-view"][data-view="ai"]').click();
+      persona = page.locator('details.persona-editor').first();
+      await persona.waitFor();
+      assert.equal(await persona.evaluate(el => el.open), true, '切换房间分区后应恢复人设折叠状态');
+
+      await page.locator('#fontSize').evaluate(el => {
+        el.value = '22';
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      for (const theme of ['light', 'dark']) {
+        if ((await page.locator('body').getAttribute('data-theme')) !== theme) {
+          await page.locator('#themeBtn').click();
+        }
+        for (const width of [390, 740, 900, 1440]) {
+          await page.setViewportSize({ width, height: 980 });
+          await page.waitForTimeout(40);
+          assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+            theme + ' theme at ' + width + 'px / 22px must not overflow horizontally');
+        }
+        await page.setViewportSize({ width: 390, height: 844 });
+        await page.screenshot({
+          path: path.join(artifacts, 'card-section-' + theme + '-mobile.png'),
+          fullPage: true,
+          animations: 'disabled',
+        });
+        await page.setViewportSize({ width: 1440, height: 980 });
+        await page.screenshot({
+          path: path.join(artifacts, 'card-section-' + theme + '-desktop.png'),
+          fullPage: true,
+          animations: 'disabled',
+        });
+      }
     } else if (scenario === 'questions') {
       await page.getByRole('button', { name: '使用旧登录名', exact: true }).click();
       await page.locator('[name="username"]').fill('browser_admin');
