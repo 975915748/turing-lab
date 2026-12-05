@@ -304,6 +304,9 @@ def test_block_list_is_paginated_idempotent_and_owner_scoped(env):
             "SELECT COUNT(*) FROM user_blocks WHERE blocker_id=?",
             (int(first.get("/api/me").json()["user"]["uid"][2:]),),
         ).fetchone()[0] == 3
+        indexes = {row["name"] for row in db.execute(
+            "SELECT name FROM sqlite_master WHERE type='index'")}
+        assert "idx_user_blocks_owner_page" in indexes
 
 
 
