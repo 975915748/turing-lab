@@ -153,8 +153,15 @@ async function openProfile(page, uid, section) {
     await page.locator('[data-profile-section="basic"]').click();
     await page.locator('[data-action="profile-logout"]').click();
     await page.waitForFunction(() => !state.me?.user);
-    await login(a, uidB);
-    await openProfile(page, uidB, 'friends');
+    assert.deepEqual(await page.evaluate(() => state.blocks), []);
+    assert.equal(await page.evaluate(() => state.blocksLoaded), false);
+    const loginForm = page.locator('form[data-form="login"]');
+    await loginForm.locator('input[name="uid"]').fill(uidB);
+    await loginForm.locator('input[name="password"]').fill('player-password');
+    await loginForm.locator('button[type="submit"]').click();
+    await page.waitForFunction(expected => state.me?.user?.uid === expected, uidB);
+    await page.locator('#globalProfile').click();
+    await page.locator('[data-profile-section="friends"]').click();
     await page.locator('#socialBlocks').getByText('黑名单为空。', { exact: true }).waitFor();
     assert.equal(await page.locator('#socialBlocks').getByText(uidC, { exact: true }).count(), 0);
     assert.equal(await page.locator('#socialBlocks').getByText(uidE, { exact: true }).count(), 0);
