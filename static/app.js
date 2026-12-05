@@ -518,13 +518,17 @@ function loadSocial({afterCurrent=false}={}){
  const context=capturePersonalCenterContext(),job={again:false};
  state.socialLoad=job;
  job.promise=(async()=>{
-  do{
+  while(true){
    job.again=false;
    const version=++state.socialEpoch,data=await api('/api/me/social');
    if(!isCurrentPersonalModelAccountContext(context)||state.socialEpoch!==version)return null;
-  state.social=data;state.socialAppliedEpoch=version;
-  }while(job.again);
-  return state.social;
+   state.social=data;state.socialAppliedEpoch=version;
+   if(job.again)continue;
+   // Clear the in-flight marker before resolving. A refresh arriving between the
+   // last loop check and the old finally handler must start a new request, not be lost.
+   if(state.socialLoad===job)state.socialLoad=null;
+   return state.social;
+  }
  })().finally(()=>{if(state.socialLoad===job)state.socialLoad=null;});
  return job.promise;
 }
@@ -537,7 +541,7 @@ function loadBlocks({afterCurrent=false,append=false}={}){
  const context=capturePersonalCenterContext(),job={again:false,append};
  state.blocksLoad=job;state.blocksLoading=true;renderSocialBlocks();
  job.promise=(async()=>{
-  do{
+  while(true){
    job.again=false;
    const version=++state.blocksRequestVersion,before=job.append?state.blocksBeforeId:null;
    const params=new URLSearchParams({limit:'50'});if(before)params.set('before_id',String(before));
@@ -547,11 +551,17 @@ function loadBlocks({afterCurrent=false,append=false}={}){
    state.blocks=job.append?[...state.blocks,...incoming.filter(item=>!state.blocks.some(old=>old.id===item.id))]:incoming;
    state.blocksBeforeId=data.next_before_id||null;state.blocksHasMore=!!data.has_more;state.blocksLoaded=true;
    job.append=false;renderSocialBlocks();
-  }while(job.again);
-  return state.blocks;
+   if(job.again)continue;
+   // Close the coalescing window before this promise settles.
+   if(state.blocksLoad===job)state.blocksLoad=null;
+   if(isCurrentPersonalModelAccountContext(context)){state.blocksLoading=false;renderSocialBlocks();}
+   return state.blocks;
+  }
  })().finally(()=>{
-  if(state.blocksLoad===job)state.blocksLoad=null;
-  if(isCurrentPersonalModelAccountContext(context)){state.blocksLoading=false;renderSocialBlocks();}
+  if(state.blocksLoad===job){
+   state.blocksLoad=null;
+   if(isCurrentPersonalModelAccountContext(context)){state.blocksLoading=false;renderSocialBlocks();}
+  }
  });
  return job.promise;
 }
