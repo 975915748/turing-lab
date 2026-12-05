@@ -22,6 +22,73 @@ async function clickSubmit(page, form) {
   if (form === 'room') await openCreateRoom(page);
   await page.locator(`form[data-form="${form}"] button[type="submit"]`).click();
 }
+// Locate the created seat by its API identity, not the presentation class of its row.
+async function submitAiJudge(page, expectedLabel) {
+  const pending = page.waitForResponse(response =>
+    new URL(response.url()).pathname.endsWith('/ai-judges') && response.request().method() === 'POST');
+  await clickSubmit(page, 'add-ai-judge');
+  const response = await pending;
+  assert.equal(response.status(), 200, await response.text());
+  const seat = await response.json();
+  assert(Number.isInteger(seat.id) && seat.id > 0, '添加 AI 裁判必须返回有效席位 ID');
+  assert.equal(seat.label, expectedLabel);
+  const binding = page.locator(`#roomWorkspace form[data-form="bind-ai-judge-model"][data-id="${seat.id}"]`);
+  await visible(binding);
+  await visible(binding.locator('..').getByText(expectedLabel, { exact: true }));
+}
+
+async function settleHoverStyle(locator) {
+  await locator.evaluate(async el => {
+    // Give the browser time to create CSS transitions, then inspect the settled style.
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    await Promise.all(el.getAnimations().filter(a => a instanceof CSSTransition)
+      .map(a => a.finished.catch(() => {})));
+  });
+}
+
+async function prepareHover(page, locator) {
+  await locator.waitFor({ state: 'visible' });
+  // An oversized panel may be scrolled by Playwright's hover action. Center it
+  // first without a smooth-scroll animation, while keeping real CSS hover intact.
+  await locator.evaluate(el => el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' }));
+  await page.mouse.move(0, 0);
+  await settleHoverStyle(locator);
+  assert.equal(await locator.evaluate(el => el.matches(':hover')), false, 'hover 前鼠标应在目标之外');
+}
+
+async function hoverGeometry(locator) {
+  return locator.evaluate(el => {
+    const rect = el.getBoundingClientRect();
+    let scrollX = window.scrollX, scrollY = window.scrollY;
+    for (let parent = el.parentElement; parent; parent = parent.parentElement) {
+      if (parent === document.scrollingElement) continue;
+      scrollX += parent.scrollLeft;
+      scrollY += parent.scrollTop;
+    }
+    return {
+      x: rect.x + scrollX, y: rect.y + scrollY,
+      width: rect.width, height: rect.height,
+      viewportX: rect.x, viewportY: rect.y, scrollX, scrollY,
+      transform: getComputedStyle(el).transform, hovered: el.matches(':hover')
+    };
+  });
+}
+
+async function assertStaticHover(page, locator, label) {
+  await prepareHover(page, locator);
+  const before = await hoverGeometry(locator);
+  await locator.hover();
+  await settleHoverStyle(locator);
+  const after = await hoverGeometry(locator);
+  const details = label + ': ' + JSON.stringify({ before, after });
+  assert.equal(after.hovered, true, '必须实际触发 hover：' + details);
+  assert.equal(before.transform, 'none', details);
+  assert.equal(after.transform, 'none', details);
+  for (const key of ['x', 'y', 'width', 'height']) {
+    assert(Math.abs(after[key] - before[key]) < 0.5, 'hover 不应改变 ' + key + '：' + details);
+  }
+}
+
 async function screenshot(page, name) {
   await page.screenshot({ path: path.join(artifacts, name), fullPage: true, animations: 'disabled' });
 }
@@ -416,8 +483,7 @@ async function logout(page) {
       await page.locator('.room-view-menu [data-view="ai"]').click();
       await page.locator('form[data-form="add-ai-judge"]').waitFor();
       await page.locator('form[data-form="add-ai-judge"] [name="name"]').fill('保留的手动 AI 裁判');
-      await clickSubmit(page, 'add-ai-judge');
-      await page.locator('.feed-item').filter({ hasText: '保留的手动 AI 裁判' }).waitFor();
+      await submitAiJudge(page, '保留的手动 AI 裁判');
 
       // A normal user self-registers, logs in by UID, and chooses the judge role in the lobby.
       const judgeContext = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
@@ -844,6 +910,121 @@ async function logout(page) {
         saving: state.personalModelSavePending,
       }));
       assert.deepEqual(cleared, { drafts: {}, expanded: {}, tests: {}, pending: {}, versions: {}, saving: {} });
+    } else if (scenario === 'card-sections') {
+      await page.getByRole('button', { name: '使用旧登录名', exact: true }).click();
+      await page.locator('[name="username"]').fill('browser_admin');
+      await page.locator('[name="password"]').fill('browser-password');
+      await clickSubmit(page, 'login');
+      await uidIs(page, 'TL00000001');
+      await page.locator('[data-action="personal-center"]').click();
+      await page.locator('[data-profile-section="models"]').click();
+
+      const firstModel = page.locator('details[data-model-config]').first();
+      await firstModel.waitFor();
+      assert.equal(await firstModel.evaluate(el => el.classList.contains('interactive')), true);
+      assert.equal(await firstModel.evaluate(el => el.open), false, '个人模型默认折叠状态应保留');
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
+
+      const profileSection = page.locator('#profileContent > .section');
+      await assertStaticHover(page, profileSection, '普通个人中心分区');
+
+      const modelSummary = firstModel.locator('summary');
+      await prepareHover(page, modelSummary);
+      const summaryBefore = await modelSummary.evaluate(el => getComputedStyle(el).backgroundColor);
+      await modelSummary.hover();
+      await settleHoverStyle(modelSummary);
+      assert.equal(await modelSummary.evaluate(el => el.matches(':hover')), true);
+      const summaryAfter = await modelSummary.evaluate(el => getComputedStyle(el).backgroundColor);
+      assert.notEqual(summaryAfter, summaryBefore, '个人模型折叠入口应保留明确 hover');
+      assert.equal(await firstModel.evaluate(el => getComputedStyle(el).transform), 'none');
+
+      await modelSummary.focus();
+      await page.keyboard.press('Shift+Tab');
+      await page.keyboard.press('Tab');
+      assert.equal(await modelSummary.evaluate(el => el.matches(':focus-visible')), true,
+        '折叠入口应保留键盘焦点状态');
+      assert.notEqual(await modelSummary.evaluate(el => getComputedStyle(el).outlineStyle), 'none',
+        '折叠入口键盘焦点应有可见轮廓');
+      await modelSummary.click();
+      assert.equal(await firstModel.evaluate(el => el.open), true);
+      await modelSummary.click();
+      assert.equal(await firstModel.evaluate(el => el.open), false);
+      await screenshot(page, 'card-section-profile-models.png');
+
+      const me = (await (await context.request.get(site + '/api/me')).json()).user;
+      const created = await context.request.post(site + '/api/rooms', {
+        data: { title: 'PR36 Card Section 验收' },
+        headers: { 'X-CSRF-Token': me.csrf },
+      });
+      assert.equal(created.status(), 200, await created.text());
+      const room = await created.json();
+      await page.goto(site + '/#room=' + room.room_id);
+      await page.getByRole('heading', { name: 'PR36 Card Section 验收', exact: true }).waitFor();
+
+      await page.locator('[data-action="room-view"][data-view="settings"]').click();
+      const settings = page.locator('#roomWorkspace .section#roomSettings');
+      await assertStaticHover(page, settings, '房间设置分区');
+
+      await page.locator('[data-action="room-view"][data-view="ai"]').click();
+      const aiCard = page.locator('#roomWorkspace .card').filter({
+        hasText: 'AI 参赛者',
+      }).first();
+      await assertStaticHover(page, aiCard, 'AI 席位分组保持独立但不误示为整卡按钮');
+
+      const addAi = page.locator('form[data-form="add-ai"]');
+      await addAi.waitFor();
+      const addAiButton = addAi.locator('button[type="submit"]');
+      await prepareHover(page, addAiButton);
+      const buttonBefore = await addAiButton.evaluate(el => getComputedStyle(el).backgroundColor);
+      await addAiButton.hover();
+      await settleHoverStyle(addAiButton);
+      assert.equal(await addAiButton.evaluate(el => el.matches(':hover')), true);
+      const buttonAfter = await addAiButton.evaluate(el => getComputedStyle(el).backgroundColor);
+      assert.notEqual(buttonAfter, buttonBefore, '真实按钮仍应有 hover 反馈');
+      assert.equal(await addAiButton.evaluate(el => getComputedStyle(el).transform), 'none');
+      await addAi.locator('[name="name"]').fill('折叠状态验收 AI');
+      await addAiButton.click();
+      await page.waitForFunction(() => state.room?.ais?.length === 1);
+
+      let persona = page.locator('details.persona-editor').first();
+      await persona.waitFor();
+      assert.equal(await persona.evaluate(el => el.classList.contains('interactive')), true);
+      assert.equal(await persona.evaluate(el => el.open), false, 'AI 席位人设默认折叠状态应保留');
+      await persona.locator('summary').click();
+      assert.equal(await persona.evaluate(el => el.open), true);
+      await page.locator('[data-action="room-view"][data-view="settings"]').click();
+      await page.locator('[data-action="room-view"][data-view="ai"]').click();
+      persona = page.locator('details.persona-editor').first();
+      await persona.waitFor();
+      assert.equal(await persona.evaluate(el => el.open), true, '切换房间分区后应恢复人设折叠状态');
+
+      await page.locator('#fontSize').evaluate(el => {
+        el.value = '22';
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      for (const theme of ['light', 'dark']) {
+        if ((await page.locator('body').getAttribute('data-theme')) !== theme) {
+          await page.locator('#themeBtn').click();
+        }
+        for (const width of [390, 740, 900, 1440]) {
+          await page.setViewportSize({ width, height: 980 });
+          await page.waitForTimeout(40);
+          assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+            theme + ' theme at ' + width + 'px / 22px must not overflow horizontally');
+        }
+        await page.setViewportSize({ width: 390, height: 844 });
+        await page.screenshot({
+          path: path.join(artifacts, 'card-section-' + theme + '-mobile.png'),
+          fullPage: true,
+          animations: 'disabled',
+        });
+        await page.setViewportSize({ width: 1440, height: 980 });
+        await page.screenshot({
+          path: path.join(artifacts, 'card-section-' + theme + '-desktop.png'),
+          fullPage: true,
+          animations: 'disabled',
+        });
+      }
     } else if (scenario === 'questions') {
       await page.getByRole('button', { name: '使用旧登录名', exact: true }).click();
       await page.locator('[name="username"]').fill('browser_admin');
@@ -871,14 +1052,12 @@ async function logout(page) {
       await addJudge.waitFor();
       await addJudge.locator('[name="name"]').fill('自动出题 AI 裁判');
       await addJudge.locator('[name="model_profile_id"]').selectOption(String(usableProfile.id));
-      await addJudge.locator('[type="submit"]').click();
-      await page.locator('.feed-item').filter({ hasText: '自动出题 AI 裁判' }).waitFor();
+      await submitAiJudge(page, '自动出题 AI 裁判');
 
       const addManualJudge = page.locator('form[data-form="add-ai-judge"]');
       await addManualJudge.locator('[name="name"]').fill('手动转录 AI 裁判');
       await addManualJudge.locator('[name="model_profile_id"]').selectOption('');
-      await addManualJudge.locator('[type="submit"]').click();
-      await page.locator('#app').getByText('手动转录 AI 裁判', { exact: false }).first().waitFor();
+      await submitAiJudge(page, '手动转录 AI 裁判');
 
       assert.equal(await page.locator('[data-action="generate-ai-questions"]').isDisabled(), true);
       await page.locator('[data-action="room-view"][data-view="prepare"]').click();
@@ -1036,8 +1215,7 @@ async function logout(page) {
       const addJudge = page.locator('form[data-form="add-ai-judge"]');
       await addJudge.waitFor();
       await addJudge.locator('[name="name"]').fill('文案验收 AI 裁判');
-      await addJudge.locator('[type="submit"]').click();
-      await page.locator('.feed-item').filter({ hasText: '文案验收 AI 裁判' }).waitFor();
+      await submitAiJudge(page, '文案验收 AI 裁判');
       await screenshot(page, 'copy-cleanup-ai-judges-desktop-light.png');
 
       await page.locator('[data-action="room-view"][data-view="prepare"]').click();
