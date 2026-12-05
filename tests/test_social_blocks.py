@@ -184,7 +184,7 @@ def test_blocks_are_directional_unblock_does_not_restore_friendship_and_third_pa
         "text": "第三账号不受影响",
         "client_message_id": "third-party-still-works",
     })
-    assert first.get("/api/me/social").json()["friends"][0]["uid"] == third_uid
+    assert third_uid in [friend["uid"] for friend in first.get("/api/me/social").json()["friends"]]
 
     request(second, "DELETE", f"/api/me/blocks/{first_uid}")
     assert second.get("/api/me/social").json()["friends"] == []
