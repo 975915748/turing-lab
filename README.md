@@ -420,7 +420,7 @@ python -m pytest -q
 
 - [A/B 人工验收入口](docs/tasks/2026-12-04-ui-navigation-ab-manual-acceptance.md)：第二批导航重构的人工操作路径（有房间上下文 / 无房间上下文）。
 - `tests/test_uid_ui.py`：账号注册与 UID、真人裁判加入、个人模型配置、人设和问题入口、模型调用记录、好友私信、积分、全站导航、大厅信息排序、个人中心资源页合并，以及账号切换和页面导航竞态。
-- `tests/test_social_blocks_ui.py`：好友页、UID 搜索、私信会话拉黑入口、历史只读、WebSocket 刷新、备注 / 搜索 / 私信草稿保留及账号切换隔离。
+- `tests/test_social_blocks_ui.py`：好友页、UID 搜索、私信会话拉黑入口、历史只读、WebSocket 断线重连补拉、社区邀请控件刷新、备注 / 搜索 / 私信草稿保留、账号切换隔离及房主 / 管理员权限保持。
 - `tests/test_model_config_ui.py`：模型配置交互和模型问题生成流程。
 - `tests/test_host_ui.py`：房主操作和房间删除。
 - `tests/test_room_departures_ui.py`：退赛、退房、关闭确认、返回大厅和再次开赛。

@@ -101,7 +101,21 @@ async function openProfile(page, uid, section) {
     // A second login session blocks E. The connected page must receive a generic
     // social refresh without losing the in-progress UID search draft.
     await searchInput.fill(uidE);
+    await page.evaluate(() => {
+      window.__communityRefreshCount = 0;
+      const original = window.refreshCommunityRoomControls;
+      window.refreshCommunityRoomControls = () => {
+        window.__communityRefreshCount += 1;
+        return original?.();
+      };
+      state.dmSocket?.close();
+    });
+    await page.waitForFunction(() => !state.dmSocket);
+    // ASecond blocks E while A's account socket is disconnected. Reconnect
+    // must fetch current social state and refresh the community invite controls.
     await api(aSecond, 'POST', '/api/me/blocks/' + uidE);
+    await page.waitForFunction(() => state.dmSocket?.__sessionReady === true);
+    await page.waitForFunction(() => window.__communityRefreshCount > 0);
     await page.locator('#socialBlocks').getByText(uidE, { exact: true }).waitFor();
     const dRowAfterRefresh = page.locator('#socialFriends .feed-item').filter({ hasText: uidD });
     await dRowAfterRefresh.getByText('跨会话刷新后保留的备注', { exact: true }).waitFor();
@@ -169,7 +183,7 @@ async function openProfile(page, uid, section) {
     assert.equal(await page.locator('#socialBlocks').getByText(uidE, { exact: true }).count(), 0);
 
     assert.deepEqual(pageErrors, []);
-    console.log('Friend, search and DM block controls; private block list; read-only history; note/search/DM draft preservation; account-switch and third-party isolation: passed');
+    console.log('Friend, search and DM block controls; private block list; read-only history; reconnect catch-up; note/search/DM draft preservation; account-switch and third-party isolation: passed');
   } finally {
     for (const context of contexts) await context.close().catch(() => {});
     await browser.close();

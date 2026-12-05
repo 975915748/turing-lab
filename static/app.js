@@ -847,12 +847,19 @@ function connectDmWs(){
   try{
    if(!await confirmAccountSession()||!current())return;
   }catch{if(current())ws.close();return;}
+  // Reconnect is a catch-up boundary: force a fresh social read after any
+  // in-flight request, then refresh room controls before replaying queued events.
+  await refreshSocialUi({afterCurrent:true,refreshBlocks:true}).catch(()=>{});
+  if(!current())return;
+  if(typeof refreshCommunityRoomControls==='function')await refreshCommunityRoomControls().catch(()=>{});
+  if(!current())return;
+  await syncOpenDm({afterCurrent:true})?.catch(()=>{});
+  if(!current())return;
+  if(typeof loadRoomInvites==='function')await loadRoomInvites().catch(()=>{});
+  if(!current())return;
   ws.__sessionReady=true;
-  refreshSocialUi({refreshBlocks:true}).catch(()=>{});
-  syncOpenDm()?.catch(()=>{});
-  if(typeof loadRoomInvites==='function')loadRoomInvites().catch(()=>{});
-  // Replay only after the cookie is verified, through the same visibility
-  // and deduplication path as notifications received on a ready socket.
+  // Replay only after the cookie and social state are current, through the same
+  // visibility and deduplication path as notifications received on a ready socket.
   while(current()&&pending.length)await deliver(pending.shift());
  };
  ws.onclose=async event=>{

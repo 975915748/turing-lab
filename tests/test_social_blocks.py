@@ -470,3 +470,32 @@ def test_block_does_not_change_room_membership_or_judge_anonymity(env):
     serialized = str(judge_view)
     assert "block_player_0" not in serialized and "block_player_1" not in serialized
     assert "拉黑测试玩家0" not in serialized and "拉黑测试玩家1" not in serialized
+
+def test_block_does_not_change_room_owner_or_admin_management_permissions(env):
+    _, _, admin, users = env
+    player, owner = users[0], users[1]
+    _, owner_uid = make_friends(player, owner)
+    admin_uid = admin.get("/api/me").json()["user"]["uid"]
+
+    room = post(owner, "/api/rooms", {"title": "拉黑不影响比赛管理权限"})
+    base = f"/api/rooms/{room['room_id']}"
+    post(player, "/api/join", {"code": room["code"], "role": "player"})
+
+    post(player, f"/api/me/blocks/{owner_uid}")
+    post(player, f"/api/me/blocks/{admin_uid}")
+
+    assert owner.get(base).json()["can_manage"] is True
+    assert admin.get(base).json()["can_manage"] is True
+    assert player.get(base).json()["can_manage"] is False
+
+    request(owner, "PUT", base + "/visibility", {
+        "public_listing": False,
+        "public_description": "普通房主管理权限仍有效",
+    })
+    request(admin, "PUT", base + "/visibility", {
+        "public_listing": False,
+        "public_description": "系统管理员权限仍有效",
+    })
+    assert owner.get(base).json()["public_description"] == "系统管理员权限仍有效"
+    assert admin.get(base).json()["can_manage"] is True
+
