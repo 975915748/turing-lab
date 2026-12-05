@@ -116,6 +116,7 @@ async function openProfile(page, uid, section) {
     await page.locator('#dmFeed').getByText('D 的历史私信应保留', { exact: true }).waitFor();
 
     await page.locator('#dmPanel [data-action="social-unblock"][data-uid="' + uidD + '"]').click();
+    await page.locator('#dmPanel [data-action="social-block"][data-uid="' + uidD + '"]').waitFor({ state: 'visible' });
 
     // A block made in another login session must update the open DM header as
     // well as the read-only composer, without relying on a page reload.
@@ -123,6 +124,7 @@ async function openProfile(page, uid, section) {
     await page.locator('#dmPanel [data-action="social-unblock"][data-uid="' + uidD + '"]').waitFor({ state: 'visible' });
     await page.locator('#dmCompose').getByText(/当前无法发送私信，只能查看历史消息/).waitFor();
     await page.locator('#dmPanel [data-action="social-unblock"][data-uid="' + uidD + '"]').click();
+    await page.locator('#dmPanel [data-action="social-block"][data-uid="' + uidD + '"]').waitFor({ state: 'visible' });
 
     const reRequest = await api(d, 'POST', '/api/friends/requests', { uid: uidA });
     await api(aSecond, 'POST', '/api/friends/requests/' + reRequest.request_id + '/accept');
