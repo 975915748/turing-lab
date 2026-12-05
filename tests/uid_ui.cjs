@@ -184,6 +184,17 @@ async function logout(page) {
         assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
         await page.locator('#socialRequests [data-action="friend-accept"]').click();
         await page.locator('#socialRequests').getByText('没有收到的申请').waitFor();
+        console.log('merged-sections post-accept', JSON.stringify(await page.evaluate(() => ({
+          profileSection: state.profileSection,
+          friendSearchOpen: state.friendSearchOpen,
+          result: state.friendSearchResult,
+          socialEpoch: state.socialEpoch,
+          socialAppliedEpoch: state.socialAppliedEpoch,
+          friends: state.social?.friends?.map(friend => friend.uid),
+          incoming: state.social?.incoming?.map(item => item.uid),
+          outgoing: state.social?.outgoing?.map(item => item.uid),
+          resultText: document.querySelector('#friendSearchResult')?.innerText || null,
+        }))));
         await page.locator('#friendSearchResult').getByText('已经是好友',{exact:true}).waitFor();
       }finally{await other.close();}
       await page.setViewportSize({width:1440,height:1000});
