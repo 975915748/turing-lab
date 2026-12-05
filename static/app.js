@@ -1087,7 +1087,7 @@ function renderSocialBlocks(){
 }
 function renderFriendRequests(){
  const x=state.social||{incoming:[],outgoing:[]};
- const incoming=(x.incoming||[]).map(f=>'<div class="feed-item">'+esc(f.display_name)+' · '+esc(f.uid)+' <button class="small" data-action="friend-accept" data-id="'+f.id+'">接受</button> <button class="small" data-action="friend-reject" data-id="'+f.id+'">拒绝</button></div>').join('')||D('没有收到的申请');
+ const incoming=(x.incoming||[]).map(f=>'<div class="feed-item">'+esc(f.display_name)+' · '+esc(f.uid)+' <button class="small" data-action="friend-accept" data-id="'+f.id+'" data-uid="'+esc(f.uid)+'">接受</button> <button class="small" data-action="friend-reject" data-id="'+f.id+'" data-uid="'+esc(f.uid)+'">拒绝</button></div>').join('')||D('没有收到的申请');
  const outgoing=(x.outgoing||[]).map(f=>'<div class="feed-item">'+esc(f.display_name)+' · '+esc(f.uid)+' <button class="small" data-action="friend-withdraw" data-id="'+f.id+'">撤回</button></div>').join('')||D('没有发出的申请');
  return '<h4>收到的申请</h4>'+incoming+'<h4 class="spaced">发出的申请</h4>'+outgoing;
 }
@@ -1852,8 +1852,22 @@ app.addEventListener('click',async e=>{const b=e.target.closest('[data-action]')
   if(action==='dm-close'){clearDmState();renderDmPanel();}
   if(action==='dm-older')await loadOlderDm(b.dataset.uid);
   if(action==='friend-accept'||action==='friend-reject'||action==='friend-withdraw'){
-   const id=Number(b.dataset.id),suffix=action==='friend-accept'?'accept':action==='friend-reject'?'reject':'withdraw';
-   await api('/api/friends/requests/'+id+'/'+suffix,{method:'POST'});if(accountCurrent())await refreshSocialUi({afterCurrent:true});if(accountCurrent())toast('好友申请状态已更新');
+   const id=Number(b.dataset.id),acceptedUid=action==='friend-accept'?b.dataset.uid:null;
+   const suffix=action==='friend-accept'?'accept':action==='friend-reject'?'reject':'withdraw';
+   await api('/api/friends/requests/'+id+'/'+suffix,{method:'POST'});
+   if(accountCurrent())await refreshSocialUi({afterCurrent:true});
+   // The search result is a separate lookup snapshot. Refresh that exact UID
+   // after acceptance so its action state cannot remain stuck on "incoming".
+   if(accountCurrent()&&acceptedUid&&state.friendSearchResult?.uid===acceptedUid){
+    try{
+     const fresh=await api('/api/users/search?uid='+encodeURIComponent(acceptedUid));
+     if(accountCurrent()&&state.friendSearchResult?.uid===acceptedUid){
+      state.friendSearchResult={...fresh,socialEpoch:state.socialEpoch};
+      renderFriendSearchResult();
+     }
+    }catch(_){}
+   }
+   if(accountCurrent())toast('好友申请状态已更新');
   }
   if(action==='social-block'||action==='social-unblock'){
    const uid=b.dataset.uid;if(!uid)throw new Error('账号 UID 不可用。');
