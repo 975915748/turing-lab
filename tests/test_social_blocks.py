@@ -163,6 +163,9 @@ def test_blocks_are_directional_unblock_does_not_restore_friendship_and_third_pa
     first, first_uid = users[0]
     second, second_uid = users[1]
     third, third_uid = users[2]
+    # Keep an existing conversation so the history endpoint can report its
+    # read-only can_send state after the two accounts unblock each other.
+    make_friends(first, second)
     make_friends(first, third)
     post(first, f"/api/me/blocks/{second_uid}")
     post(second, f"/api/me/blocks/{first_uid}")
