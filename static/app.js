@@ -1,7 +1,7 @@
 'use strict';
 const $ = (selector) => document.querySelector(selector);
 const app = $('#app');
-const state = {me:null,room:null,roomId:null,selectedRound:null,ws:null,reconnect:null,tab:'login',legacyLogin:false,recoveryMode:false,accountRecoveryStatus:null,accountRecoveryRequestVersion:0,roomPage:null,drafts:{},roomEditorPositions:{},typing:{},lastTyping:null,accounts:[],profileSection:'basic',personalModelCreateOpen:false,friendSearchOpen:false,profileFocusTarget:'',profileDrafts:{},profileLoads:{},profileMeVersion:0,dmDrafts:{},dmPendings:{},dmReadPositions:{},dmCatchupVersion:0,dmEventIds:new Set(),friendEventIds:new Set(),packetPanels:{},chat:[],chatDraft:'',personalModels:[],modelApiEnabled:true,personalReturn:null,personalModelExpanded:{},personalModelDrafts:{},personalModelUrlErrors:{},modelTestResults:{},personalModelTestVersions:{},personalModelTestPending:{},personalModelSavePending:{},social:null,dmMessages:[],dmBeforeId:null,dmHasMore:false,dmSocket:null,personalModelEpoch:0,modelOperationRecords:[],modelOperationStats:{},modelOperationProfileOptions:[],modelOperationTotal:0,modelOperationOffset:0,modelOperationFilters:{profile_id:'',purpose:'',status:''},modelOperationRequestVersion:0,modelOperationHistoryPanels:{},personaDrafts:{},personaEditorOpen:{},serverTimeOffset:0,dmUid:null,dmOtherName:'',dmCanSend:false,dmPending:null,dmDraft:'',dmReconnect:null,dmLoadVersion:0,socialEpoch:0,pointsLedgerEntries:[],pointsLedgerBeforeId:null,pointsLedgerHasMore:false,pointsLedgerLoaded:false,roomContextEpoch:0,roomRefreshVersion:0,personalModelListRequestVersion:0,pendingIdempotencyKeys:{}};
+const state = {me:null,room:null,roomId:null,selectedRound:null,ws:null,reconnect:null,tab:'login',legacyLogin:false,recoveryMode:false,accountRecoveryStatus:null,accountRecoveryRequestVersion:0,accountRecoveryOperation:null,accountRecoveryOperationVersion:0,accountRecoveryViewVersion:0,roomPage:null,drafts:{},roomEditorPositions:{},typing:{},lastTyping:null,accounts:[],profileSection:'basic',personalModelCreateOpen:false,friendSearchOpen:false,profileFocusTarget:'',profileDrafts:{},profileLoads:{},profileMeVersion:0,dmDrafts:{},dmPendings:{},dmReadPositions:{},dmCatchupVersion:0,dmEventIds:new Set(),friendEventIds:new Set(),packetPanels:{},chat:[],chatDraft:'',personalModels:[],modelApiEnabled:true,personalReturn:null,personalModelExpanded:{},personalModelDrafts:{},personalModelUrlErrors:{},modelTestResults:{},personalModelTestVersions:{},personalModelTestPending:{},personalModelSavePending:{},social:null,dmMessages:[],dmBeforeId:null,dmHasMore:false,dmSocket:null,personalModelEpoch:0,modelOperationRecords:[],modelOperationStats:{},modelOperationProfileOptions:[],modelOperationTotal:0,modelOperationOffset:0,modelOperationFilters:{profile_id:'',purpose:'',status:''},modelOperationRequestVersion:0,modelOperationHistoryPanels:{},personaDrafts:{},personaEditorOpen:{},serverTimeOffset:0,dmUid:null,dmOtherName:'',dmCanSend:false,dmPending:null,dmDraft:'',dmReconnect:null,dmLoadVersion:0,socialEpoch:0,pointsLedgerEntries:[],pointsLedgerBeforeId:null,pointsLedgerHasMore:false,pointsLedgerLoaded:false,roomContextEpoch:0,roomRefreshVersion:0,personalModelListRequestVersion:0,pendingIdempotencyKeys:{}};
 ;
 const esc = (v) => String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const shortDate = s => s ? new Date(s).toLocaleString('zh-CN',{hour12:false}) : '';
@@ -19,7 +19,7 @@ function formError(form,message=''){
 }
 function requestErrorMessage(error){return error.networkFailure?'网络连接失败，请重试。':error.message;}
 function clearPersonalModelState(){
- state.accountRecoveryStatus=null;state.accountRecoveryRequestVersion=(state.accountRecoveryRequestVersion||0)+1;
+ state.accountRecoveryStatus=null;state.accountRecoveryRequestVersion=(state.accountRecoveryRequestVersion||0)+1;state.accountRecoveryOperation=null;state.accountRecoveryOperationVersion=(state.accountRecoveryOperationVersion||0)+1;state.accountRecoveryViewVersion=(state.accountRecoveryViewVersion||0)+1;
  state.accountSessionCheck=null;state.accounts=[];state.accountsRequestVersion=(state.accountsRequestVersion||0)+1;state.profileSection='basic';state.personalModelCreateOpen=false;state.friendSearchOpen=false;state.profileFocusTarget='';state.profileDrafts={};state.profileLoads={};state.profileMeVersion++;
  state.dmDrafts={};state.dmPendings={};state.dmReadPositions={};state.dmSync=null;state.dmEventIds.clear();state.friendEventIds.clear();state.friendSearchResult=null;state.socialLoad=null;
  state.personalModels=[];state.personalModelsLoaded=false;state.modelApiEnabled=true;state.chatPending=null;state.revealIntent=null;
@@ -1095,7 +1095,7 @@ function setProfileSection(section,{syncConversation=true}={}){
    toggleProfileNavigation(false);$('[data-action="profile-menu"]')?.focus({preventScroll:true});
   }
   if(section===state.profileSection)return;
-  state.profileSection=section;state.profileFocusTarget='';writeProfileHash();
+  state.accountRecoveryViewVersion=(state.accountRecoveryViewVersion||0)+1;state.profileSection=section;state.profileFocusTarget='';writeProfileHash();
   const active=app.querySelector('[data-profile-section].active');
   if(active){active.classList.remove('active');active.removeAttribute('aria-current');}
   const next=app.querySelector('[data-profile-section="'+section+'"]');
@@ -1118,7 +1118,7 @@ function applyProfileFocusTarget(){
 
 function renderAccountRecoveryRegion(){
  const region=$('#accountRecoveryRegion'),u=state.me?.user;if(!region||!u)return;
- const status=state.accountRecoveryStatus;
+ const status=state.accountRecoveryStatus,busy=!!state.accountRecoveryOperation;
  if(!status){region.innerHTML='<h3>账号恢复</h3><p class="hint" role="status">正在加载恢复码状态…</p>';return;}
  if(status.error){region.innerHTML='<h3>账号恢复</h3><p class="form-error" role="alert">'+esc(status.error)+'</p><button type="button" class="small" data-action="retry-account-recovery">重试</button>';return;}
  const exists=!!status.has_code;
@@ -1126,12 +1126,13 @@ function renderAccountRecoveryRegion(){
   '<p class="hint">恢复码用于忘记密码时自行重置账号。恢复码长期有效，仅可消费一次；使用、重新生成、撤销、管理员重置密码或删除账号都会使旧码失效。完整恢复码只在生成成功后展示一次，遗失后无法再次查看。</p>'+
   '<p class="hint">'+(exists?'当前已有有效恢复码，生成时间：'+esc(shortDate(status.created_at))+'。':'尚未生成恢复码。建议现在生成并离线保存。')+'</p>'+
   '<label class="field" for="accountRecoveryCurrentPassword">当前密码（生成、轮换或撤销前验证）</label>'+
-  '<input id="accountRecoveryCurrentPassword" type="password" autocomplete="current-password" maxlength="200" placeholder="输入当前密码">'+
-  '<div class="buttonrow spaced"><button type="button" class="primary" data-action="recovery-generate">'+(exists?'重新生成恢复码':'生成恢复码')+'</button>'+
-  (exists?'<button type="button" class="danger" data-action="recovery-revoke">撤销恢复码</button>':'')+'</div>';
+  '<div aria-busy="'+String(busy)+'">'+
+  '<input id="accountRecoveryCurrentPassword" type="password" autocomplete="current-password" maxlength="200" placeholder="输入当前密码" '+(busy?'disabled':'')+'>'+
+  '<div class="buttonrow spaced"><button type="button" class="primary" data-action="recovery-generate" '+(busy?'disabled':'')+'>'+(busy?(state.accountRecoveryOperation.action==='recovery-generate'?'正在生成…':'正在处理…'):(exists?'重新生成恢复码':'生成恢复码'))+'</button>'+
+  (exists?'<button type="button" class="danger" data-action="recovery-revoke" '+(busy?'disabled':'')+'>'+(busy&&state.accountRecoveryOperation.action==='recovery-revoke'?'正在撤销…':'撤销恢复码')+'</button>':'')+'</div></div>';
 }
 async function loadAccountRecoveryStatus(){
- const region=$('#accountRecoveryRegion');if(!region||!state.me?.user)return;
+ const region=$('#accountRecoveryRegion');if(!region||!state.me?.user||state.accountRecoveryOperation)return;
  const context=capturePersonalCenterContext(),version=++state.accountRecoveryRequestVersion;
  try{
   const result=await api('/api/me/recovery');
@@ -1816,30 +1817,66 @@ app.addEventListener('click',async e=>{const b=e.target.closest('[data-action]')
   if(action==='profile-logout')await logout();
   if(action==='toggle-account-recovery'){state.recoveryMode=true;state.tab='login';state.legacyLogin=false;renderAuth();}
   if(action==='back-to-login'){state.recoveryMode=false;state.tab='login';renderAuth();}
-  if(action==='retry-account-recovery'){state.accountRecoveryStatus=null;renderAccountRecoveryRegion();await loadAccountRecoveryStatus();}
+  if(action==='retry-account-recovery'){
+   if(state.accountRecoveryOperation)return;
+   state.accountRecoveryStatus=null;renderAccountRecoveryRegion();await loadAccountRecoveryStatus();
+  }
   if(action==='recovery-copy'){
+   if(state.accountRecoveryOperation)return;
    const field=$('#accountRecoverySaveText');if(!field)throw new Error('当前没有可复制的恢复凭证。');
    try{await navigator.clipboard.writeText(field.value);toast('恢复凭证已复制，请离线妥善保存。');}
    catch{field.focus();field.select();toast('复制失败，请手动选中下方完整凭证并复制。');}
   }
   if(action==='recovery-generate'||action==='recovery-revoke'){
+   if(state.accountRecoveryOperation)return;
    const password=$('#accountRecoveryCurrentPassword')?.value||'';
    if(!password){toast('请先输入当前密码。');$('#accountRecoveryCurrentPassword')?.focus();return;}
    if(action==='recovery-generate'&&state.accountRecoveryStatus?.has_code&&!confirm('重新生成会立即使旧恢复码失效。继续？'))return;
    if(action==='recovery-revoke'&&!confirm('撤销后当前恢复码立即失效，且无法恢复。确定继续？'))return;
-   const context=capturePersonalCenterContext();b.disabled=true;
+   const operation={
+    id:++state.accountRecoveryOperationVersion,
+    action,
+    context:capturePersonalCenterContext(),
+    viewVersion:state.accountRecoveryViewVersion
+   };
+   state.accountRecoveryOperation=operation;
+   state.accountRecoveryRequestVersion++;
+   renderAccountRecoveryRegion();
+   let applied=false,staleResponse=false;
    try{
     const result=action==='recovery-generate'
      ?await api('/api/me/recovery',{method:'POST',body:{current_password:password}})
      :await api('/api/me/recovery',{method:'DELETE',body:{current_password:password}});
-    if(!isCurrentPersonalCenterContext(context)||state.profileSection!=='basic')return;
+    const current=state.accountRecoveryOperation===operation&&
+     isCurrentPersonalCenterContext(operation.context)&&
+     state.profileSection==='basic'&&
+     state.accountRecoveryViewVersion===operation.viewVersion;
+    if(!current){staleResponse=true;return;}
     state.accountRecoveryStatus=action==='recovery-generate'
      ?{has_code:true,created_at:result.created_at}
      :{has_code:false,created_at:null};
     renderAccountRecoveryRegion();
     if(action==='recovery-generate'){showOneTimeRecoveryCode(result.recovery_code,state.me.user.uid);toast('恢复码已生成，请立即保存。');}
     else toast(result.revoked?'恢复码已撤销。':'当前没有有效恢复码。');
-   }finally{if(b.isConnected)b.disabled=false;}
+    applied=true;
+   }catch(error){
+    const current=state.accountRecoveryOperation===operation&&
+     isCurrentPersonalCenterContext(operation.context)&&
+     state.profileSection==='basic'&&
+     state.accountRecoveryViewVersion===operation.viewVersion;
+    if(current)toast(requestErrorMessage(error));
+    else staleResponse=true;
+   }finally{
+    if(state.accountRecoveryOperation===operation){
+     state.accountRecoveryOperation=null;
+     if(staleResponse&&isCurrentPersonalModelAccountContext(operation.context))state.accountRecoveryStatus=null;
+     if(!applied&&isCurrentPersonalModelAccountContext(operation.context)&&
+        location.hash.startsWith('#profile')&&state.profileSection==='basic'){
+      if(staleResponse)loadAccountRecoveryStatus();
+      else renderAccountRecoveryRegion();
+     }
+    }
+   }
    return;
   }
   if(action==='retry-profile-account')await refreshProfileAccount();

@@ -24,3 +24,12 @@
 - [ ] 更新 README、Docker 运行模块、CI 导入与语法检查。
 - [ ] 本地完整 pytest、JavaScript 语法、Docker 构建与 GitHub Actions CI 均记录真实结果；不把未执行检查写成通过。
 - [ ] 创建独立 PR，不合并、不部署。
+
+
+## Codex review follow-up — d0e45f5
+
+- [x] Serialize generation / rotation / revocation with a region-level single-flight operation; ignore responses after account or account-settings view changes.
+- [x] Browser test: attempt revoke while generation is delayed; assert no overlapping DELETE and no stale recovery-code display after leaving and re-entering account settings.
+- [x] Recovery reset closes both account-message and room WebSockets.
+- [x] Recovery reset invalidates queued model-answer calls before provider dispatch.
+- [x] Invalid grouped-format recovery-code input is never echoed in an error response.

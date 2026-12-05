@@ -60,6 +60,92 @@ const [site] = process.argv.slice(2);
     const secondCode = secondText.match(/恢复码：([0-9a-f-]+)/)?.[1];
     assert(secondCode && secondCode !== firstCode);
 
+    // Region-wide single-flight: a revoke event during a delayed rotation is ignored.
+    let releaseInterleavedRotation;
+    const interleavedRotationGate = new Promise(resolve => { releaseInterleavedRotation = resolve; });
+    let interleavedPosts = 0, interleavedDeletes = 0, signalInterleavedPost;
+    const interleavedPostSeen = new Promise(resolve => { signalInterleavedPost = resolve; });
+    await page.route('**/api/me/recovery', async route => {
+      const method = route.request().method();
+      if (method === 'POST') {
+        interleavedPosts += 1; signalInterleavedPost();
+        await interleavedRotationGate; await route.continue();
+      } else if (method === 'DELETE') {
+        interleavedDeletes += 1; await route.continue();
+      } else await route.continue();
+    });
+    page.once('dialog', dialog => dialog.accept());
+    await page.locator('#accountRecoveryCurrentPassword').fill('browser-password');
+    const interleavedResponse = page.waitForResponse(response =>
+      response.url().endsWith('/api/me/recovery') &&
+      response.request().method() === 'POST' && response.status() === 200
+    );
+    await page.locator('[data-action="recovery-generate"]').click();
+    await interleavedPostSeen;
+    assert.equal(interleavedPosts, 1);
+    assert.equal(await page.locator('[data-action="recovery-revoke"]').isDisabled(), true);
+    assert.equal(await page.locator('[data-action="recovery-generate"]').isDisabled(), true);
+    await page.evaluate(() => document.querySelector('[data-action="recovery-revoke"]')
+      ?.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+    await new Promise(resolve => setTimeout(resolve, 100));
+    assert.equal(interleavedDeletes, 0, 'revoke must not overlap a pending generation');
+    releaseInterleavedRotation();
+    await interleavedResponse;
+    await page.waitForFunction(previousText => {
+      const field = document.querySelector('#accountRecoverySaveText');
+      return !!field && field.value !== previousText && state.accountRecoveryOperation === null;
+    }, secondText);
+    const thirdText = await page.locator('#accountRecoverySaveText').inputValue();
+    const thirdCode = thirdText.match(/恢复码：([0-9a-f-]+)/)?.[1];
+    assert(thirdCode && thirdCode !== secondCode);
+    await page.unroute('**/api/me/recovery');
+
+    // Leaving and re-entering settings invalidates the in-flight one-time-code response.
+    let releaseStaleRotation, signalStalePost;
+    const staleRotationGate = new Promise(resolve => { releaseStaleRotation = resolve; });
+    const stalePostSeen = new Promise(resolve => { signalStalePost = resolve; });
+    await page.route('**/api/me/recovery', async route => {
+      if (route.request().method() === 'POST') {
+        signalStalePost(); await staleRotationGate;
+      }
+      await route.continue();
+    });
+    page.once('dialog', dialog => dialog.accept());
+    await page.locator('#accountRecoveryCurrentPassword').fill('browser-password');
+    const staleResponse = page.waitForResponse(response =>
+      response.url().endsWith('/api/me/recovery') &&
+      response.request().method() === 'POST' && response.status() === 200
+    );
+    await page.locator('[data-action="recovery-generate"]').click();
+    await stalePostSeen;
+    await page.locator('[data-profile-section="friends"]').click();
+    await page.locator('[data-profile-section="basic"]').click();
+    releaseStaleRotation();
+    await staleResponse;
+    await page.waitForFunction(() =>
+      state.accountRecoveryOperation === null && state.accountRecoveryStatus?.has_code === true
+    );
+    assert.equal(await page.locator('#accountRecoverySaveText').count(), 0,
+      'a stale one-time recovery code must never be displayed');
+    await page.unroute('**/api/me/recovery');
+
+    // Create a fresh credential after intentionally discarding the stale response.
+    page.once('dialog', dialog => dialog.accept());
+    await page.locator('#accountRecoveryCurrentPassword').fill('browser-password');
+    const finalGenerateResponse = page.waitForResponse(response =>
+      response.url().endsWith('/api/me/recovery') &&
+      response.request().method() === 'POST' && response.status() === 200
+    );
+    await page.locator('[data-action="recovery-generate"]').click();
+    await finalGenerateResponse;
+    await page.waitForFunction(previousText => {
+      const field = document.querySelector('#accountRecoverySaveText');
+      return !!field && field.value !== previousText && state.accountRecoveryOperation === null;
+    }, thirdText);
+    const finalText = await page.locator('#accountRecoverySaveText').inputValue();
+    const finalCode = finalText.match(/恢复码：([0-9a-f-]+)/)?.[1];
+    assert(finalCode && finalCode !== thirdCode);
+
     const oldCodeResponse = await page.request.post(site + '/api/account-recovery/reset', {
       data: { uid, recovery_code: firstCode, new_password: 'should-not-work', confirm_password: 'should-not-work' },
     });
@@ -84,7 +170,7 @@ const [site] = process.argv.slice(2);
     await page.waitForFunction(() => state.accountRecoveryStatus?.has_code === true);
     assert.equal(await page.locator('#accountRecoverySaveText').count(), 0);
     const localValues = await page.evaluate(() => Object.values(localStorage).join('\n'));
-    assert(!localValues.includes(secondCode.replace(/-/g, '')));
+    assert(!localValues.includes(finalCode.replace(/-/g, '')));
     assert(!page.url().includes(secondCode));
 
     await page.locator('[data-action="profile-logout"]').click();
@@ -104,7 +190,7 @@ const [site] = process.argv.slice(2);
     await page.locator('[data-action="toggle-account-recovery"]').click();
     const resetForm = page.locator('form[data-form="account-recovery-reset"]');
     await resetForm.locator('[name="uid"]').fill(uid);
-    await resetForm.locator('[name="recovery_code"]').fill(secondCode);
+    await resetForm.locator('[name="recovery_code"]').fill(finalCode);
     await resetForm.locator('[name="new_password"]').fill('recovered-password');
     await resetForm.locator('[name="confirm_password"]').fill('recovered-password');
     const recoverySuccess = page.waitForResponse(r => r.url().includes('/api/account-recovery/reset') && r.status() === 200);
@@ -133,7 +219,7 @@ const [site] = process.argv.slice(2);
     await page.locator('[data-action="toggle-account-recovery"]').click();
     const usedCodeForm = page.locator('form[data-form="account-recovery-reset"]');
     await usedCodeForm.locator('[name="uid"]').fill(uid);
-    await usedCodeForm.locator('[name="recovery_code"]').fill(secondCode);
+    await usedCodeForm.locator('[name="recovery_code"]').fill(finalCode);
     await usedCodeForm.locator('[name="new_password"]').fill('another-password');
     await usedCodeForm.locator('[name="confirm_password"]').fill('another-password');
     const usedCodeFailure = page.waitForResponse(r => r.url().includes('/api/account-recovery/reset') && r.status() === 400);

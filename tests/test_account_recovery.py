@@ -153,6 +153,14 @@ def test_sensitive_values_are_not_echoed_by_recovery_validation_errors(env):
     assert malformed_generate.status_code == 422
     assert secret_password not in malformed_generate.text
 
+    grouped_secret = "deadbeef-" * 7 + "deadbeef"
+    grouped_response = reset(
+        app, uid, grouped_secret, password="valid-new-password", client=client,
+    )
+    assert grouped_response.status_code == 400
+    assert grouped_secret not in grouped_response.text
+    assert secret_password not in grouped_response.text
+
 
 def test_recovery_reset_revokes_every_session_and_account_websocket(env):
     path, app, _admin, player, *_ = env
@@ -161,13 +169,18 @@ def test_recovery_reset_revokes_every_session_and_account_websocket(env):
     code = make_code(player)["recovery_code"]
     second_session = TestClient(app)
     post(second_session, "/api/login", {"uid": uid, "password": "player-password"})
+    room = post(player, "/api/rooms", {"title": "恢复后房间连接应失效"})
 
     with player.websocket_connect("/ws/messages?uid=" + uid) as socket:
         assert socket.receive_json() == {"type": "connected"}
-        result = reset(app, uid, code)
-        assert result.status_code == 200
-        with pytest.raises(WebSocketDisconnect):
-            socket.receive_json()
+        with player.websocket_connect(f"/ws/rooms/{room['room_id']}?uid={uid}") as room_socket:
+            assert room_socket.receive_json()["type"] == "connected"
+            result = reset(app, uid, code)
+            assert result.status_code == 200
+            with pytest.raises(WebSocketDisconnect):
+                socket.receive_json()
+            with pytest.raises(WebSocketDisconnect):
+                room_socket.receive_json()
 
     assert player.get("/api/me").status_code == 401
     assert second_session.get("/api/me").status_code == 401

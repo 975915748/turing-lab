@@ -649,7 +649,7 @@ def test_ai_judge_discards_verdict_if_match_evidence_changes(tmp_path, monkeypat
 
     asyncio.run(scenario())
 
-@pytest.mark.parametrize('mutation', ['profile_deleted', 'owner_deleted', 'session_revoked', 'seat_rebound'])
+@pytest.mark.parametrize('mutation', ['profile_deleted', 'owner_deleted', 'session_revoked', 'seat_rebound', 'recovery_reset'])
 def test_queued_model_answer_is_revalidated_before_provider_call(tmp_path, monkeypatch, mutation):
     monkeypatch.setenv('MODEL_CREDENTIAL_KEY', Fernet.generate_key().decode('ascii'))
     monkeypatch.setattr(app_module, 'validate_base_url', lambda value: value.strip().rstrip('/'))
@@ -680,11 +680,19 @@ def test_queued_model_answer_is_revalidated_before_provider_call(tmp_path, monke
             httpx.AsyncClient(transport=transport, base_url='http://testserver') as mutator,
             httpx.AsyncClient(transport=transport, base_url='http://testserver') as p1,
             httpx.AsyncClient(transport=transport, base_url='http://testserver') as p2,
+            httpx.AsyncClient(transport=transport, base_url='http://testserver') as recovery_client,
         ):
             assert (await async_post(admin, '/api/login', {
                 'username': 'queue_admin', 'password': 'queue-admin-password',
             })).status_code == 200
             admin_me = (await admin.get('/api/me')).json()['user']
+            recovery_code = None
+            if mutation == 'recovery_reset':
+                recovery_response = await async_post(admin, '/api/me/recovery', {
+                    'current_password': 'queue-admin-password',
+                })
+                assert recovery_response.status_code == 200, recovery_response.text
+                recovery_code = recovery_response.json()['recovery_code']
             room_response = await async_post(admin, '/api/rooms', {'title': '排队调用二次校验'})
             assert room_response.status_code == 200, room_response.text
             room = room_response.json()
@@ -736,6 +744,13 @@ def test_queued_model_answer_is_revalidated_before_provider_call(tmp_path, monke
                     'DELETE', f'/api/me/models/{profile_id}', json={},
                     headers={'X-CSRF-Token': me['csrf']},
                 )
+            elif mutation == 'recovery_reset':
+                changed = await recovery_client.post('/api/account-recovery/reset', json={
+                    'uid': admin_me['uid'],
+                    'recovery_code': recovery_code,
+                    'new_password': 'queue-admin-recovered-password',
+                    'confirm_password': 'queue-admin-recovered-password',
+                })
             elif mutation == 'owner_deleted':
                 changed = await mutator.request(
                     'DELETE', f"/api/admin/users/{admin_me['uid']}", json={'confirm': True},
