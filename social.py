@@ -161,6 +161,8 @@ def ensure_app_schema(db, now):
         );
         CREATE INDEX IF NOT EXISTS idx_user_blocks_blocked
             ON user_blocks(blocked_id,blocker_id);
+        CREATE INDEX IF NOT EXISTS idx_user_blocks_owner_page
+            ON user_blocks(blocker_id,id DESC);
 
         CREATE TABLE IF NOT EXISTS room_invites (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
