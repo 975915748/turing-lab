@@ -1869,6 +1869,19 @@ app.addEventListener('click',async e=>{const b=e.target.closest('[data-action]')
    }finally{
     if(state.accountRecoveryOperation===operation){
      state.accountRecoveryOperation=null;
+     if(applied){
+      const region=$('#accountRecoveryRegion');
+      region?.querySelector('[aria-busy]')?.setAttribute('aria-busy','false');
+      const passwordField=$('#accountRecoveryCurrentPassword');
+      if(passwordField)passwordField.disabled=false;
+      const generateButton=region?.querySelector('[data-action="recovery-generate"]');
+      if(generateButton){
+       generateButton.disabled=false;
+       generateButton.textContent=state.accountRecoveryStatus?.has_code?'重新生成恢复码':'生成恢复码';
+      }
+      const revokeButton=region?.querySelector('[data-action="recovery-revoke"]');
+      if(revokeButton){revokeButton.disabled=false;revokeButton.textContent='撤销恢复码';}
+     }
      if(staleResponse&&isCurrentPersonalModelAccountContext(operation.context))state.accountRecoveryStatus=null;
      if(!applied&&isCurrentPersonalModelAccountContext(operation.context)&&
         location.hash.startsWith('#profile')&&state.profileSection==='basic'){

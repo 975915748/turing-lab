@@ -38,6 +38,8 @@ const [site] = process.argv.slice(2);
     assert(firstText.includes('UID：' + uid));
     const firstCode = firstText.match(/恢复码：([0-9a-f-]+)/)?.[1];
     assert(firstCode && /^[0-9a-f]{8}(?:-[0-9a-f]{8}){7}$/.test(firstCode));
+    assert.equal(await page.locator('[data-action="recovery-generate"]').isDisabled(), false,
+      'generation controls must unlock after a successful response');
 
     await page.locator('[data-action="recovery-copy"]').click();
     const copied = await page.evaluate(() => navigator.clipboard.readText());
@@ -98,6 +100,8 @@ const [site] = process.argv.slice(2);
     const thirdText = await page.locator('#accountRecoverySaveText').inputValue();
     const thirdCode = thirdText.match(/恢复码：([0-9a-f-]+)/)?.[1];
     assert(thirdCode && thirdCode !== secondCode);
+    assert.equal(await page.locator('[data-action="recovery-generate"]').isDisabled(), false);
+    assert.equal(await page.locator('[data-action="recovery-revoke"]').isDisabled(), false);
     await page.unroute('**/api/me/recovery');
 
     // Leaving and re-entering settings invalidates the in-flight one-time-code response.
