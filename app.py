@@ -135,6 +135,7 @@ def init_db(path):
             needs_recovery_schema=(
                 'account_recovery_credentials' not in old_tables or
                 'account_recovery_attempts' not in old_tables)
+            needs_block_schema='user_blocks' not in old_tables
             if 'users' in old_tables and (
                 'model_operation_tasks' not in old_tables or
                 ('rooms' in old_tables and 'model_request_limit' not in {
@@ -156,9 +157,9 @@ def init_db(path):
                 ('answers' in old_tables and 'edited_at' not in {
                     x['name'] for x in old.execute('PRAGMA table_info(answers)')}) or
                 needs_workflow_schema or needs_community_schema or needs_seat_removal_schema or
-                needs_recovery_schema):
+                needs_recovery_schema or needs_block_schema):
                 stamp = datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S')
-                backup_tag = ('v1_15' if needs_recovery_schema else
+                backup_tag = ('v1_15' if needs_recovery_schema or needs_block_schema else
                               'v1_14' if needs_seat_removal_schema else
                               'v1_13' if needs_community_schema else
                               'v1_12' if needs_persona_schema else

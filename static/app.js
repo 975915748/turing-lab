@@ -1,7 +1,7 @@
 'use strict';
 const $ = (selector) => document.querySelector(selector);
 const app = $('#app');
-const state = {me:null,room:null,roomId:null,selectedRound:null,ws:null,reconnect:null,tab:'login',legacyLogin:false,recoveryMode:false,accountRecoveryStatus:null,accountRecoveryRequestVersion:0,accountRecoveryOperation:null,accountRecoveryOperationVersion:0,accountRecoveryViewVersion:0,roomPage:null,drafts:{},roomEditorPositions:{},typing:{},lastTyping:null,accounts:[],profileSection:'basic',personalModelCreateOpen:false,friendSearchOpen:false,profileFocusTarget:'',profileDrafts:{},profileLoads:{},profileMeVersion:0,dmDrafts:{},dmPendings:{},dmReadPositions:{},dmCatchupVersion:0,dmEventIds:new Set(),friendEventIds:new Set(),packetPanels:{},chat:[],chatDraft:'',personalModels:[],modelApiEnabled:true,personalReturn:null,personalModelExpanded:{},personalModelDrafts:{},personalModelUrlErrors:{},modelTestResults:{},personalModelTestVersions:{},personalModelTestPending:{},personalModelSavePending:{},social:null,dmMessages:[],dmBeforeId:null,dmHasMore:false,dmSocket:null,personalModelEpoch:0,modelOperationRecords:[],modelOperationStats:{},modelOperationProfileOptions:[],modelOperationTotal:0,modelOperationOffset:0,modelOperationFilters:{profile_id:'',purpose:'',status:''},modelOperationRequestVersion:0,modelOperationHistoryPanels:{},personaDrafts:{},personaEditorOpen:{},serverTimeOffset:0,dmUid:null,dmOtherName:'',dmCanSend:false,dmPending:null,dmDraft:'',dmReconnect:null,dmLoadVersion:0,socialEpoch:0,pointsLedgerEntries:[],pointsLedgerBeforeId:null,pointsLedgerHasMore:false,pointsLedgerLoaded:false,roomContextEpoch:0,roomRefreshVersion:0,personalModelListRequestVersion:0,pendingIdempotencyKeys:{}};
+const state = {me:null,room:null,roomId:null,selectedRound:null,ws:null,reconnect:null,tab:'login',legacyLogin:false,recoveryMode:false,accountRecoveryStatus:null,accountRecoveryRequestVersion:0,accountRecoveryOperation:null,accountRecoveryOperationVersion:0,accountRecoveryViewVersion:0,roomPage:null,drafts:{},roomEditorPositions:{},typing:{},lastTyping:null,accounts:[],profileSection:'basic',personalModelCreateOpen:false,friendSearchOpen:false,profileFocusTarget:'',profileDrafts:{},profileLoads:{},profileMeVersion:0,dmDrafts:{},dmPendings:{},dmReadPositions:{},dmCatchupVersion:0,dmEventIds:new Set(),friendEventIds:new Set(),packetPanels:{},chat:[],chatDraft:'',personalModels:[],modelApiEnabled:true,personalReturn:null,personalModelExpanded:{},personalModelDrafts:{},personalModelUrlErrors:{},modelTestResults:{},personalModelTestVersions:{},personalModelTestPending:{},personalModelSavePending:{},social:null,blocks:[],blocksBeforeId:null,blocksHasMore:false,blocksLoaded:false,blocksLoading:false,blocksLoad:null,blocksRequestVersion:0,dmMessages:[],dmBeforeId:null,dmHasMore:false,dmSocket:null,personalModelEpoch:0,modelOperationRecords:[],modelOperationStats:{},modelOperationProfileOptions:[],modelOperationTotal:0,modelOperationOffset:0,modelOperationFilters:{profile_id:'',purpose:'',status:''},modelOperationRequestVersion:0,modelOperationHistoryPanels:{},personaDrafts:{},personaEditorOpen:{},serverTimeOffset:0,dmUid:null,dmOtherName:'',dmCanSend:false,dmBlockedByMe:false,dmPending:null,dmDraft:'',dmReconnect:null,dmLoadVersion:0,socialEpoch:0,pointsLedgerEntries:[],pointsLedgerBeforeId:null,pointsLedgerHasMore:false,pointsLedgerLoaded:false,roomContextEpoch:0,roomRefreshVersion:0,personalModelListRequestVersion:0,pendingIdempotencyKeys:{}};
 ;
 const esc = (v) => String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const shortDate = s => s ? new Date(s).toLocaleString('zh-CN',{hour12:false}) : '';
@@ -22,8 +22,9 @@ function clearPersonalModelState(){
  state.accountRecoveryStatus=null;state.accountRecoveryRequestVersion=(state.accountRecoveryRequestVersion||0)+1;state.accountRecoveryOperation=null;state.accountRecoveryOperationVersion=(state.accountRecoveryOperationVersion||0)+1;state.accountRecoveryViewVersion=(state.accountRecoveryViewVersion||0)+1;
  state.accountSessionCheck=null;state.accounts=[];state.accountsRequestVersion=(state.accountsRequestVersion||0)+1;state.profileSection='basic';state.personalModelCreateOpen=false;state.friendSearchOpen=false;state.profileFocusTarget='';state.profileDrafts={};state.profileLoads={};state.profileMeVersion++;
  state.dmDrafts={};state.dmPendings={};state.dmReadPositions={};state.dmSync=null;state.dmEventIds.clear();state.friendEventIds.clear();state.friendSearchResult=null;state.socialLoad=null;
+ state.blocks=[];state.blocksBeforeId=null;state.blocksHasMore=false;state.blocksLoaded=false;state.blocksLoading=false;state.blocksLoad=null;state.blocksRequestVersion++;
  state.personalModels=[];state.personalModelsLoaded=false;state.modelApiEnabled=true;state.chatPending=null;state.revealIntent=null;
- stopAccountSocket();state.social=null;state.roomInvites={received:[],sent:[],pending_count:0};state.communityPublicRooms=[];state.communityPublicBeforeId=null;state.communityPublicHasMore=false;state.communityPublicLoading=false;state.dmUid=null;state.dmMessages=[];state.dmBeforeId=null;state.dmHasMore=false;state.dmOtherName='';state.dmCanSend=false;state.dmPending=null;state.dmDraft='';state.dmLoadVersion++;state.socialEpoch++;state.pointsLedgerEntries=[];state.pointsLedgerBeforeId=null;state.pointsLedgerHasMore=false;state.pointsLedgerLoaded=false;
+ stopAccountSocket();state.social=null;state.roomInvites={received:[],sent:[],pending_count:0};state.communityPublicRooms=[];state.communityPublicBeforeId=null;state.communityPublicHasMore=false;state.communityPublicLoading=false;state.dmUid=null;state.dmMessages=[];state.dmBeforeId=null;state.dmHasMore=false;state.dmOtherName='';state.dmCanSend=false;state.dmBlockedByMe=false;state.dmPending=null;state.dmDraft='';state.dmLoadVersion++;state.socialEpoch++;state.pointsLedgerEntries=[];state.pointsLedgerBeforeId=null;state.pointsLedgerHasMore=false;state.pointsLedgerLoaded=false;
  state.personalModelEpoch=(state.personalModelEpoch||0)+1;state.personalModelListRequestVersion=(state.personalModelListRequestVersion||0)+1;state.modelOperationRequestVersion=(state.modelOperationRequestVersion||0)+1;state.roomContextEpoch=(state.roomContextEpoch||0)+1;state.roomRefreshVersion=(state.roomRefreshVersion||0)+1;state.pendingIdempotencyKeys={};
  state.personalModelExpanded={};state.personalModelDrafts={};state.personalModelUrlErrors={};state.modelTestResults={};state.personalModelTestVersions={};state.personalModelTestPending={};state.personalModelSavePending={};state.modelOperationRecords=[];state.modelOperationStats={};state.modelOperationProfileOptions=[];state.modelOperationTotal=0;state.modelOperationOffset=0;state.modelOperationFilters={profile_id:'',purpose:'',status:''};state.modelOperationHistoryPanels={};state.personaDrafts={};state.personaEditorOpen={};
 }
@@ -511,7 +512,7 @@ function stopAccountSocket(){
 function clearDmState(){
  state.dmUid=null;state.dmMessages=[];state.dmBeforeId=null;state.dmHasMore=false;state.dmHistoryLoaded=false;
  state.dmSyncedThrough=0;state.dmCatchupNeeded=false;state.dmSync=null;
- state.dmOtherName='';state.dmCanSend=false;state.dmPending=null;state.dmDraft='';state.dmLoadVersion++;
+ state.dmOtherName='';state.dmCanSend=false;state.dmBlockedByMe=false;state.dmPending=null;state.dmDraft='';state.dmLoadVersion++;
 }
 function loadSocial({afterCurrent=false}={}){
  if(!state.me)return Promise.resolve(null);
@@ -522,14 +523,51 @@ function loadSocial({afterCurrent=false}={}){
  const context=capturePersonalCenterContext(),job={again:false};
  state.socialLoad=job;
  job.promise=(async()=>{
-  do{
+  while(true){
    job.again=false;
    const version=++state.socialEpoch,data=await api('/api/me/social');
    if(!isCurrentPersonalModelAccountContext(context)||state.socialEpoch!==version)return null;
-  state.social=data;state.socialAppliedEpoch=version;
-  }while(job.again);
-  return state.social;
+   state.social=data;state.socialAppliedEpoch=version;
+   if(job.again)continue;
+   // Clear the in-flight marker before resolving. A refresh arriving between the
+   // last loop check and the old finally handler must start a new request, not be lost.
+   if(state.socialLoad===job)state.socialLoad=null;
+   return state.social;
+  }
  })().finally(()=>{if(state.socialLoad===job)state.socialLoad=null;});
+ return job.promise;
+}
+function loadBlocks({afterCurrent=false,append=false}={}){
+ if(!state.me)return Promise.resolve(null);
+ if(state.blocksLoad){
+  if(afterCurrent)state.blocksLoad.again=true;
+  return state.blocksLoad.promise;
+ }
+ const context=capturePersonalCenterContext(),job={again:false,append};
+ state.blocksLoad=job;state.blocksLoading=true;renderSocialBlocks();
+ job.promise=(async()=>{
+  while(true){
+   job.again=false;
+   const version=++state.blocksRequestVersion,before=job.append?state.blocksBeforeId:null;
+   const params=new URLSearchParams({limit:'50'});if(before)params.set('before_id',String(before));
+   const data=await api('/api/me/blocks?'+params.toString());
+   if(!isCurrentPersonalModelAccountContext(context)||state.blocksRequestVersion!==version)return null;
+   const incoming=data.blocks||[];
+   state.blocks=job.append?[...state.blocks,...incoming.filter(item=>!state.blocks.some(old=>old.id===item.id))]:incoming;
+   state.blocksBeforeId=data.next_before_id||null;state.blocksHasMore=!!data.has_more;state.blocksLoaded=true;
+   job.append=false;renderSocialBlocks();
+   if(job.again)continue;
+   // Close the coalescing window before this promise settles.
+   if(state.blocksLoad===job)state.blocksLoad=null;
+   if(isCurrentPersonalModelAccountContext(context)){state.blocksLoading=false;renderSocialBlocks();}
+   return state.blocks;
+  }
+ })().finally(()=>{
+  if(state.blocksLoad===job){
+   state.blocksLoad=null;
+   if(isCurrentPersonalModelAccountContext(context)){state.blocksLoading=false;renderSocialBlocks();}
+  }
+ });
  return job.promise;
 }
 function mergeMessages(...groups){
@@ -549,22 +587,32 @@ function renderDmPanel(){
  if(!uid){box.replaceChildren();delete box.dataset.uid;return;}
  if(box.dataset.uid!==uid){
   box.dataset.uid=uid;
-  box.innerHTML='<div class="divider"></div><div class="label-line"><h3 id="dmTitle"></h3><button class="small" data-action="dm-close">收起</button></div>'+
+  box.innerHTML='<div class="divider"></div><div class="label-line"><h3 id="dmTitle"></h3><div class="buttonrow"><button class="small danger" data-action="social-block" data-uid="'+esc(uid)+'">拉黑</button><button class="small" data-action="dm-close">收起</button></div></div>'+
    '<div class="feed" id="dmFeed" aria-live="polite" aria-relevant="additions"></div><div id="dmOlder"></div><div id="dmCompose"></div>';
  }
  const friend=state.social?.friends?.find(x=>x.uid===uid);
  const conv=state.social?.conversations?.find(x=>x.uid===uid);
  const title=(friend?.note||conv?.note||state.dmOtherName||uid);
  const heading=$('#dmTitle'),text='与 '+title+'（'+uid+'）私信';if(heading.textContent!==text)heading.textContent=text;
+ const blockButton=box.querySelector('[data-action="social-block"],[data-action="social-unblock"]');
+ if(blockButton){blockButton.dataset.action=state.dmBlockedByMe?'social-unblock':'social-block';blockButton.textContent=state.dmBlockedByMe?'解除拉黑':'拉黑';}
  const feed=$('#dmFeed'),follow=feed.scrollHeight-feed.clientHeight-feed.scrollTop<20;
  reconcileDmFeed(feed);
  if(follow)feed.scrollTop=feed.scrollHeight;
  updateSocialRegion('#dmOlder',state.dmHasMore?`<button class="small" data-action="dm-older" data-uid="${esc(uid)}">加载更早消息</button>`:'');
  const compose=$('#dmCompose'),canSend=conv?!!conv.can_send:state.dmCanSend;
+ if(!canSend){
+  const currentForm=compose.querySelector('form[data-form="dm-send"]');
+  if(currentForm){
+   const draft=currentForm.elements.text?.value??state.dmDraft;
+   state.dmDraft=draft;state.dmDrafts[uid]=draft;
+  }
+ }
  if(canSend&&!compose.querySelector('form')){
-  compose.innerHTML=messageComposer('dm-send','dmMessageInput',state.dmDraft,'输入私信',` data-uid="${esc(uid)}"`);
+  const draft=state.dmDrafts[uid]??state.dmDraft;
+  compose.innerHTML=messageComposer('dm-send','dmMessageInput',draft,'输入私信',` data-uid="${esc(uid)}"`);
  }else if(!canSend&&(compose.querySelector('form')||!compose.querySelector('.hint'))){
-  compose.innerHTML=state.dmOtherName||conv?D('好友关系已解除，只能查看历史消息。'):'';
+  compose.innerHTML=state.dmOtherName||conv?D('当前无法发送私信，只能查看历史消息。拉黑仅阻止私信、申请和邀请，房间管理请联系房主。'):'';
  }
 }
 function reconcileDmFeed(feed){
@@ -633,7 +681,7 @@ function syncOpenDm({afterCurrent=false}={}){
    if(!current())return;
    pages.push(earliest.messages);
   }
-  state.dmOtherName=latest.other_name;state.dmCanSend=!!latest.can_send;
+  state.dmOtherName=latest.other_name;state.dmCanSend=!!latest.can_send;state.dmBlockedByMe=!!latest.blocked_by_me;
   if(boundary===null||!state.dmMessages.length||Number(earliest.messages[0]?.id)<Number(state.dmMessages[0]?.id)){
    state.dmBeforeId=earliest.next_before_id;state.dmHasMore=!!earliest.has_more;
   }
@@ -705,12 +753,15 @@ function refreshSocialPanel(){
   if(currentRegion)updateSocialRegion(currentRegion,renderSocialSection(state.profileSection));
   if(state.profileSection==='friends'&&state.social){
    updateSocialRegion('#socialRequests',renderFriendRequests());
+   renderSocialBlocks();
    const result=state.friendSearchResult;
-   // A newer social summary may supersede the status captured by an older UID search.
-   if(result&&state.socialAppliedEpoch>result.socialEpoch){
-    result.status=state.social.friends.some(f=>f.uid===result.uid)?'friend':
-     state.social.incoming.some(f=>f.uid===result.uid)?'incoming':
-     state.social.outgoing.some(f=>f.uid===result.uid)?'outgoing':'none';
+   // A positive relationship in the latest social summary should immediately
+   // supersede a stale UID-search result, even when both requests share an epoch.
+   if(result&&state.social){
+    if(state.social.friends.some(f=>f.uid===result.uid))result.status='friend';
+    else if(state.social.incoming.some(f=>f.uid===result.uid))result.status='incoming';
+    else if(state.social.outgoing.some(f=>f.uid===result.uid))result.status='outgoing';
+    else if(state.socialAppliedEpoch>result.socialEpoch)result.status='none';
    }
    renderFriendSearchResult();
   }
@@ -719,6 +770,8 @@ function refreshSocialPanel(){
 async function refreshSocialUi(options={}){
  const context=capturePersonalCenterContext();
  await loadSocial(options);
+ if(!isCurrentPersonalModelAccountContext(context))return;
+ if(options.refreshBlocks||state.profileSection==='friends')await loadBlocks({afterCurrent:true}).catch(()=>{});
  if(isCurrentPersonalModelAccountContext(context))refreshSocialPanel();
 }
 function receiveOnce(seen,id){
@@ -741,7 +794,9 @@ function connectDmWs(){
   if(message.type==='social_updated'){
    const request=message.friend_request;
    if(request&&receiveOnce(state.friendEventIds,request.id+':'+request.created_at))toast('收到新的好友申请。');
-   await refreshSocialUi({afterCurrent:true}).catch(()=>{});
+   await refreshSocialUi({afterCurrent:true,refreshBlocks:true}).catch(()=>{});
+   if(!current())return;
+   if(state.dmUid&&state.profileSection==='messages')await syncOpenDm({afterCurrent:true})?.catch(()=>{});
    if(!current())return;
    if(typeof loadRoomInvites==='function')await loadRoomInvites().catch(()=>{});
    if(!current())return;
@@ -797,12 +852,19 @@ function connectDmWs(){
   try{
    if(!await confirmAccountSession()||!current())return;
   }catch{if(current())ws.close();return;}
+  // Reconnect is a catch-up boundary: force a fresh social read after any
+  // in-flight request, then refresh room controls before replaying queued events.
+  await refreshSocialUi({afterCurrent:true,refreshBlocks:true}).catch(()=>{});
+  if(!current())return;
+  if(typeof refreshCommunityRoomControls==='function')await refreshCommunityRoomControls().catch(()=>{});
+  if(!current())return;
+  await syncOpenDm({afterCurrent:true})?.catch(()=>{});
+  if(!current())return;
+  if(typeof loadRoomInvites==='function')await loadRoomInvites().catch(()=>{});
+  if(!current())return;
   ws.__sessionReady=true;
-  refreshSocialUi().catch(()=>{});
-  syncOpenDm()?.catch(()=>{});
-  if(typeof loadRoomInvites==='function')loadRoomInvites().catch(()=>{});
-  // Replay only after the cookie is verified, through the same visibility
-  // and deduplication path as notifications received on a ready socket.
+  // Replay only after the cookie and social state are current, through the same
+  // visibility and deduplication path as notifications received on a ready socket.
   while(current()&&pending.length)await deliver(pending.shift());
  };
  ws.onclose=async event=>{
@@ -1024,10 +1086,16 @@ function renderModelOperationRecords(){
 }
 function renderSocialSection(section){
   const x=state.social||{friends:[],incoming:[],outgoing:[],conversations:[],points:{total_points:'0',current_streak:'0'}};
-  if(section==='friends')return x.friends.map(f=>'<div class="feed-item"><strong>'+esc(f.note)+'</strong> <span class="code">'+esc(f.uid)+'</span><div class="hint">'+esc(f.display_name)+' · 积分 '+esc(f.total_points)+' · 连胜 '+esc(f.current_streak)+'</div><div class="buttonrow"><button class="small" data-action="dm-open" data-uid="'+esc(f.uid)+'">私信</button><button class="small" data-action="friend-note" data-uid="'+esc(f.uid)+'">修改备注</button><button class="small" data-action="friend-reset-note" data-uid="'+esc(f.uid)+'">恢复默认</button><button class="small danger" data-action="friend-delete" data-uid="'+esc(f.uid)+'">删除好友</button></div></div>').join('')||D('暂无好友');
+  if(section==='friends')return x.friends.map(f=>'<div class="feed-item"><strong>'+esc(f.note)+'</strong> <span class="code">'+esc(f.uid)+'</span><div class="hint">'+esc(f.display_name)+' · 积分 '+esc(f.total_points)+' · 连胜 '+esc(f.current_streak)+'</div><div class="buttonrow"><button class="small" data-action="dm-open" data-uid="'+esc(f.uid)+'">私信</button><button class="small" data-action="friend-note" data-uid="'+esc(f.uid)+'">修改备注</button><button class="small" data-action="friend-reset-note" data-uid="'+esc(f.uid)+'">恢复默认</button><button class="small danger" data-action="friend-delete" data-uid="'+esc(f.uid)+'">删除好友</button><button class="small danger" data-action="social-block" data-uid="'+esc(f.uid)+'">拉黑</button></div></div>').join('')||D('暂无好友');
   if(section==='requests')return renderFriendRequests();
   if(section==='messages')return x.conversations.map(c=>'<button class="room-view-link" data-action="dm-open" data-uid="'+esc(c.uid)+'"><strong>'+esc(c.note||c.display_name)+'</strong> · '+esc(c.uid)+' '+(c.unread_count?'<span class="pill">'+c.unread_count+' 未读</span>':'')+'</button>').join('')||D('暂无私信会话');
   return '<div class="stat">总积分 <strong>'+esc(x.points.total_points)+'</strong></div><div class="stat">当前连胜 <strong>'+esc(x.points.current_streak)+'</strong></div>';
+}
+function renderSocialBlocks(){
+ const box=$('#socialBlocks');if(!box)return;
+ if(!state.blocksLoaded){updateSocialRegion('#socialBlocks',D(state.blocksLoading?'正在加载黑名单…':'黑名单尚未加载。'));return;}
+ const rows=(state.blocks||[]).map(item=>'<div class="feed-item"><strong>'+esc(item.display_name)+'</strong> <span class="code">'+esc(item.uid)+'</span><div class="hint">加入时间 '+esc(shortDate(item.created_at))+'</div><div class="buttonrow"><button class="small" data-action="social-unblock" data-uid="'+esc(item.uid)+'">解除拉黑</button></div></div>').join('')||D('黑名单为空。');
+ updateSocialRegion('#socialBlocks',rows+(state.blocksHasMore?'<button class="small spaced" data-action="blocks-more">加载更多</button>':''));
 }
 function renderFriendRequests(){
  const x=state.social||{incoming:[],outgoing:[]};
@@ -1157,6 +1225,7 @@ function showOneTimeRecoveryCode(code,uid){
 
 function renderProfileContent(){
  const box=$('#profileContent'),u=state.me?.user;if(!box||!u)return;
+ const socialBlockDetailsOpen=state.profileSection==='friends'&&!!$('#socialBlockDetails')?.open;
  box.dataset.section=state.profileSection;
  const section=state.profileSection,key=profileSectionResources[section],job=state.profileLoads[key];
  const ready=profileResourceReady(key);
@@ -1179,11 +1248,13 @@ function renderProfileContent(){
    users:renderAccounts,
    models:()=>full('<h2>模型配置</h2>'+renderPersonalModelManager()),
    operations:renderModelOperationRecords,
-   friends:()=>full('<h2>好友</h2><section id="friendListSection"><div id="socialFriends" class="feed"></div></section><section id="friendSearchSection" class="spaced"><div class="label-line"><h3>添加好友</h3><button type="button" class="small" data-action="toggle-friend-search" aria-expanded="'+String(!!state.friendSearchOpen)+'" aria-controls="friendSearchRegion">'+(state.friendSearchOpen?'收起搜索':'＋ 添加好友')+'</button></div><div id="friendSearchRegion"'+(state.friendSearchOpen?'':' hidden')+'>'+(state.friendSearchOpen?'<form data-form="friend-search"><label class="field" for="friendSearchUid">好友的 UID</label><input id="friendSearchUid" name="uid" maxlength="40" required value="'+esc(d.friendUid??'')+'" placeholder="TL00000001"><div class="form-actions"><button class="primary" type="submit">搜索</button></div></form><div id="friendSearchResult"></div>':'')+'</div></section><section id="friendRequestsSection" class="spaced"><div class="label-line"><h3>好友申请</h3><span data-profile-badge="requests" class="pill" hidden></span></div><div id="socialRequests" class="feed"></div></section>'),
+   friends:()=>full('<h2>好友</h2><section id="friendListSection"><div id="socialFriends" class="feed"></div></section><section id="friendSearchSection" class="spaced"><div class="label-line"><h3>添加好友</h3><button type="button" class="small" data-action="toggle-friend-search" aria-expanded="'+String(!!state.friendSearchOpen)+'" aria-controls="friendSearchRegion">'+(state.friendSearchOpen?'收起搜索':'＋ 添加好友')+'</button></div><div id="friendSearchRegion"'+(state.friendSearchOpen?'':' hidden')+'>'+(state.friendSearchOpen?'<form data-form="friend-search"><label class="field" for="friendSearchUid">好友的 UID</label><input id="friendSearchUid" name="uid" maxlength="40" required value="'+esc(d.friendUid??'')+'" placeholder="TL00000001"><div class="form-actions"><button class="primary" type="submit">搜索</button></div></form><div id="friendSearchResult"></div>':'')+'</div></section><section id="friendRequestsSection" class="spaced"><div class="label-line"><h3>好友申请</h3><span data-profile-badge="requests" class="pill" hidden></span></div><div id="socialRequests" class="feed"></div></section><section class="spaced"><details id="socialBlockDetails"><summary>黑名单</summary><div id="socialBlocks" class="feed spaced"></div></details></section>'),
    messages:()=>full('<h2>私信</h2><div id="socialConversations" class="feed"></div><div id="dmPanel"></div>')
   };
 box.innerHTML=views[section]();
  if(section==='basic'){if(state.accountRecoveryStatus)renderAccountRecoveryRegion();else loadAccountRecoveryStatus();}
+ if(section==='friends'&&socialBlockDetailsOpen)$('#socialBlockDetails').open=true;
+ if(section==='friends'&&!state.blocksLoaded&&!state.blocksLoading)loadBlocks().catch(()=>{});
  updateProfileName();renderFriendSearchResult();refreshSocialPanel();renderPointsLedger();applyProfileFocusTarget();
 }
 function renderPersonalCenter(){
@@ -1208,7 +1279,17 @@ function updateProfileName(){
 function renderFriendSearchResult(){
  const box=$('#friendSearchResult');if(!box)return;
  const result=state.friendSearchResult;
- updateSocialRegion('#friendSearchResult',result?`<div class="feed-item spaced"><strong>${esc(result.display_name)}</strong> · ${esc(result.uid)}<div class="hint">积分 ${esc(result.total_points)} · 连胜 ${esc(result.current_streak)}</div><div class="buttonrow">${result.status==='none'?'<button class="small primary" data-action="friend-add" data-uid="'+esc(result.uid)+'">发送好友申请</button>':result.status==='incoming'?'对方已向你发送申请，请处理收到的申请':result.status==='outgoing'?'申请已发送':'已经是好友'}</div></div>`:'');
+ const canBlock=!!result&&result.uid!==state.me?.user?.uid;
+ const blockAction=!canBlock?'':result.blocked_by_me
+  ?'<button class="small" data-action="social-unblock" data-uid="'+esc(result.uid)+'">解除拉黑</button>'
+  :'<button class="small danger" data-action="social-block" data-uid="'+esc(result.uid)+'">拉黑</button>';
+ const friendAction=!result?'':result.blocked_by_me
+  ?'已拉黑该账号，解除后才能重新申请'
+  :result.status==='none'
+   ?'<button class="small primary" data-action="friend-add" data-uid="'+esc(result.uid)+'">发送好友申请</button>'
+   :result.status==='incoming'?'对方已向你发送申请，请处理收到的申请'
+   :result.status==='outgoing'?'申请已发送':'已经是好友';
+ updateSocialRegion('#friendSearchResult',result?'<div class="feed-item spaced"><strong>'+esc(result.display_name)+'</strong> · '+esc(result.uid)+'<div class="hint">积分 '+esc(result.total_points)+' · 连胜 '+esc(result.current_streak)+'</div><div class="buttonrow">'+friendAction+blockAction+'</div></div>':'');
 }
 function modelProfileOptions(r){
  const profiles=(state.personalModels||[]).filter(p=>p.credential_status==='ok');
@@ -1905,6 +1986,18 @@ app.addEventListener('click',async e=>{const b=e.target.closest('[data-action]')
    const id=Number(b.dataset.id),suffix=action==='friend-accept'?'accept':action==='friend-reject'?'reject':'withdraw';
    await api('/api/friends/requests/'+id+'/'+suffix,{method:'POST'});if(accountCurrent())await refreshSocialUi({afterCurrent:true});if(accountCurrent())toast('好友申请状态已更新');
   }
+  if(action==='social-block'||action==='social-unblock'){
+   const uid=b.dataset.uid;if(!uid)throw new Error('账号 UID 不可用。');
+   if(action==='social-block'&&!confirm('拉黑该账号？双方好友关系将解除，待处理好友申请和房间邀请会失效，双方不能再互发私信、申请或邀请。历史私信保留且可查看；同房比赛不受影响。'))return;
+   await api('/api/me/blocks/'+encodeURIComponent(uid),{method:action==='social-block'?'POST':'DELETE'});
+   if(!accountCurrent())return;
+   if(state.friendSearchResult?.uid===uid)state.friendSearchResult.blocked_by_me=action==='social-block';
+   if(state.dmUid===uid){state.dmBlockedByMe=action==='social-block';if(action==='social-block')state.dmCanSend=false;}
+   await refreshSocialUi({afterCurrent:true});
+   if(accountCurrent()&&state.dmUid===uid)await syncOpenDm({afterCurrent:true})?.catch(()=>{});
+   if(accountCurrent())toast(action==='social-block'?'已拉黑该账号':'已解除拉黑；好友关系不会自动恢复');
+  }
+  if(action==='blocks-more')await loadBlocks({append:true});
   if(action==='friend-delete'){
    const uid=b.dataset.uid;if(confirm('删除好友关系？双方原有私信仍可查看。')){await api('/api/friends/'+encodeURIComponent(uid),{method:'DELETE',body:{confirm:true}});if(accountCurrent())await refreshSocialUi();}
   }

@@ -330,6 +330,14 @@ AI 席位页按目标席位显示模型任务。状态含义：
 - 好友备注只保存在设置者自己的账号下，不会覆盖对方的显示名字；可随时恢复为对方当前名字。
 - 删除好友会立即解除双方发送新私信的权限，但保留历史会话。之后重新成为好友时会继续使用原会话，不会复制历史消息。
 
+### 拉黑与社交拒收
+
+- 可从好友列表、UID 搜索结果或私信会话拉黑账号；本人黑名单在好友页的折叠区分页管理。
+- 拉黑关系由发起方单独管理，但任一方向存在拉黑时，双方都不能新发好友申请、私信或房间邀请，也不能接受此前待处理的申请和邀请。
+- 拉黑会解除双方好友关系，并使双方待处理好友申请、房间邀请失效。既有私信正文保留，只能查看；解除拉黑不会自动恢复好友、申请或邀请，重新成为好友后才能继续私信。
+- 被拉黑方只会收到通用不可操作反馈，不会看到对方的黑名单。解除自己的拉黑不会替对方解除另一方向的限制。
+- 拉黑不踢出已有房间，不改变房间公共聊天、比赛权限、裁判匿名、问题 / 回答 / 判决或积分；房间管理问题仍按房间现有管理权限处理。
+
 ### 一对一私信
 
 - 仅当前好友可以发送纯文本私信，单条最多 2000 字；不支持图片、文件、语音、在线状态或已读回执。
@@ -423,16 +431,17 @@ python -m pytest -q
 - [A/B 人工验收入口](docs/tasks/2026-12-04-ui-navigation-ab-manual-acceptance.md)：第二批导航重构的人工操作路径（有房间上下文 / 无房间上下文）。
 - `tests/test_uid_ui.py`：账号注册与 UID、真人裁判加入、个人模型配置、人设和问题入口、模型调用记录、好友私信、积分、全站导航、大厅信息排序、个人中心资源页合并，以及账号切换和页面导航竞态。
 - `tests/test_account_recovery.py`、`tests/test_account_recovery_ui.py`：一次性恢复码 API、并发消费、限流、会话撤销和真实浏览器生成 / 保存 / 恢复流程。
+- `tests/test_social_blocks_ui.py`：好友页、UID 搜索、私信会话拉黑入口、历史只读、WebSocket 断线重连补拉、社区邀请控件刷新、备注 / 搜索 / 私信草稿保留、账号切换隔离及房主 / 管理员权限保持。
 - `tests/test_model_config_ui.py`：模型配置交互和模型问题生成流程。
 - `tests/test_host_ui.py`：房主操作和房间删除。
 - `tests/test_room_departures_ui.py`：退赛、退房、关闭确认、返回大厅和再次开赛。
 
-后端与业务回归还覆盖房间公共聊天和个人中心（`tests/test_chat_personal_center.py`）、好友与私信接口（`tests/test_social_points.py`）、积分计算（`tests/test_points.py`）、账号与锁名（`tests/test_uid_accounts.py`、`tests/test_name_lock.py`）、裁判和比赛流程（`tests/test_flow.py`、`tests/test_human_judge_self_service.py`、`tests/test_mixed_judges.py`、`tests/test_multi_judge.py`、`tests/test_match_readiness.py`、`tests/test_round_workflows.py`）、模型 API 与任务（`tests/test_model_api.py`、`tests/test_model_operations.py`）、人设（`tests/test_seat_personas.py`）、房间管理（`tests/test_room_delete.py`、`tests/test_room_departures.py`、`tests/test_room_hosts.py`），以及文案和 Docker 打包检查（`tests/test_copy_cleanup.py`、`tests/test_docker_package.py`）；本地人工验收账号创建、好友关系幂等性、隔离保护和清理（`tests/test_seed_test_accounts.py`）。
+后端与业务回归还覆盖房间公共聊天和个人中心（`tests/test_chat_personal_center.py`）、好友与私信接口（`tests/test_social_points.py`、`tests/test_social_blocks.py`）、积分计算（`tests/test_points.py`）、账号与锁名（`tests/test_uid_accounts.py`、`tests/test_name_lock.py`）、裁判和比赛流程（`tests/test_flow.py`、`tests/test_human_judge_self_service.py`、`tests/test_mixed_judges.py`、`tests/test_multi_judge.py`、`tests/test_match_readiness.py`、`tests/test_round_workflows.py`）、模型 API 与任务（`tests/test_model_api.py`、`tests/test_model_operations.py`）、人设（`tests/test_seat_personas.py`）、房间管理（`tests/test_room_delete.py`、`tests/test_room_departures.py`、`tests/test_room_hosts.py`），以及文案和 Docker 打包检查（`tests/test_copy_cleanup.py`、`tests/test_docker_package.py`）；本地人工验收账号创建、好友关系幂等性、隔离保护和清理（`tests/test_seed_test_accounts.py`）。
 
-不准备运行浏览器验收时，可排除四个浏览器测试入口，只运行其余 pytest 测试：
+不准备运行浏览器验收时，可排除以下浏览器测试入口，只运行其余 pytest 测试：
 
 ```powershell
-python -m pytest -q --ignore=tests/test_uid_ui.py --ignore=tests/test_host_ui.py --ignore=tests/test_model_config_ui.py --ignore=tests/test_room_departures_ui.py
+python -m pytest -q --ignore=tests/test_uid_ui.py --ignore=tests/test_host_ui.py --ignore=tests/test_model_config_ui.py --ignore=tests/test_room_departures_ui.py --ignore=tests/test_social_blocks_ui.py --ignore=tests/test_account_recovery_ui.py
 ```
 
 GitHub Actions 的 `.github/workflows/tests.yml` 会检查前端及浏览器测试脚本的 JavaScript 语法，安装 Chromium 并运行完整的 `python -m pytest -q`，随后构建生产 Docker 镜像并验证运行时模块导入。CI 使用 Chromium 默认通道，不依赖 Microsoft Edge.
@@ -451,7 +460,7 @@ GitHub Actions 的 `.github/workflows/tests.yml` 会检查前端及浏览器测�
 - 只能邀请当前好友；单次最多选择 20 人，每个管理账号每小时最多发起 20 次批量邀请。
 - 邀请有效期为 30 分钟。同一房间、同一好友只能有一条待处理邀请；相同身份的重复发送会复用原邀请，不同身份的重复发送会被拒绝。
 - 被邀请者在大厅接受或拒绝；接受后直接进入对应房间。邀请可由发送者或房间管理者撤回。
-- 房间首轮正式开始、房间关闭、任一方删除好友关系或账号删除时，待处理邀请会失效。刷新、切换页面和 WebSocket 重连不会自动退出房间。
+- 房间首轮正式开始、房间关闭、任一方删除好友关系、拉黑或账号删除时，待处理邀请会失效。刷新、切换页面和 WebSocket 重连不会自动退出房间。
 - 账号通知 WebSocket 在登录期间持续连接；私信面板关闭或进入比赛页面不会中断好友邀请通知。
 
 ### 公开大厅

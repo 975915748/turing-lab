@@ -74,7 +74,7 @@ def test_friend_requests_private_notes_messages_unread_pagination_and_delete(env
     found = first.get(f"/api/users/search?uid={second_uid.lower()}").json()
     assert found["uid"] == second_uid
     assert found["status"] == "none"
-    assert set(found) == {"uid", "display_name", "status", "request_id", "total_points", "current_streak"}
+    assert set(found) == {"uid", "display_name", "status", "request_id", "blocked_by_me", "total_points", "current_streak"}
 
     third_uid = third.get("/api/me").json()["user"]["uid"]
     withdrawn = post(first, "/api/friends/requests", {"uid": third_uid})
