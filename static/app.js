@@ -791,6 +791,8 @@ function connectDmWs(){
    if(request&&receiveOnce(state.friendEventIds,request.id+':'+request.created_at))toast('收到新的好友申请。');
    await refreshSocialUi({afterCurrent:true,refreshBlocks:true}).catch(()=>{});
    if(!current())return;
+   if(state.dmUid&&state.profileSection==='messages')await syncOpenDm({afterCurrent:true})?.catch(()=>{});
+   if(!current())return;
    if(typeof loadRoomInvites==='function')await loadRoomInvites().catch(()=>{});
    if(!current())return;
    if(typeof refreshCommunityRoomControls==='function')refreshCommunityRoomControls();
