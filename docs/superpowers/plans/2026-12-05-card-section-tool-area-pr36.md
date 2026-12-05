@@ -22,7 +22,7 @@
 
 ## 验收
 
-- [ ] GitHub Actions：Python / Playwright 全套测试、JavaScript 语法检查、生产 Docker 构建与容器导入。当前 FastAPI / OpenTelemetry 依赖解析错误会在请求初始化阶段阻断应用测试；修复后必须重跑。
+- [ ] GitHub Actions：Python / Playwright 全套测试、JavaScript 语法检查、生产 Docker 构建与容器导入。旧 head 的 FastAPI / OpenTelemetry 兼容性阻断已由当前 main 的依赖约束修复；必须以重新同步后的 PR head CI 结果验收。
 - [ ] 浏览器场景：个人模型与 AI 人设折叠、按钮 hover、普通 Section 不位移。
 - [ ] 390 / 740 / 900 / 桌面宽度，浅色 / 深色主题，22px 字号无横向溢出。
 - [ ] 人工目检大厅、账号设置、模型、好友 / 私信、比赛轮次 / 准备 / AI 席位 / 参赛者 / 裁判页。
