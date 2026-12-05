@@ -45,8 +45,17 @@ const [site] = process.argv.slice(2);
 
     page.once('dialog', dialog => dialog.accept());
     await page.locator('#accountRecoveryCurrentPassword').fill('browser-password');
+    const rotationResponse = page.waitForResponse(response =>
+      response.url().endsWith('/api/me/recovery') &&
+      response.request().method() === 'POST' &&
+      response.status() === 200
+    );
     await page.locator('[data-action="recovery-generate"]').click();
-    await page.locator('#accountRecoverySaveText').waitFor();
+    await rotationResponse;
+    await page.waitForFunction(previousText => {
+      const field = document.querySelector('#accountRecoverySaveText');
+      return !!field && field.value !== previousText;
+    }, firstText);
     const secondText = await page.locator('#accountRecoverySaveText').inputValue();
     const secondCode = secondText.match(/恢复码：([0-9a-f-]+)/)?.[1];
     assert(secondCode && secondCode !== firstCode);
