@@ -162,12 +162,14 @@ async function openProfile(page, uid, section) {
     await page.waitForFunction(expected => state.me?.user?.uid === expected, uidB);
     await page.locator('#globalProfile').click();
     await page.locator('[data-profile-section="friends"]').click();
+    const bBlockDetails = page.locator('#socialBlockDetails');
+    if (!(await bBlockDetails.evaluate(el => el.open))) await bBlockDetails.locator('summary').click();
     await page.locator('#socialBlocks').getByText('黑名单为空。', { exact: true }).waitFor();
     assert.equal(await page.locator('#socialBlocks').getByText(uidC, { exact: true }).count(), 0);
     assert.equal(await page.locator('#socialBlocks').getByText(uidE, { exact: true }).count(), 0);
 
     assert.deepEqual(pageErrors, []);
-    console.log('Friend, search and DM block controls; private block list; read-only history; draft and third-party isolation: passed');
+    console.log('Friend, search and DM block controls; private block list; read-only history; note/search/DM draft preservation; account-switch and third-party isolation: passed');
   } finally {
     for (const context of contexts) await context.close().catch(() => {});
     await browser.close();
