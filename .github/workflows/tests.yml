@@ -35,6 +35,7 @@ jobs:
       - name: Check JavaScript syntax
         run: |
           node --check static/app.js
+          node --check tests/account_recovery_codes_ui.cjs
           node --check static/community.js
           node --check static/dimension-ui.js
           node --check tests/community_features_ui.cjs
@@ -51,6 +52,8 @@ jobs:
       - name: Verify runtime imports inside Docker image
         run: |
           docker run --rm --entrypoint python turing-lab:ci -c "import app, model_api, railway_start, question_bank; from scripts.backup_sqlite import create_backup, verify_snapshot, restore_to_candidate; print('Docker runtime imports passed')"
+      - name: Verify account recovery runtime import
+        run: docker run --rm --entrypoint python turing-lab:ci -c "import account_recovery; print('Account recovery import passed')"
       - name: Upload browser acceptance screenshots
         if: always()
         uses: actions/upload-artifact@v4

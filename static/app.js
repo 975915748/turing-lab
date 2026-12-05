@@ -1,7 +1,7 @@
 'use strict';
 const $ = (selector) => document.querySelector(selector);
 const app = $('#app');
-const state = {me:null,room:null,roomId:null,selectedRound:null,ws:null,reconnect:null,tab:'login',legacyLogin:false,roomPage:null,drafts:{},roomEditorPositions:{},typing:{},lastTyping:null,accounts:[],profileSection:'basic',personalModelCreateOpen:false,friendSearchOpen:false,profileFocusTarget:'',profileDrafts:{},profileLoads:{},profileMeVersion:0,dmDrafts:{},dmPendings:{},dmReadPositions:{},dmCatchupVersion:0,dmEventIds:new Set(),friendEventIds:new Set(),packetPanels:{},chat:[],chatDraft:'',personalModels:[],modelApiEnabled:true,personalReturn:null,personalModelExpanded:{},personalModelDrafts:{},personalModelUrlErrors:{},modelTestResults:{},personalModelTestVersions:{},personalModelTestPending:{},personalModelSavePending:{},social:null,dmMessages:[],dmBeforeId:null,dmHasMore:false,dmSocket:null,personalModelEpoch:0,modelOperationRecords:[],modelOperationStats:{},modelOperationProfileOptions:[],modelOperationTotal:0,modelOperationOffset:0,modelOperationFilters:{profile_id:'',purpose:'',status:''},modelOperationRequestVersion:0,modelOperationHistoryPanels:{},personaDrafts:{},personaEditorOpen:{},serverTimeOffset:0,dmUid:null,dmOtherName:'',dmCanSend:false,dmPending:null,dmDraft:'',dmReconnect:null,dmLoadVersion:0,socialEpoch:0,pointsLedgerEntries:[],pointsLedgerBeforeId:null,pointsLedgerHasMore:false,pointsLedgerLoaded:false,roomContextEpoch:0,roomRefreshVersion:0,personalModelListRequestVersion:0,pendingIdempotencyKeys:{}};
+const state = {me:null,room:null,roomId:null,selectedRound:null,ws:null,reconnect:null,tab:'login',legacyLogin:false,recoveryMode:false,accountRecoveryStatus:null,accountRecoveryRequestVersion:0,accountRecoveryOperation:null,accountRecoveryOperationVersion:0,accountRecoveryViewVersion:0,roomPage:null,drafts:{},roomEditorPositions:{},typing:{},lastTyping:null,accounts:[],profileSection:'basic',personalModelCreateOpen:false,friendSearchOpen:false,profileFocusTarget:'',profileDrafts:{},profileLoads:{},profileMeVersion:0,dmDrafts:{},dmPendings:{},dmReadPositions:{},dmCatchupVersion:0,dmEventIds:new Set(),friendEventIds:new Set(),packetPanels:{},chat:[],chatDraft:'',personalModels:[],modelApiEnabled:true,personalReturn:null,personalModelExpanded:{},personalModelDrafts:{},personalModelUrlErrors:{},modelTestResults:{},personalModelTestVersions:{},personalModelTestPending:{},personalModelSavePending:{},social:null,dmMessages:[],dmBeforeId:null,dmHasMore:false,dmSocket:null,personalModelEpoch:0,modelOperationRecords:[],modelOperationStats:{},modelOperationProfileOptions:[],modelOperationTotal:0,modelOperationOffset:0,modelOperationFilters:{profile_id:'',purpose:'',status:''},modelOperationRequestVersion:0,modelOperationHistoryPanels:{},personaDrafts:{},personaEditorOpen:{},serverTimeOffset:0,dmUid:null,dmOtherName:'',dmCanSend:false,dmPending:null,dmDraft:'',dmReconnect:null,dmLoadVersion:0,socialEpoch:0,pointsLedgerEntries:[],pointsLedgerBeforeId:null,pointsLedgerHasMore:false,pointsLedgerLoaded:false,roomContextEpoch:0,roomRefreshVersion:0,personalModelListRequestVersion:0,pendingIdempotencyKeys:{}};
 ;
 const esc = (v) => String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const shortDate = s => s ? new Date(s).toLocaleString('zh-CN',{hour12:false}) : '';
@@ -19,6 +19,7 @@ function formError(form,message=''){
 }
 function requestErrorMessage(error){return error.networkFailure?'网络连接失败，请重试。':error.message;}
 function clearPersonalModelState(){
+ state.accountRecoveryStatus=null;state.accountRecoveryRequestVersion=(state.accountRecoveryRequestVersion||0)+1;state.accountRecoveryOperation=null;state.accountRecoveryOperationVersion=(state.accountRecoveryOperationVersion||0)+1;state.accountRecoveryViewVersion=(state.accountRecoveryViewVersion||0)+1;
  state.accountSessionCheck=null;state.accounts=[];state.accountsRequestVersion=(state.accountsRequestVersion||0)+1;state.profileSection='basic';state.personalModelCreateOpen=false;state.friendSearchOpen=false;state.profileFocusTarget='';state.profileDrafts={};state.profileLoads={};state.profileMeVersion++;
  state.dmDrafts={};state.dmPendings={};state.dmReadPositions={};state.dmSync=null;state.dmEventIds.clear();state.friendEventIds.clear();state.friendSearchResult=null;state.socialLoad=null;
  state.personalModels=[];state.personalModelsLoaded=false;state.modelApiEnabled=true;state.chatPending=null;state.revealIntent=null;
@@ -57,7 +58,7 @@ $('#globalNav').addEventListener('click',async e=>{
 function discardAccount(){
  state.me=null;state.room=null;state.roomId=null;state.selectedRound=null;
  clearPersonalModelState();stopWs();state.chat=[];state.chatDraft='';state.drafts={};state.roomEditorPositions={};state.typing={};state.packetPanels={};
- state.personalReturn=null;state.tab='login';state.legacyLogin=false;$('#toast').classList.remove('visible');$('#toast').textContent='';
+ state.personalReturn=null;state.tab='login';state.legacyLogin=false;state.recoveryMode=false;$('#toast').classList.remove('visible');$('#toast').textContent='';
  const dialog=$('#judgeNotice');if(dialog?.open)dialog.close();
  history.replaceState(null,'',location.pathname);
 }
@@ -203,17 +204,21 @@ async function init(){
 }
 function renderAuth(){
  clearDmState();state.social=null;state.roomInvites={received:[],sent:[],pending_count:0};state.communityPublicRooms=[];state.communityPublicBeforeId=null;state.communityPublicHasMore=false;stopAccountSocket();stopWs();setConnection('未登录',false);syncGlobalNavigation();
- const reg=state.tab==='register',legacy=!!state.legacyLogin;
- app.innerHTML=`<div class="auth"><div class="intro"><div class="hero-mark">T.</div><div class="overline">HUMAN × AI / ANONYMOUS JUDGING</div><h1>在同一个房间里，<br>验证谁更像人类。</h1><p class="muted">支持真人裁判独立登录与 AI 裁判由房主手动转录；各裁判独立判断。AI 回答仍由房主手动录入；全部参赛者提交后统一公布回答。</p><div class="stat-row"><div class="stat">◈ 自由注册</div><div class="stat">◈ 匿名裁判包</div><div class="stat">◈ 完整轮次日志</div></div></div>
- <section class="card"><div class="overline">欢迎加入</div><h2 style="margin:7px 0 0">${reg?'创建你的账号':'登录图灵实验室'}</h2>
- <div class="tabs"><button data-action="tab-login" class="${reg?'':'active'}">已有账号登录</button><button data-action="tab-register" class="${reg?'active':''}">注册账号</button></div>
- <form data-form="${reg?'register':'login'}">
- ${reg?'<label class="field" for="authUsername">用户名</label><input id="authUsername" name="username" type="text" autocomplete="nickname" required maxlength="40" placeholder="请输入用户名。"><p class="hint">注册后平台会分配唯一 UID。</p>':
- `<label class="field" for="authIdentity">${legacy?'旧登录名':'UID'}</label><input id="authIdentity" name="${legacy?'username':'uid'}" type="text" autocomplete="username" required maxlength="${legacy?30:21}" spellcheck="false" placeholder="${legacy?'输入升级前使用的登录名':'例如 TL00000001'}">`}
- <label class="field" for="authPassword">密码${reg?'（至少 8 位）':''}</label><input id="authPassword" name="password" type="password" autocomplete="${reg?'new-password':'current-password'}" ${reg?'minlength="8"':''} required maxlength="200" placeholder="输入密码">
- <button class="primary" type="submit">${reg?'注册':'登录'}</button></form>
- ${reg?'<p class="hint spaced">注册无需邀请码。加入比赛时，再输入房主提供的房间邀请码。</p>':`<p class="hint spaced">${legacy?'仅升级前的账号支持旧登录名；登录后可在大厅查看 UID。':'旧账号也已分配 UID，可先用原登录名登录查看。'}</p><button class="small" data-action="toggle-legacy-login">${legacy?'使用 UID 登录':'使用旧登录名'}</button>`}
- </section></div>`;
+ const reg=state.tab==='register',recovery=!!state.recoveryMode&&!reg,legacy=!!state.legacyLogin;
+ const heading=recovery?'使用恢复码重置密码':reg?'创建你的账号':'登录图灵实验室';
+ const tabs=recovery?'':'<div class="tabs"><button data-action="tab-login" class="'+(reg?'':'active')+'">已有账号登录</button><button data-action="tab-register" class="'+(reg?'active':'')+'">注册账号</button></div>';
+ const form=recovery
+  ? '<form data-form="account-recovery-reset"><label class="field" for="recoveryUid">UID</label><input id="recoveryUid" name="uid" type="text" autocomplete="username" maxlength="40" spellcheck="false" required placeholder="例如 TL00000001"><label class="field" for="recoveryCode">一次性恢复码</label><input id="recoveryCode" name="recovery_code" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="100" required placeholder="粘贴此前保存的恢复码"><label class="field" for="recoveryNewPassword">新密码（8～200 位）</label><input id="recoveryNewPassword" name="new_password" type="password" autocomplete="new-password" minlength="8" maxlength="200" required placeholder="输入新密码"><label class="field" for="recoveryConfirmPassword">确认新密码</label><input id="recoveryConfirmPassword" name="confirm_password" type="password" autocomplete="new-password" minlength="8" maxlength="200" required placeholder="再次输入新密码"><button class="primary" type="submit">重置密码</button></form>'
+  : '<form data-form="'+(reg?'register':'login')+'">'+
+    (reg?'<label class="field" for="authUsername">用户名</label><input id="authUsername" name="username" type="text" autocomplete="nickname" required maxlength="40" placeholder="请输入用户名。"><p class="hint">注册后平台会分配唯一 UID。</p>':
+    '<label class="field" for="authIdentity">'+(legacy?'旧登录名':'UID')+'</label><input id="authIdentity" name="'+(legacy?'username':'uid')+'" type="text" autocomplete="username" required maxlength="'+(legacy?30:21)+'" spellcheck="false" placeholder="'+(legacy?'输入升级前使用的登录名':'例如 TL00000001')+'">')+
+    '<label class="field" for="authPassword">密码'+(reg?'（至少 8 位）':'')+'</label><input id="authPassword" name="password" type="password" autocomplete="'+(reg?'new-password':'current-password')+'" '+(reg?'minlength="8"':'')+' required maxlength="200" placeholder="输入密码"><button class="primary" type="submit">'+(reg?'注册':'登录')+'</button></form>';
+ const help=recovery
+  ? '<p class="hint spaced">恢复码需要提前在个人中心生成并保存。没有保存有效恢复码的账号，请联系管理员人工处理。</p><button class="small" data-action="back-to-login">返回登录</button>'
+  : reg?'<p class="hint spaced">注册无需邀请码。加入比赛时，再输入房主提供的房间邀请码。</p>'
+  : '<p class="hint spaced">'+(legacy?'仅升级前的账号支持旧登录名；登录后可在大厅查看 UID。':'旧账号也已分配 UID，可先用原登录名登录查看。')+'</p><div class="buttonrow"><button class="small" data-action="toggle-legacy-login">'+(legacy?'使用 UID 登录':'使用旧登录名')+'</button><button class="small" data-action="toggle-account-recovery">忘记密码？使用恢复码</button></div>';
+ app.innerHTML='<div class="auth"><div class="intro"><div class="hero-mark">T.</div><div class="overline">HUMAN × AI / ANONYMOUS JUDGING</div><h1>在同一个房间里，<br>验证谁更像人类。</h1><p class="muted">支持真人裁判独立登录与 AI 裁判由房主手动转录；各裁判独立判断。AI 回答仍由房主手动录入；全部参赛者提交后统一公布回答。</p><div class="stat-row"><div class="stat">◈ 自由注册</div><div class="stat">◈ 匿名裁判包</div><div class="stat">◈ 完整轮次日志</div></div></div>'+
+  '<section class="card"><div class="overline">欢迎加入</div><h2 style="margin:7px 0 0">'+heading+'</h2>'+tabs+form+help+'</section></div>';
 }
 function renderLobby(){
  state.roomContextEpoch=(state.roomContextEpoch||0)+1;state.roomRefreshVersion=(state.roomRefreshVersion||0)+1;
@@ -1090,7 +1095,7 @@ function setProfileSection(section,{syncConversation=true}={}){
    toggleProfileNavigation(false);$('[data-action="profile-menu"]')?.focus({preventScroll:true});
   }
   if(section===state.profileSection)return;
-  state.profileSection=section;state.profileFocusTarget='';writeProfileHash();
+  state.accountRecoveryViewVersion=(state.accountRecoveryViewVersion||0)+1;state.profileSection=section;state.profileFocusTarget='';writeProfileHash();
   const active=app.querySelector('[data-profile-section].active');
   if(active){active.classList.remove('active');active.removeAttribute('aria-current');}
   const next=app.querySelector('[data-profile-section="'+section+'"]');
@@ -1110,6 +1115,46 @@ function applyProfileFocusTarget(){
   if(state.profileFocusTarget==='model-create')target.querySelector('input[name="name"]')?.focus({preventScroll:true});
   state.profileFocusTarget='';writeProfileHash();
 }
+
+function renderAccountRecoveryRegion(){
+ const region=$('#accountRecoveryRegion'),u=state.me?.user;if(!region||!u)return;
+ const status=state.accountRecoveryStatus,busy=!!state.accountRecoveryOperation;
+ if(!status){region.innerHTML='<h3>账号恢复</h3><p class="hint" role="status">正在加载恢复码状态…</p>';return;}
+ if(status.error){region.innerHTML='<h3>账号恢复</h3><p class="form-error" role="alert">'+esc(status.error)+'</p><button type="button" class="small" data-action="retry-account-recovery">重试</button>';return;}
+ const exists=!!status.has_code;
+ region.innerHTML='<h3>账号恢复</h3>'+
+  '<p class="hint">恢复码用于忘记密码时自行重置账号。恢复码长期有效，仅可消费一次；使用、重新生成、撤销、管理员重置密码或删除账号都会使旧码失效。完整恢复码只在生成成功后展示一次，遗失后无法再次查看。</p>'+
+  '<p class="hint">'+(exists?'当前已有有效恢复码，生成时间：'+esc(shortDate(status.created_at))+'。':'尚未生成恢复码。建议现在生成并离线保存。')+'</p>'+
+  '<label class="field" for="accountRecoveryCurrentPassword">当前密码（生成、轮换或撤销前验证）</label>'+
+  '<div aria-busy="'+String(busy)+'">'+
+  '<input id="accountRecoveryCurrentPassword" type="password" autocomplete="current-password" maxlength="200" placeholder="输入当前密码" '+(busy?'disabled':'')+'>'+
+  '<div class="buttonrow spaced"><button type="button" class="primary" data-action="recovery-generate" '+(busy?'disabled':'')+'>'+(busy?(state.accountRecoveryOperation.action==='recovery-generate'?'正在生成…':'正在处理…'):(exists?'重新生成恢复码':'生成恢复码'))+'</button>'+
+  (exists?'<button type="button" class="danger" data-action="recovery-revoke" '+(busy?'disabled':'')+'>'+(busy&&state.accountRecoveryOperation.action==='recovery-revoke'?'正在撤销…':'撤销恢复码')+'</button>':'')+'</div></div>';
+}
+async function loadAccountRecoveryStatus(){
+ const region=$('#accountRecoveryRegion');if(!region||!state.me?.user||state.accountRecoveryOperation)return;
+ const context=capturePersonalCenterContext(),version=++state.accountRecoveryRequestVersion;
+ try{
+  const result=await api('/api/me/recovery');
+  if(!isCurrentPersonalCenterContext(context)||version!==state.accountRecoveryRequestVersion||!$('#accountRecoveryRegion'))return;
+  state.accountRecoveryStatus=result;renderAccountRecoveryRegion();
+ }catch(error){
+  if(!isCurrentPersonalCenterContext(context)||version!==state.accountRecoveryRequestVersion)return;
+  state.accountRecoveryStatus={error:requestErrorMessage(error)};renderAccountRecoveryRegion();
+ }
+}
+function showOneTimeRecoveryCode(code,uid){
+ const region=$('#accountRecoveryRegion');if(!region)return;
+ const panel=document.createElement('section');panel.className='notice spaced';
+ const heading=document.createElement('strong');heading.textContent='恢复码只显示这一次';
+ const note=document.createElement('p');note.className='hint';note.textContent='请立即复制或手动保存下方完整凭证。刷新页面、切换账号或离开此页面后，平台不会再次展示原码。';
+ const field=document.createElement('textarea');field.id='accountRecoverySaveText';field.readOnly=true;field.rows=5;field.autocomplete='off';field.spellcheck=false;
+ field.value='图灵实验室账号恢复凭证\nUID：'+uid+'\n恢复码：'+code+'\n说明：此恢复码长期有效，仅可使用一次。请离线妥善保存；重新生成或撤销后旧码立即失效。';
+ const actions=document.createElement('div');actions.className='form-actions';
+ const copy=document.createElement('button');copy.type='button';copy.className='small primary';copy.dataset.action='recovery-copy';copy.textContent='复制保存凭证';
+ actions.append(copy);panel.append(heading,note,field,actions);region.append(panel);
+}
+
 function renderProfileContent(){
  const box=$('#profileContent'),u=state.me?.user;if(!box||!u)return;
  box.dataset.section=state.profileSection;
@@ -1128,6 +1173,7 @@ function renderProfileContent(){
      [['current_password','当前密码','current-password'],['new_password','新密码（8～200 位）','new-password'],['confirm_password','确认新密码','new-password']]
        .map(([name,label,autocomplete])=>'<label class="field" for="profile-'+name+'">'+label+'</label><input id="profile-'+name+'" name="'+name+'" type="password" autocomplete="'+autocomplete+'" maxlength="200" '+(autocomplete==='new-password'?'minlength="8" ':'')+'required value="'+esc(d[name]??'')+'">').join('')+
      '<div class="form-actions"><button class="primary" type="submit">修改密码并退出登录</button></div></form></section>'+
+     '<section id="accountRecoveryRegion" class="spaced"><h3>账号恢复</h3><p class="hint" role="status">正在加载恢复码状态…</p></section>'+
      '<section class="spaced"><h3>退出登录</h3><button class="danger" data-action="profile-logout">退出登录</button></section>'),
    points:()=>full('<h2>积分与流水</h2><div id="socialPoints" class="stat-row"></div><div id="pointsLedger" class="feed spaced"></div><button class="small" data-action="points-ledger">查看 / 刷新积分流水</button>'),
    users:renderAccounts,
@@ -1137,6 +1183,7 @@ function renderProfileContent(){
    messages:()=>full('<h2>私信</h2><div id="socialConversations" class="feed"></div><div id="dmPanel"></div>')
   };
 box.innerHTML=views[section]();
+ if(section==='basic'){if(state.accountRecoveryStatus)renderAccountRecoveryRegion();else loadAccountRecoveryStatus();}
  updateProfileName();renderFriendSearchResult();refreshSocialPanel();renderPointsLedger();applyProfileFocusTarget();
 }
 function renderPersonalCenter(){
@@ -1768,10 +1815,87 @@ app.addEventListener('click',async e=>{const b=e.target.closest('[data-action]')
     state.friendSearchOpen=!state.friendSearchOpen;state.profileFocusTarget=state.friendSearchOpen?'friend-search':'';renderProfileContent();
    }
   if(action==='profile-logout')await logout();
+  if(action==='toggle-account-recovery'){state.recoveryMode=true;state.tab='login';state.legacyLogin=false;renderAuth();}
+  if(action==='back-to-login'){state.recoveryMode=false;state.tab='login';renderAuth();}
+  if(action==='retry-account-recovery'){
+   if(state.accountRecoveryOperation)return;
+   state.accountRecoveryStatus=null;renderAccountRecoveryRegion();await loadAccountRecoveryStatus();
+  }
+  if(action==='recovery-copy'){
+   if(state.accountRecoveryOperation)return;
+   const field=$('#accountRecoverySaveText');if(!field)throw new Error('当前没有可复制的恢复凭证。');
+   try{await navigator.clipboard.writeText(field.value);toast('恢复凭证已复制，请离线妥善保存。');}
+   catch{field.focus();field.select();toast('复制失败，请手动选中下方完整凭证并复制。');}
+  }
+  if(action==='recovery-generate'||action==='recovery-revoke'){
+   if(state.accountRecoveryOperation)return;
+   const password=$('#accountRecoveryCurrentPassword')?.value||'';
+   if(!password){toast('请先输入当前密码。');$('#accountRecoveryCurrentPassword')?.focus();return;}
+   if(action==='recovery-generate'&&state.accountRecoveryStatus?.has_code&&!confirm('重新生成会立即使旧恢复码失效。继续？'))return;
+   if(action==='recovery-revoke'&&!confirm('撤销后当前恢复码立即失效，且无法恢复。确定继续？'))return;
+   const operation={
+    id:++state.accountRecoveryOperationVersion,
+    action,
+    context:capturePersonalCenterContext(),
+    viewVersion:state.accountRecoveryViewVersion
+   };
+   state.accountRecoveryOperation=operation;
+   state.accountRecoveryRequestVersion++;
+   renderAccountRecoveryRegion();
+   let applied=false,staleResponse=false;
+   try{
+    const result=action==='recovery-generate'
+     ?await api('/api/me/recovery',{method:'POST',body:{current_password:password}})
+     :await api('/api/me/recovery',{method:'DELETE',body:{current_password:password}});
+    const current=state.accountRecoveryOperation===operation&&
+     isCurrentPersonalCenterContext(operation.context)&&
+     state.profileSection==='basic'&&
+     state.accountRecoveryViewVersion===operation.viewVersion;
+    if(!current){staleResponse=true;return;}
+    state.accountRecoveryStatus=action==='recovery-generate'
+     ?{has_code:true,created_at:result.created_at}
+     :{has_code:false,created_at:null};
+    renderAccountRecoveryRegion();
+    if(action==='recovery-generate'){showOneTimeRecoveryCode(result.recovery_code,state.me.user.uid);toast('恢复码已生成，请立即保存。');}
+    else toast(result.revoked?'恢复码已撤销。':'当前没有有效恢复码。');
+    applied=true;
+   }catch(error){
+    const current=state.accountRecoveryOperation===operation&&
+     isCurrentPersonalCenterContext(operation.context)&&
+     state.profileSection==='basic'&&
+     state.accountRecoveryViewVersion===operation.viewVersion;
+    if(current)toast(requestErrorMessage(error));
+    else staleResponse=true;
+   }finally{
+    if(state.accountRecoveryOperation===operation){
+     state.accountRecoveryOperation=null;
+     if(applied){
+      const region=$('#accountRecoveryRegion');
+      region?.querySelector('[aria-busy]')?.setAttribute('aria-busy','false');
+      const passwordField=$('#accountRecoveryCurrentPassword');
+      if(passwordField)passwordField.disabled=false;
+      const generateButton=region?.querySelector('[data-action="recovery-generate"]');
+      if(generateButton){
+       generateButton.disabled=false;
+       generateButton.textContent=state.accountRecoveryStatus?.has_code?'重新生成恢复码':'生成恢复码';
+      }
+      const revokeButton=region?.querySelector('[data-action="recovery-revoke"]');
+      if(revokeButton){revokeButton.disabled=false;revokeButton.textContent='撤销恢复码';}
+     }
+     if(staleResponse&&isCurrentPersonalModelAccountContext(operation.context))state.accountRecoveryStatus=null;
+     if(!applied&&isCurrentPersonalModelAccountContext(operation.context)&&
+        location.hash.startsWith('#profile')&&state.profileSection==='basic'){
+      if(staleResponse)loadAccountRecoveryStatus();
+      else renderAccountRecoveryRegion();
+     }
+    }
+   }
+   return;
+  }
   if(action==='retry-profile-account')await refreshProfileAccount();
   if(action==='retry-profile-section')await retryProfileSection();
 
-  if(action==='tab-login'||action==='tab-register'){state.tab=action==='tab-login'?'login':'register';renderAuth()}
+  if(action==='tab-login'||action==='tab-register'){state.recoveryMode=false;state.tab=action==='tab-login'?'login':'register';renderAuth()}
   if(action==='toggle-legacy-login'){state.legacyLogin=!state.legacyLogin;renderAuth()}
   if(action==='copy-uid'){if(!b.dataset.uid)throw new Error('UID 不可用');await navigator.clipboard.writeText(b.dataset.uid);toast('UID 已复制')}
   if(action==='dm-open'){setProfileSection('messages',{syncConversation:false});await openDm(b.dataset.uid);}
@@ -2122,6 +2246,16 @@ app.addEventListener('submit',async e=>{const form=e.target.closest('form[data-f
    }
    return;
   }
+  if(type==='account-recovery-reset'){
+   if(data.new_password!==data.confirm_password)throw new Error('两次输入的新密码不一致。');
+   await api('/api/account-recovery/reset',{method:'POST',body:{
+    uid:String(data.uid||'').trim(),recovery_code:String(data.recovery_code||''),
+    new_password:data.new_password,confirm_password:data.confirm_password
+   }});
+   if(!formCurrent())return;
+   state.recoveryMode=false;state.tab='login';state.legacyLogin=false;renderAuth();
+   toast('密码已恢复，请使用新密码登录。');return;
+  }
   if(type==='login'){
    const login=await api('/api/login',{method:'POST',body:data});
    try{
@@ -2147,7 +2281,7 @@ app.addEventListener('submit',async e=>{const form=e.target.closest('form[data-f
    if(data.new_password!==data.confirm_password)throw new Error('两次输入的新密码不一致。');
    if(!confirm('修改密码后，当前账号的所有登录会话都会失效。确定继续？'))return;
    const result=await api('/api/me/password',{method:'POST',body:data});
-   if(result.signed_out&&accountCurrent()){finishSignOut();toast('密码已修改，请重新登录。');}return;
+   if(result.signed_out&&accountCurrent()){finishSignOut();toast(result.recovery_code_preserved?'密码已修改，请重新登录。原恢复码仍有效，如需更新可在账号设置中轮换。':'密码已修改，请重新登录。建议登录后生成并保存恢复码。');}return;
   }
   if(type==='model-operation-filters'){
     const context=capturePersonalCenterContext();
