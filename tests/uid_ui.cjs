@@ -46,13 +46,50 @@ async function settleHoverStyle(locator) {
   });
 }
 
+async function settleHoverBaseline(locator) {
+  // View entry uses Element.animate(), not CSSTransition. Wait for finite
+  // animations on the target and its ancestors, without disabling motion or
+  // waiting on unrelated infinite background effects. Also let scroll/layout settle.
+  await locator.evaluate(async el => {
+    const deadline = performance.now() + 5000;
+    let previous = null, stableFrames = 0, active = [];
+    while (performance.now() < deadline) {
+      await new Promise(resolve => requestAnimationFrame(resolve));
+      if (!el.isConnected) throw new Error('hover baseline target was detached');
+      const chain = [];
+      for (let node = el; node; node = node.parentElement) chain.push(node);
+      active = chain.flatMap(node => node.getAnimations()).filter(animation =>
+        animation.effect && Number.isFinite(animation.effect.getComputedTiming().endTime) &&
+        (animation.pending || animation.playState === 'running'));
+      const rect = el.getBoundingClientRect();
+      const sample = [rect.x, rect.y, rect.width, rect.height,
+        ...chain.flatMap(node => [node.scrollLeft, node.scrollTop, getComputedStyle(node).transform]),
+        window.scrollX, window.scrollY];
+      if (active.length === 0 && previous &&
+          sample.every((value, index) => value === previous[index])) {
+        if (++stableFrames >= 2) return;
+      } else {
+        stableFrames = 0;
+      }
+      previous = sample;
+    }
+    throw new Error('hover baseline did not settle: ' + JSON.stringify({
+      sample: previous, animations: active.map(a => ({
+        type: a.constructor.name, state: a.playState, currentTime: a.currentTime,
+        endTime: a.effect.getComputedTiming().endTime
+      }))
+    }));
+  });
+}
+
 async function prepareHover(page, locator) {
   await locator.waitFor({ state: 'visible' });
-  // An oversized panel may be scrolled by Playwright's hover action. Center it
-  // first without a smooth-scroll animation, while keeping real CSS hover intact.
-  await locator.evaluate(el => el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' }));
   await page.mouse.move(0, 0);
-  await settleHoverStyle(locator);
+  // Center only after the view entry animation completes; otherwise the
+  // animated transform can affect the requested scroll position.
+  await settleHoverBaseline(locator);
+  await locator.evaluate(el => el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' }));
+  await settleHoverBaseline(locator);
   assert.equal(await locator.evaluate(el => el.matches(':hover')), false, 'hover 前鼠标应在目标之外');
 }
 
