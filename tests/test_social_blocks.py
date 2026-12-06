@@ -473,8 +473,9 @@ def test_block_does_not_change_room_membership_or_judge_anonymity(env):
 
 def test_block_does_not_change_room_owner_or_admin_management_permissions(env):
     _, _, admin, users = env
-    player, owner = users[0], users[1]
-    _, owner_uid = make_friends(player, owner)
+    player, _ = users[0]
+    owner, owner_uid = users[1]
+    make_friends(player, owner)
     admin_uid = admin.get("/api/me").json()["user"]["uid"]
 
     room = post(owner, "/api/rooms", {"title": "拉黑不影响比赛管理权限"})
