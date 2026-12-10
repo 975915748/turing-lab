@@ -113,7 +113,7 @@
           <h3>收到的邀请</h3>
           <div class="community-list">
             ${received.map(item => `
-              <article class="feed-item">
+              <article class="row">
                 <div class="label-line">
                   <strong>${esc(item.inviter_name)} 邀请你加入「${esc(item.room_title)}」</strong>
                   <span class="pill">${item.role === 'judge' ? '真人裁判' : '参赛者'}</span>
@@ -365,7 +365,7 @@ ${esc(value)}</textarea><p id="${id}Count" class="hint" data-public-description-
       (rows.length ? rows.map(item => {
       const category = categories.find(entry => entry.id === item.category)?.name || item.category;
       return `
-      <article class="feed-item community-question-item">
+      <article class="row community-question-item">
         <div class="label-line"><div><strong>${esc(item.title)}</strong><div class="tiny muted">${esc(category)}</div></div><button class="small" type="button" data-community-action="question-fill" data-id="${esc(item.id)}">填入问题</button></div>
         <p class="community-question-text">${esc(item.text)}</p>
         <div class="community-tags">${(item.tags || []).map(tag => `<span class="pill">${esc(tag)}</span>`).join('')}</div>
@@ -393,7 +393,7 @@ ${esc(value)}</textarea><p id="${id}Count" class="hint" data-public-description-
     }
     const categories = inviteState.questionData?.categories || [];
     const html = `
-      <div class="community-question-bank">
+      <div class="section community-question-bank">
         <div class="label-line"><strong>出题灵感库</strong><button class="small" type="button" data-community-action="question-close">收起</button></div>
         <div class="community-question-filters">
           <label for="questionBankCategory">题目分类</label>

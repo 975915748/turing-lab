@@ -171,20 +171,49 @@ def test_grain_overlay_is_non_interactive_and_has_a_dark_theme_variant():
     assert "background-blend-mode: soft-light;" in card
 
 
-def test_cards_use_paper_relief_without_pointer_tilt_state():
+def test_only_explicitly_interactive_cards_lift_on_hover():
     css = DIMENSION_CSS.read_text(encoding="utf-8")
     js = (ROOT / "static" / "dimension-ui.js").read_text(encoding="utf-8")
     base_card = _rule_body(css, ".card")
-    hover_card = _rule_body(css, ".card:hover")
+    hover_card = _rule_body(css, ".card.interactive:hover")
+    focus_card = _rule_body(css, ".card:focus-within")
 
     assert "dimension-card-tilting" not in css
     assert "dimension-card-tilting" not in js
     assert "rotateX" not in css
     assert "rotateY" not in css
-    assert "transform: translateY(0);" in base_card
-    assert "inset 0 1px 0" in base_card
+    assert "transform:" not in base_card
+    assert ".card:hover" not in css
+    assert ".card:focus-within" in css
     assert "transform: translateY(-2px);" in hover_card
     assert "inset 0 -2px 0" in hover_card
+    assert "box-shadow:" in focus_card
+
+
+def test_tool_sections_and_rows_do_not_inherit_card_decoration():
+    css = DIMENSION_CSS.read_text(encoding="utf-8")
+    section = _rule_body(css, ".section")
+    row = _rule_body(css, ".row")
+
+    assert "background: transparent;" in section
+    assert "box-shadow: none;" in section
+    assert "border-top: 1px solid var(--line);" in section
+    assert "display: block;" in row
+    assert "background: transparent;" in row
+    assert "border-bottom: 1px solid var(--line2);" in row
+    assert ".row.member-management-row" in css
+    assert ".section:hover" not in css
+    assert ".row:hover" not in css
+    assert ".section h2::before" in css
+    assert ".section h3::before" in css
+
+
+def test_disclosure_hover_is_limited_to_its_summary():
+    css = DIMENSION_CSS.read_text(encoding="utf-8")
+    hover = _rule_body(css, "details.interactive > summary:hover")
+    assert "background-color:" in hover
+    assert "transform:" not in hover
+    assert "details.interactive > summary:focus-visible" in css
 
 
 def test_room_subview_drives_the_matching_geometry_node():
@@ -400,3 +429,16 @@ def test_dark_theme_uses_saturated_gold_for_nonsemantic_accents():
     assert "--cobalt: #f2b01e;" in dark
     assert "--line-strong: rgba(242, 176, 30, .58);" in dark
     assert "--success: #95c6a9;" in dark
+
+
+
+def test_community_question_bank_and_lists_use_section_rows():
+    css = DIMENSION_CSS.read_text(encoding="utf-8")
+    community = (ROOT / "static" / "community.js").read_text(encoding="utf-8")
+
+    assert ".community-question-bank {" not in css
+    assert '<div class="section community-question-bank">' in community
+    assert '<article class="row community-question-item">' in community
+    assert 'class="row"' in community
+    assert 'data-community-action="question-fill"' in community
+    assert 'data-community-action="invite-accept"' in community
