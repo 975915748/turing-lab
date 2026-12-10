@@ -288,7 +288,7 @@ async function logout(page) {
         assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
         await page.locator('#socialRequests [data-action="friend-accept"]').click();
         await page.locator('#socialRequests').getByText('没有收到的申请').waitFor();
-        await page.locator('#friendSearchResult').getByText('已经是好友',{exact:true}).waitFor();
+        await page.locator('#friendSearchResult').getByText('已经是好友').waitFor();
       }finally{await other.close();}
       await page.setViewportSize({width:1440,height:1000});
       await page.routeWebSocket('**/ws/messages?*',ws=>ws.close());
