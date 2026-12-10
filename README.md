@@ -1,10 +1,12 @@
 # 图灵实验室
 
-多人在线图灵测试主持台 · 项目说明与使用指南
+多人在线图灵测试平台 · 项目说明与使用指南
 
-图灵实验室是一个支持多人参赛、独立裁判和匿名揭晓的在线图灵测试平台。真人与模型 AI 可以共同参赛，真人裁判和 AI 裁判分别提交问题与最终判断；平台还提供房间公共聊天、好友关系、一对一私信、账号积分、个人模型 API 配置及调用记录。
+图灵实验室是一个支持多人参赛、独立裁判和匿名揭晓的在线图灵测试平台。真人与模型 AI 可以共同参赛，真人裁判和 AI 裁判分别提交问题与最终判断；平台还提供房间公共聊天、好友关系与拉黑、一对一私信、账号积分、一次性账号恢复码、个人模型 API 配置及调用记录。
 
 本文以仓库 `main` 分支当前代码为准。生产站点实际可用功能取决于 Railway 当前部署的提交；`main` 中尚未部署的更新不会自动出现在生产网站。历史升级记录保留在仓库的 `UPGRADE_*.md` 文件中；历史文档中的旧界面步骤不应代替本指南。
+
+[在线使用](https://turing-lab-web-production.up.railway.app/) · [账号与恢复码](#1-账号注册与登录) · [比赛流程](#3-比赛流程) · [模型 API](#5-个人中心与模型-api) · [好友与拉黑](#6-好友私信与账号积分) · [部署与备份](#9-部署备份与历史文档)
 
 ## 项目概览
 
@@ -12,8 +14,17 @@
 - **真人与 AI 裁判**：支持独立裁判提交问题和最终判断，也保留外部裁判问题的手动录入流程。
 - **模型 AI**：通过 OpenAI Chat Completions 兼容接口生成参赛者回答、裁判问题和最终判断；模型配置归个人账号所有，API Key 在服务器端加密保存。
 - **比赛执行**：服务端持久化开局工作流、席位模型任务和单轮 deadline；浏览器刷新或断线不会取消已接受的工作流。
-- **社交功能**：房间公共聊天、好友申请与备注、一对一私信、未读计数和账号积分流水。
+- **账号与社交**：唯一 UID、一次性恢复码、好友申请与备注、双向社交拒收、一对一私信、未读计数和账号积分流水。
+- **页面组织**：顶栏提供大厅、当前房间和个人中心入口；房间按比赛、席位、管理分组，个人中心按账号、模型 API、社交分组。普通内容使用轻量分区和列表，模型配置等对象可独立折叠。
+- **数据维护**：提供 SQLite 一致性备份、快照校验和恢复到独立候选文件的命令行工具；生产定时备份需另行配置。
 - **部署方式**：Docker 镜像部署到 Railway；当前 SQLite 与工作流执行模型要求单实例、单 Uvicorn worker。
+
+## 近期已合并更新
+
+- [PR33：数据库备份与恢复](https://github.com/975915748/turing-lab/pull/33)：支持备份包含已提交 WAL 数据的一致性快照、完整性校验和独立候选文件恢复。
+- [PR34：工具区视觉整理](https://github.com/975915748/turing-lab/pull/34)：个人中心、房间工具区、邀请及题库使用更轻的分区与列表；普通内容不再悬停上浮，按钮和折叠控件保留交互反馈。
+- [PR35：基础拉黑](https://github.com/975915748/turing-lab/pull/35)：好友、UID 搜索和私信提供拉黑入口；任一方向拉黑均阻断双方新的申请、私信及房间邀请，保留只读历史。
+- [PR36：一次性恢复码](https://github.com/975915748/turing-lab/pull/36)：账号设置支持生成、轮换与撤销恢复码，忘记密码时可凭 UID 和有效恢复码重置。
 
 ## 技术栈与代码结构
 
@@ -32,7 +43,9 @@
 | 路径 | 职责 |
 |---|---|
 | `app.py` | FastAPI 应用入口、账号与房间业务、比赛流程、房间 WebSocket 和数据库访问 |
-| `social.py` | 好友关系、好友申请、备注、私信、账号 WebSocket 和社交数据接口 |
+| `social.py` | 好友关系、好友申请、备注、拉黑、私信、房间邀请、账号 WebSocket 和社交数据接口 |
+| `account_recovery.py` | 一次性恢复码生成与校验、密码恢复、请求与失败次数限制 |
+| `scripts/backup_sqlite.py` | SQLite 一致性备份、快照校验和恢复到新候选文件 |
 | `points.py` | 连胜奖励计算、积分变化和比赛积分结算 |
 | `model_api.py` | OpenAI 兼容模型请求、Base URL 校验和 API Key 加解密 |
 | `match_orchestration.py` | SQLite 持久化轮次工作流的单进程 worker |
@@ -220,9 +233,11 @@ deadline 到达后，服务器拒绝新的真人回答、手动 AI 回答和自�
 
 所有登录用户（普通用户、真人裁判、房主和全站管理员）都可以从顶栏“个人中心”进入，不需要先创建或加入房间。房间内不再重复放置个人中心入口；“退出登录”只在“账号设置”中提供。
 
-### 基本资料与密码
+### 账号设置与个人中心导航
 
-- 在“个人中心 → 账号设置”同一页面修改名字、修改密码或退出登录；“积分与流水”保留独立入口。
+- **账号**：“账号设置”集中修改名字、修改密码、管理恢复码和退出登录；“积分与流水”保留独立入口。全站管理员另有“用户管理 → 用户列表”入口。
+- **模型 API**：“模型配置”维护个人配置，“调用记录”查看请求状态与用量。
+- **社交**：“好友”集中好友列表、UID 搜索、申请和折叠黑名单；“私信”查看会话及未读消息。
 - UID 只读且可复制；名字可修改，允许重名。保存后当前 `username` 与 `display_name` 会同步为同一个新名字；UID、房间归属和历史快照中的固定署名不变。
 - 旧账号原有的 `legacy_username` 独立保留，仍可通过“使用旧登录名”登录；修改当前名字不会迁移、覆盖或删除旧登录名。
 - 修改密码需要输入当前密码、新密码和确认密码。新密码长度为 8～200 字符。
@@ -262,7 +277,7 @@ deadline 到达后，服务器拒绝新的真人回答、手动 AI 回答和自�
 
 ### 模型调用记录与用量
 
-个人中心的“个人模型 API”区域下方提供可折叠的“模型调用记录”，仅显示当前账号拥有的模型配置所产生的调用，包括本人连接测试，以及房间管理者 / 全站管理员触发的比赛调用。
+在“个人中心 → 模型 API → 调用记录”独立页面查看当前账号拥有的模型配置所产生的调用，包括本人连接测试，以及房间管理者 / 全站管理员触发的比赛调用。
 
 每条记录显示：
 
@@ -334,7 +349,7 @@ AI 席位页按目标席位显示模型任务。状态含义：
 
 - 可从好友列表、UID 搜索结果或私信会话拉黑账号；本人黑名单在好友页的折叠区分页管理。
 - 拉黑关系由发起方单独管理，但任一方向存在拉黑时，双方都不能新发好友申请、私信或房间邀请，也不能接受此前待处理的申请和邀请。
-- 拉黑会解除双方好友关系，并使双方待处理好友申请、房间邀请失效。既有私信正文保留，只能查看；解除拉黑不会自动恢复好友、申请或邀请，重新成为好友后才能继续私信。
+- 拉黑会解除双方好友关系、删除双方各自保存的好友备注，并使双方待处理好友申请、房间邀请失效。既有私信正文保留，只能查看；解除拉黑不会自动恢复好友、申请或邀请，重新成为好友后才能继续私信。
 - 被拉黑方只会收到通用不可操作反馈，不会看到对方的黑名单。解除自己的拉黑不会替对方解除另一方向的限制。
 - 拉黑不踢出已有房间，不改变房间公共聊天、比赛权限、裁判匿名、问题 / 回答 / 判决或积分；房间管理问题仍按房间现有管理权限处理。
 
@@ -430,23 +445,49 @@ python -m pytest -q
 
 - [A/B 人工验收入口](docs/tasks/2026-12-04-ui-navigation-ab-manual-acceptance.md)：第二批导航重构的人工操作路径（有房间上下文 / 无房间上下文）。
 - `tests/test_uid_ui.py`：账号注册与 UID、真人裁判加入、个人模型配置、人设和问题入口、模型调用记录、好友私信、积分、全站导航、大厅信息排序、个人中心资源页合并，以及账号切换和页面导航竞态。
-- `tests/test_account_recovery.py`、`tests/test_account_recovery_ui.py`：一次性恢复码 API、并发消费、限流、会话撤销和真实浏览器生成 / 保存 / 恢复流程。
+- `tests/test_account_recovery_ui.py`：一次性恢复码的真实浏览器生成、复制 / 保存、轮换、撤销与密码恢复流程。
+- `tests/test_community_features_ui.py`：好友房间邀请、公开大厅及出题灵感库。
+- `tests/test_room_seat_removal_ui.py`：移除 AI 席位后，裁判仍可查看其历史回答。
 - `tests/test_social_blocks_ui.py`：好友页、UID 搜索、私信会话拉黑入口、历史只读、WebSocket 断线重连补拉、社区邀请控件刷新、备注 / 搜索 / 私信草稿保留、账号切换隔离及房主 / 管理员权限保持。
 - `tests/test_model_config_ui.py`：模型配置交互和模型问题生成流程。
 - `tests/test_host_ui.py`：房主操作和房间删除。
 - `tests/test_room_departures_ui.py`：退赛、退房、关闭确认、返回大厅和再次开赛。
 
-后端与业务回归还覆盖房间公共聊天和个人中心（`tests/test_chat_personal_center.py`）、好友与私信接口（`tests/test_social_points.py`、`tests/test_social_blocks.py`）、积分计算（`tests/test_points.py`）、账号与锁名（`tests/test_uid_accounts.py`、`tests/test_name_lock.py`）、裁判和比赛流程（`tests/test_flow.py`、`tests/test_human_judge_self_service.py`、`tests/test_mixed_judges.py`、`tests/test_multi_judge.py`、`tests/test_match_readiness.py`、`tests/test_round_workflows.py`）、模型 API 与任务（`tests/test_model_api.py`、`tests/test_model_operations.py`）、人设（`tests/test_seat_personas.py`）、房间管理（`tests/test_room_delete.py`、`tests/test_room_departures.py`、`tests/test_room_hosts.py`），以及文案和 Docker 打包检查（`tests/test_copy_cleanup.py`、`tests/test_docker_package.py`）；本地人工验收账号创建、好友关系幂等性、隔离保护和清理（`tests/test_seed_test_accounts.py`）。
+后端与业务回归还覆盖账号恢复（`tests/test_account_recovery.py`）、SQLite 备份恢复（`tests/test_backup_sqlite.py`）、房间公共聊天和个人中心（`tests/test_chat_personal_center.py`）、好友与私信接口（`tests/test_social_points.py`、`tests/test_social_blocks.py`）、积分计算（`tests/test_points.py`）、账号与锁名（`tests/test_uid_accounts.py`、`tests/test_name_lock.py`）、裁判和比赛流程（`tests/test_flow.py`、`tests/test_human_judge_self_service.py`、`tests/test_mixed_judges.py`、`tests/test_multi_judge.py`、`tests/test_match_readiness.py`、`tests/test_round_workflows.py`）、模型 API 与任务（`tests/test_model_api.py`、`tests/test_model_operations.py`）、人设（`tests/test_seat_personas.py`）、房间管理（`tests/test_room_delete.py`、`tests/test_room_departures.py`、`tests/test_room_hosts.py`），以及文案和 Docker 打包检查（`tests/test_copy_cleanup.py`、`tests/test_docker_package.py`）；本地人工验收账号创建、好友关系幂等性、隔离保护和清理（`tests/test_seed_test_accounts.py`）。
 
-不准备运行浏览器验收时，可排除以下浏览器测试入口，只运行其余 pytest 测试：
+不准备运行浏览器验收时，可按文件名排除全部 `*_ui.py` 浏览器测试入口，运行其余 pytest 测试：
 
 ```powershell
-python -m pytest -q --ignore=tests/test_uid_ui.py --ignore=tests/test_host_ui.py --ignore=tests/test_model_config_ui.py --ignore=tests/test_room_departures_ui.py --ignore=tests/test_social_blocks_ui.py --ignore=tests/test_account_recovery_ui.py
+python -m pytest -q --ignore-glob="tests/*_ui.py"
 ```
 
 GitHub Actions 的 `.github/workflows/tests.yml` 会检查前端及浏览器测试脚本的 JavaScript 语法，安装 Chromium 并运行完整的 `python -m pytest -q`，随后构建生产 Docker 镜像并验证运行时模块导入。CI 使用 Chromium 默认通道，不依赖 Microsoft Edge.
 
-## 9. 部署与历史文档
+## 9. 部署、备份与历史文档
+
+### Railway 部署
+
+生产服务使用 `main` 分支、Docker 构建、单实例和单 Uvicorn worker；SQLite 位于持久卷的 `/app/data/game.sqlite3`。发布时先检查未合并 PR，再确认要部署的提交。部署后核对 Railway 的提交与成功状态，并访问公网首页和 `/api/health`，不能只以代码合并成功作为上线依据。
+
+更新已有服务时沿用原数据卷和 `MODEL_CREDENTIAL_KEY`。部署排错不应删除数据卷、重新初始化数据库、覆盖数据库文件或擅自重置管理员密码。
+
+### SQLite 备份与恢复
+
+`scripts/backup_sqlite.py` 提供 `backup`、`verify` 和 `restore` 三个子命令。在仓库根目录查看参数：
+
+```powershell
+python scripts/backup_sqlite.py --help
+```
+
+- `backup --source <数据库文件> --output-dir <备份目录>`：通过 SQLite Backup API 在线生成一致性快照，包含已提交 WAL 数据；不会覆盖已有备份。
+- `verify --source <快照文件>`：检查快照完整性与外键，输出大小、表数量和 SHA-256 等校验信息，不输出业务记录。
+- `restore --source <快照文件> --destination <新候选文件>`：恢复到尚不存在的独立候选文件，不直接覆盖活动数据库。正式切换数据库前应安排停写、备份当前状态并保留回退材料。
+
+备份目标与源库必须位于互不包含的目录树。生产副本还需要独立保存位置和访问控制；同卷迁移副本不能代替独立备份。恢复加密的模型凭据时须保留原 `MODEL_CREDENTIAL_KEY`。工具已合并不代表生产环境已配置定时备份；频率、保留与存储费用需另行确定。
+
+操作步骤与恢复核对项见 [SQLite 备份与恢复操作手册](docs/operations/2026-12-05-backup-recovery-check.md)。当前比赛记录仍按场次清理，需要长期留存时请提前导出 Log；尚未提供跨场次长期比赛档案。
+
+### 运维与历史资料
 
 - Railway 首次部署、现有生产环境升级、数据卷备份和回退：见 [RAILWAY_部署说明.md](RAILWAY_部署说明.md)。
 - 历史升级记录：[v1.3](UPGRADE_v1.3.md)、[v1.4](UPGRADE_v1.4.md)、[v1.5](UPGRADE_v1.5.md)、[v1.5.1](UPGRADE_v1.5.1.md)、[v1.6.0](UPGRADE_v1.6.0.md)。
