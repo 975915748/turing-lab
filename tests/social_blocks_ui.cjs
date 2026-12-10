@@ -84,17 +84,25 @@ async function openProfile(page, uid, section) {
     page.on('dialog', dialog => dialog.accept());
     await openProfile(page, uidA, 'friends');
 
-    const friendRow = page.locator('#socialFriends .feed-item').filter({ hasText: uidB });
+    const friendRow = page.locator('#socialFriends > div').filter({ hasText: uidB });
+    await friendRow.waitFor({ state: 'visible' });
+    assert.equal(await friendRow.evaluate(el => el.classList.contains('row') && !el.classList.contains('feed-item')), true,
+      'friend rows retain the flat PR34 list layout and PR35 block controls');
     await friendRow.locator('[data-action="social-block"]').click();
     await friendRow.waitFor({ state: 'detached' });
     const blockDetails = page.locator('#socialBlockDetails');
     if (!(await blockDetails.evaluate(el => el.open))) await blockDetails.locator('summary').click();
     await page.locator('#socialBlocks').getByText(uidB, { exact: true }).waitFor();
+    assert.equal(await page.locator('#socialBlocks > .row').filter({ hasText: uidB }).count(), 1,
+      'blacklist entries use the flat list layout');
 
     await page.locator('[data-action="toggle-friend-search"]').click();
     const searchInput = page.locator('form[data-form="friend-search"] input[name="uid"]');
     await searchInput.fill(uidC);
     await page.locator('form[data-form="friend-search"] button[type="submit"]').click();
+    await page.locator('#friendSearchResult [data-action="social-block"]').waitFor({ state: 'visible' });
+    assert.equal(await page.locator('#friendSearchResult > .row').count(), 1,
+      'UID search results retain the flat list layout with block controls');
     await page.locator('#friendSearchResult [data-action="social-block"]').click();
     await page.locator('#socialBlocks').getByText(uidC, { exact: true }).waitFor();
 
@@ -117,7 +125,7 @@ async function openProfile(page, uid, section) {
     await page.waitForFunction(() => state.dmSocket?.__sessionReady === true);
     await page.waitForFunction(() => window.__communityRefreshCount > 0);
     await page.locator('#socialBlocks').getByText(uidE, { exact: true }).waitFor();
-    const dRowAfterRefresh = page.locator('#socialFriends .feed-item').filter({ hasText: uidD });
+    const dRowAfterRefresh = page.locator('#socialFriends > div').filter({ hasText: uidD });
     await dRowAfterRefresh.getByText('跨会话刷新后保留的备注', { exact: true }).waitFor();
     assert.equal(await searchInput.inputValue(), uidE, 'social refresh must preserve the UID search draft');
 
@@ -183,6 +191,9 @@ async function openProfile(page, uid, section) {
     assert.equal(await page.locator('#socialBlocks').getByText(uidE, { exact: true }).count(), 0);
 
     assert.deepEqual(pageErrors, []);
+    const fs = require('node:fs');
+    fs.mkdirSync('artifacts', { recursive: true });
+    await page.screenshot({ path: 'artifacts/social-blocks-merged-friends.png', fullPage: true });
     console.log('Friend, search and DM block controls; private block list; read-only history; reconnect catch-up; note/search/DM draft preservation; account-switch and third-party isolation: passed');
   } finally {
     for (const context of contexts) await context.close().catch(() => {});

@@ -227,15 +227,15 @@ function renderLobby(){
  const isAdmin=!!state.me?.user?.is_admin;
  const rooms=state.me.rooms||[],completed=state.me.finished_rooms||[];
  const identity=esc(state.me.user.display_name),uid=esc(state.me.user.uid);
- const roomRows=rooms.map(r=>'<article class="lobby-room-row"><div class="lobby-room-title"><div class="overline">ROOM '+esc(r.id)+'</div><h3>'+esc(r.title)+'</h3></div><div class="lobby-room-meta"><span class="pill '+(r.status==='finished'?'ok':r.status==='closed'?'':'warn')+'">'+(r.status==='closed'?'房间已关闭':r.status==='finished'?'比赛已结束':'第 '+esc(r.current_round)+' 轮进行中')+'</span><span class="pill">'+(r.role==='judge'?'真人裁判席':r.role==='owner'?'房主':'参赛者')+'</span></div><div class="lobby-room-actions"><button data-action="open" data-id="'+esc(r.id)+'">进入房间 →</button>'+(r.can_manage?'<details class="lobby-more"><summary>更多</summary><button class="small danger" data-action="delete-room" data-id="'+esc(r.id)+'" data-match="'+esc(r.match_number)+'">删除房间</button></details>':'')+'</div></article>').join('');
+ const roomRows=rooms.map(r=>'<article class="lobby-room-row"><div class="lobby-room-title"><div class="overline">ROOM '+esc(r.id)+'</div><h3>'+esc(r.title)+'</h3></div><div class="lobby-room-meta"><span class="pill '+(r.status==='finished'?'ok':r.status==='closed'?'':'warn')+'">'+(r.status==='closed'?'房间已关闭':r.status==='finished'?'比赛已结束':'第 '+esc(r.current_round)+' 轮进行中')+'</span><span class="pill">'+(r.role==='judge'?'真人裁判席':r.role==='owner'?'房主':'参赛者')+'</span></div><div class="lobby-room-actions"><button data-action="open" data-id="'+esc(r.id)+'">进入房间 →</button>'+(r.can_manage?'<details class="lobby-more interactive"><summary>更多</summary><button class="small danger" data-action="delete-room" data-id="'+esc(r.id)+'" data-match="'+esc(r.match_number)+'">删除房间</button></details>':'')+'</div></article>').join('');
  const myMatches=rooms.length?'<section id="lobbyMyMatches" class="lobby-room-section"><div class="label-line lobby-section-heading"><div><div class="overline">MY MATCHES</div><h2>'+(isAdmin?'可访问的比赛':'我的比赛')+'</h2></div><span class="pill">'+rooms.length+' 个</span></div><div class="lobby-room-list">'+roomRows+'</div></section>':'';
  const joinTitle=rooms.length?'加入其他比赛':'加入比赛';
  const joinSection='<section id="lobbyJoinSection" class="lobby-join-section"><div class="label-line lobby-section-heading"><div><div class="overline">JOIN A MATCH</div><h2 id="lobbyJoinTitle">'+joinTitle+'</h2></div></div><section class="card lobby-join-card" aria-labelledby="lobbyJoinTitle"><form id="joinRoomForm" data-form="join"><label class="field" for="joinRoomCode">房间邀请码</label><input id="joinRoomCode" name="code" maxlength="20" required type="text" autocomplete="off" placeholder="输入房主提供的邀请码"><label class="field" for="joinRoomRole">加入身份</label><select id="joinRoomRole" name="role"><option value="player">参赛者</option>'+(isAdmin?'':'<option value="judge">真人裁判</option>')+'</select><div class="form-actions"><button class="primary" type="submit">加入比赛 →</button></div></form></section></section>';
- const createSection='<section class="lobby-create-section"><details id="createRoomDetails" class="lobby-create-details"><summary><span><span class="overline">SECONDARY ACTION</span><strong>创建房间</strong></span><span class="lobby-create-indicator" aria-hidden="true">＋</span></summary><div class="lobby-create-body"><form data-form="room"><label class="field" for="createRoomTitle">比赛名称</label><input id="createRoomTitle" type="text" name="title" maxlength="80" required placeholder="例如 人机辨识实验 #1"><label class="field" for="createRoomJudge">旧版手工转录裁判名（多裁判模式不使用）</label><input id="createRoomJudge" type="text" name="judge" maxlength="40" value="裁判" required><div class="form-actions"><button class="primary" type="submit">创建房间</button></div></form></div></details></section>';
+ const createSection='<section class="lobby-create-section"><details id="createRoomDetails" class="lobby-create-details interactive"><summary><span><span class="overline">SECONDARY ACTION</span><strong>创建房间</strong></span><span class="lobby-create-indicator" aria-hidden="true">＋</span></summary><div class="lobby-create-body"><form data-form="room"><label class="field" for="createRoomTitle">比赛名称</label><input id="createRoomTitle" type="text" name="title" maxlength="80" required placeholder="例如 人机辨识实验 #1"><label class="field" for="createRoomJudge">旧版手工转录裁判名（多裁判模式不使用）</label><input id="createRoomJudge" type="text" name="judge" maxlength="40" value="裁判" required><div class="form-actions"><button class="primary" type="submit">创建房间</button></div></form></div></details></section>';
  const communityAnchor='<div data-lobby-community-anchor></div>';
  const mainSections=rooms.length?myMatches+joinSection+communityAnchor+createSection:joinSection+createSection+communityAnchor;
  const accountStrip='<div class="lobby-account-strip"><span class="tiny muted">当前账号</span><strong>'+identity+'</strong><span class="lobby-account-uid"><span class="tiny muted">UID</span> <strong class="code" id="accountUid">'+uid+'</strong></span><button class="small" data-action="copy-uid" data-uid="'+uid+'">复制 UID</button><span class="hint">下次使用 UID 和密码登录</span></div>';
- const completedSection=completed.length?'<details class="lobby-completed-records"><summary><span>可管理的已完赛记录</span><span class="pill">'+completed.length+' 条</span></summary><p class="hint">清空记录后房间保留，但所有人都无法再查看原比赛记录。</p><div class="lobby-room-list">'+completed.map(r=>'<article class="lobby-room-row completed-record-row"><div class="lobby-room-title"><div class="overline">ROOM '+esc(r.id)+' · 第 '+esc(r.match_number)+' 场</div><h3>'+esc(r.title)+'</h3></div><div class="lobby-room-actions"><details class="lobby-more"><summary>更多</summary><button class="small danger" data-action="delete-records" data-id="'+esc(r.id)+'" data-match="'+esc(r.match_number)+'">清空比赛记录</button></details></div></article>').join('')+'</div></details>':'';
+ const completedSection=completed.length?'<details class="lobby-completed-records interactive"><summary><span>可管理的已完赛记录</span><span class="pill">'+completed.length+' 条</span></summary><p class="hint">清空记录后房间保留，但所有人都无法再查看原比赛记录。</p><div class="lobby-room-list">'+completed.map(r=>'<article class="lobby-room-row completed-record-row"><div class="lobby-room-title"><div class="overline">ROOM '+esc(r.id)+' · 第 '+esc(r.match_number)+' 场</div><h3>'+esc(r.title)+'</h3></div><div class="lobby-room-actions"><details class="lobby-more interactive"><summary>更多</summary><button class="small danger" data-action="delete-records" data-id="'+esc(r.id)+'" data-match="'+esc(r.match_number)+'">清空比赛记录</button></details></div></article>').join('')+'</div></details>':'';
  app.innerHTML='<div class="pagehead lobby-pagehead"><div><div class="overline">比赛大厅 / MATCH LOBBY</div><h1>欢迎，'+identity+'</h1><p class="muted">'+(isAdmin?'管理员账号 · 可管理所有房间及用户账号':'选择一场比赛加入，或创建自己的实验房间')+'</p></div></div>'+mainSections+accountStrip+completedSection;
  syncGlobalNavigation();
 }
@@ -245,8 +245,8 @@ async function loadAccounts(){
  if(isCurrentPersonalModelAccountContext(context)&&version===state.accountsRequestVersion)state.accounts=data.users;
 }
 function renderAccounts(){
- return `<section class="card"><h2>用户管理</h2><p class="hint">按 UID 管理账号。修改密码或删除账号后，其原有登录会话立即失效。</p></section><div class="roomcards">${state.accounts.map(u=>`<section class="card flat" data-account-uid="${esc(u.uid)}"><div class="label-line"><h2>${esc(u.display_name)}</h2><span class="pill">${u.is_admin?'管理员':'用户'}</span></div><div class="code">${esc(u.uid)}</div><p class="hint">用户名：${esc(u.username)}</p><div class="buttonrow"><button class="small" data-action="toggle-password-reset" data-uid="${esc(u.uid)}">修改密码</button><button class="small danger" data-action="delete-account" data-uid="${esc(u.uid)}">删除账号</button></div>
- <form data-form="reset-password" data-uid="${esc(u.uid)}" class="hide spaced"><label class="field" for="password-${u.id}">新密码（至少 8 位）</label><input id="password-${u.id}" type="password" name="password" required minlength="8" maxlength="200" autocomplete="new-password"><div class="form-actions"><button type="submit">确认修改密码</button></div></form></section>`).join('')}</div>`;
+ return `<section class="section"><h2>用户管理</h2><p class="hint">按 UID 管理账号。修改密码或删除账号后，其原有登录会话立即失效。</p></section><div class="account-list">${state.accounts.map(u=>`<article class="row account-row" data-account-uid="${esc(u.uid)}"><div class="account-row-main"><div class="label-line"><h2>${esc(u.display_name)}</h2><span class="pill">${u.is_admin?'管理员':'用户'}</span></div><div class="code">${esc(u.uid)}</div><p class="hint">用户名：${esc(u.username)}</p><div class="buttonrow"><button class="small" data-action="toggle-password-reset" data-uid="${esc(u.uid)}">修改密码</button><button class="small danger" data-action="delete-account" data-uid="${esc(u.uid)}">删除账号</button></div></div>
+ <form data-form="reset-password" data-uid="${esc(u.uid)}" class="hide spaced"><label class="field" for="password-${u.id}">新密码（至少 8 位）</label><input id="password-${u.id}" type="password" name="password" required minlength="8" maxlength="200" autocomplete="new-password"><div class="form-actions"><button type="submit">确认修改密码</button></div></form></article>`).join('')}</div>`;
 }
 function finishedActions(r){
  if(r.status!=='finished'||!r.can_manage)return '';
@@ -272,12 +272,12 @@ async function leaveCurrentRoom(){
  }finally{state.exitingRoom=false;}
 }
 function renderClosedRoom(r){
- const rounds=r.rounds.map(round=>'<section class="card"><h2>第 '+round.number+' 轮</h2><div class="question">'+esc(round.question||(round.questions||[]).map(q=>q.text).join('\n\n')||'尚未开启作答')+'</div><div class="feed spaced">'+Object.entries(round.answers||{}).map(([alias,a])=>'<article class="feed-item"><strong>'+esc(alias)+'</strong><div class="feed-text">'+esc(a.text)+'</div></article>').join('')+'</div><button class="small" data-action="closed-round-log" data-round="'+round.number+'">下载本轮 Log</button></section>').join('');
- const packets=r.can_manage&&r.packets?.length?'<section class="card"><details><summary>单轮裁判包快照（'+r.packets.length+'）</summary><div class="feed spaced">'+r.packets.map(p=>'<div class="label-line"><strong>第 '+p.through_round+' 轮 · v'+p.version+'</strong><button class="small" data-action="view-packet" data-id="'+p.id+'">查看 / 复制</button></div>').join('')+'</div></details></section>':'';
+ const rounds=r.rounds.map(round=>'<section class="section"><h2>第 '+round.number+' 轮</h2><div class="question">'+esc(round.question||(round.questions||[]).map(q=>q.text).join('\n\n')||'尚未开启作答')+'</div><div class="feed spaced">'+Object.entries(round.answers||{}).map(([alias,a])=>'<article class="feed-item"><strong>'+esc(alias)+'</strong><div class="feed-text">'+esc(a.text)+'</div></article>').join('')+'</div><button class="small" data-action="closed-round-log" data-round="'+round.number+'">下载本轮 Log</button></section>').join('');
+ const packets=r.can_manage&&r.packets?.length?'<section class="section"><details class="interactive"><summary>单轮裁判包快照（'+r.packets.length+'）</summary><div class="feed spaced">'+r.packets.map(p=>'<div class="label-line"><strong>第 '+p.through_round+' 轮 · v'+p.version+'</strong><button class="small" data-action="view-packet" data-id="'+p.id+'">查看 / 复制</button></div>').join('')+'</div></details></section>':'';
  app.innerHTML='<div class="pagehead" data-room-ui="closed"><div><h1>'+esc(r.title)+'</h1><h2>房间已关闭</h2><p class="muted">比赛已停止，记录保留，未结算积分。</p></div><div class="buttonrow"><button data-action="back">← 返回大厅</button></div></div><div class="buttonrow spaced"><button data-action="download-full-log">下载整场 Log</button>'+(r.can_manage?'<button class="primary" data-action="restart-match">再次开赛</button>':'')+'</div><div class="stack spaced">'+rounds+packets+(r.is_judge?'':renderPublicChat(r))+'</div>';
 }
 function renderReadyRoom(r){
- app.innerHTML=`<div class="pagehead" data-room-ui="cleared"><div><div class="overline">ROOM ${r.id} · 第 ${r.match_number} 场</div><h1>${esc(r.title)}</h1></div><div class="buttonrow"><button data-action="back">← 返回大厅</button></div></div>${renderMyPointsResult(r)}<section class="card"><h2>${r.can_manage?'开始下一场比赛':'等待再次开赛'}</h2>${finishedActions(r)}</section>`;
+ app.innerHTML=`<div class="pagehead" data-room-ui="cleared"><div><div class="overline">ROOM ${r.id} · 第 ${r.match_number} 场</div><h1>${esc(r.title)}</h1></div><div class="buttonrow"><button data-action="back">← 返回大厅</button></div></div>${renderMyPointsResult(r)}<section class="section"><h2>${r.can_manage?'开始下一场比赛':'等待再次开赛'}</h2>${finishedActions(r)}</section>`;
 }
 function normalizeRoomPage(view,scene){
  if(!view||view==='match'){
@@ -420,7 +420,7 @@ function updateMessageLength(form){
 }
 function renderPublicChat(r){
  const messages=state.chat||[];
- return `<section class="card chat-card"><div class="label-line"><div><div class="overline">ROOM CHAT / MATCH ${r.match_number}</div><h2>公共聊天</h2></div><span class="pill" id="chatMessageCount">${messages.length} 条消息</span></div>
+ return `<section class="section chat-card"><div class="label-line"><div><div class="overline">ROOM CHAT / MATCH ${r.match_number}</div><h2>公共聊天</h2></div><span class="pill" id="chatMessageCount">${messages.length} 条消息</span></div>
  
  <div id="chatMessages" class="chat-list" aria-live="polite" aria-relevant="additions text">${messages.map(chatMessageHtml).join('')||D('暂无聊天消息')}</div>
  ${r.status==='open'?messageComposer('chat','roomChatInput',state.chatDraft,'输入公共聊天消息'):'<p class="hint spaced">'+(r.status==='closed'?'房间已关闭，聊天记录保留。':'本场比赛已完赛，公共聊天已关闭。')+'</p>'}
@@ -1030,7 +1030,7 @@ function renderPersonalModelManager(){
    const testing=state.personalModelTestPending[String(p.id)]!==undefined;
    const saving=!!state.personalModelSavePending[String(p.id)];
    const expanded=!!state.personalModelExpanded[p.id];
-   let card='<details class="personal-model-card" data-model-config data-id="'+p.id+'" '+(expanded?'open':'')+'><summary class="model-config-summary"><strong>'+esc(p.name)+'</strong><span class="model-config-chevron" aria-hidden="true"></span></summary><div class="model-config-details">'+
+   let card='<details class="personal-model-card interactive" data-model-config data-id="'+p.id+'" '+(expanded?'open':'')+'><summary class="model-config-summary"><strong>'+esc(p.name)+'</strong><span class="model-config-chevron" aria-hidden="true"></span></summary><div class="model-config-details">'+
     '<div class="label-line"><span class="pill '+(p.credential_status==='ok'?'ok':'warn')+'">'+credentialStatusLabel(p)+'</span></div>'+
     '<div class="tiny muted">模型标识：'+esc(p.model)+'<br><span>已保存的 Base URL：'+esc(p.base_url)+'</span></div>';
    if(p.credential_status==='needs_repair')card+='<p class="hint">此配置无法解密，请重新录入服务商 API Key 并保存。</p>';
@@ -1066,7 +1066,7 @@ function renderModelOperationRecords(){
   const resultStatus=r.result_applied?'结果已写入比赛':r.request_succeeded===true?'请求成功但结果未应用':'结果未应用';
   const location=r.room_id?'ROOM '+r.room_id+' · 第 '+r.match_number+' 场'+(r.round_number?' · 第 '+r.round_number+' 轮':''):'独立测试';
   const usage=r.usage_known?'输入 '+operationTokens(r.prompt_tokens)+' · 输出 '+operationTokens(r.completion_tokens)+' · 总计 '+operationTokens(r.total_tokens):'服务商未返回 Token 用量';
-  return '<article class="operation-record"><div class="label-line"><strong>'+esc(r.profile_name)+' · '+esc(r.model_name)+'</strong><span class="operation-status '+esc(r.state)+'">'+operationStateLabel(r.state)+'</span></div>'+
+  return '<article class="operation-record row"><div class="label-line"><strong>'+esc(r.profile_name)+' · '+esc(r.model_name)+'</strong><span class="operation-status '+esc(r.state)+'">'+operationStateLabel(r.state)+'</span></div>'+
    '<div class="tiny muted">'+esc(shortDate(r.queued_at))+' · '+operationPurposeLabel(r.purpose)+' · '+esc(location)+'</div>'+
    '<div class="operation-meta"><span>'+requestStatus+'</span><span>'+resultStatus+'</span></div>'+
    '<div class="tiny muted">等待 '+(r.queue_ms===null?'—':esc(r.queue_ms)+' ms')+' · 请求 '+(r.duration_ms===null?'—':esc(r.duration_ms)+' ms')+'</div>'+
@@ -1076,7 +1076,7 @@ function renderModelOperationRecords(){
    (r.error_message?'<p class="operation-error">'+esc(r.error_message)+'</p>':'')+'</article>';
  }).join('');
  const pages=Math.max(1,Math.ceil(state.modelOperationTotal/20)),page=Math.floor(state.modelOperationOffset/20)+1;
- return '<section class="card" data-model-operations-panel><div class="label-line"><h2>模型调用记录</h2><span class="pill">'+state.modelOperationTotal+' 条</span></div><div class="model-operations-body">'+
+ return '<section class="section" data-model-operations-panel><div class="label-line"><h2>模型调用记录</h2><span class="pill">'+state.modelOperationTotal+' 条</span></div><div class="model-operations-body">'+
   '<div class="stat-row operation-stats"><div class="stat">任务尝试 <strong>'+Number(stats.task_attempts||0)+'</strong></div><div class="stat">已发起请求 <strong>'+Number(stats.request_attempts||0)+'</strong></div><div class="stat">请求成功 <strong>'+Number(stats.request_successes||0)+'</strong></div><div class="stat">失败 <strong>'+Number(stats.failures||0)+'</strong></div><div class="stat">结果已应用 <strong>'+Number(stats.applied_results||0)+'</strong></div></div>'+
   '<p class="hint">当前保留记录的用量。已知 Token 合计：'+(known?operationTokens(stats.total_tokens)+'（'+known+' 条记录有用量）':'服务商未返回可汇总的 Token 用量')+'；清理比赛记录后，相应用量会同步清除。</p>'+
   '<form data-form="model-operation-filters" class="operation-filters"><select name="profile_id"><option value="">全部模型配置</option>'+profileOptions+'</select><select name="purpose"><option value="">全部用途</option>'+purposeOptions+'</select><select name="status"><option value="">全部状态</option>'+stateOptions+'</select><button class="small" type="submit">筛选</button></form>'+
@@ -1086,7 +1086,7 @@ function renderModelOperationRecords(){
 }
 function renderSocialSection(section){
   const x=state.social||{friends:[],incoming:[],outgoing:[],conversations:[],points:{total_points:'0',current_streak:'0'}};
-  if(section==='friends')return x.friends.map(f=>'<div class="feed-item"><strong>'+esc(f.note)+'</strong> <span class="code">'+esc(f.uid)+'</span><div class="hint">'+esc(f.display_name)+' · 积分 '+esc(f.total_points)+' · 连胜 '+esc(f.current_streak)+'</div><div class="buttonrow"><button class="small" data-action="dm-open" data-uid="'+esc(f.uid)+'">私信</button><button class="small" data-action="friend-note" data-uid="'+esc(f.uid)+'">修改备注</button><button class="small" data-action="friend-reset-note" data-uid="'+esc(f.uid)+'">恢复默认</button><button class="small danger" data-action="friend-delete" data-uid="'+esc(f.uid)+'">删除好友</button><button class="small danger" data-action="social-block" data-uid="'+esc(f.uid)+'">拉黑</button></div></div>').join('')||D('暂无好友');
+  if(section==='friends')return x.friends.map(f=>'<div class="row"><strong>'+esc(f.note)+'</strong> <span class="code">'+esc(f.uid)+'</span><div class="hint">'+esc(f.display_name)+' · 积分 '+esc(f.total_points)+' · 连胜 '+esc(f.current_streak)+'</div><div class="buttonrow"><button class="small" data-action="dm-open" data-uid="'+esc(f.uid)+'">私信</button><button class="small" data-action="friend-note" data-uid="'+esc(f.uid)+'">修改备注</button><button class="small" data-action="friend-reset-note" data-uid="'+esc(f.uid)+'">恢复默认</button><button class="small danger" data-action="friend-delete" data-uid="'+esc(f.uid)+'">删除好友</button><button class="small danger" data-action="social-block" data-uid="'+esc(f.uid)+'">拉黑</button></div></div>').join('')||D('暂无好友');
   if(section==='requests')return renderFriendRequests();
   if(section==='messages')return x.conversations.map(c=>'<button class="room-view-link" data-action="dm-open" data-uid="'+esc(c.uid)+'"><strong>'+esc(c.note||c.display_name)+'</strong> · '+esc(c.uid)+' '+(c.unread_count?'<span class="pill">'+c.unread_count+' 未读</span>':'')+'</button>').join('')||D('暂无私信会话');
   return '<div class="stat">总积分 <strong>'+esc(x.points.total_points)+'</strong></div><div class="stat">当前连胜 <strong>'+esc(x.points.current_streak)+'</strong></div>';
@@ -1094,13 +1094,13 @@ function renderSocialSection(section){
 function renderSocialBlocks(){
  const box=$('#socialBlocks');if(!box)return;
  if(!state.blocksLoaded){updateSocialRegion('#socialBlocks',D(state.blocksLoading?'正在加载黑名单…':'黑名单尚未加载。'));return;}
- const rows=(state.blocks||[]).map(item=>'<div class="feed-item"><strong>'+esc(item.display_name)+'</strong> <span class="code">'+esc(item.uid)+'</span><div class="hint">加入时间 '+esc(shortDate(item.created_at))+'</div><div class="buttonrow"><button class="small" data-action="social-unblock" data-uid="'+esc(item.uid)+'">解除拉黑</button></div></div>').join('')||D('黑名单为空。');
+ const rows=(state.blocks||[]).map(item=>'<div class="row"><strong>'+esc(item.display_name)+'</strong> <span class="code">'+esc(item.uid)+'</span><div class="hint">加入时间 '+esc(shortDate(item.created_at))+'</div><div class="buttonrow"><button class="small" data-action="social-unblock" data-uid="'+esc(item.uid)+'">解除拉黑</button></div></div>').join('')||D('黑名单为空。');
  updateSocialRegion('#socialBlocks',rows+(state.blocksHasMore?'<button class="small spaced" data-action="blocks-more">加载更多</button>':''));
 }
 function renderFriendRequests(){
  const x=state.social||{incoming:[],outgoing:[]};
- const incoming=(x.incoming||[]).map(f=>'<div class="feed-item">'+esc(f.display_name)+' · '+esc(f.uid)+' <button class="small" data-action="friend-accept" data-id="'+f.id+'">接受</button> <button class="small" data-action="friend-reject" data-id="'+f.id+'">拒绝</button></div>').join('')||D('没有收到的申请');
- const outgoing=(x.outgoing||[]).map(f=>'<div class="feed-item">'+esc(f.display_name)+' · '+esc(f.uid)+' <button class="small" data-action="friend-withdraw" data-id="'+f.id+'">撤回</button></div>').join('')||D('没有发出的申请');
+ const incoming=(x.incoming||[]).map(f=>'<div class="row">'+esc(f.display_name)+' · '+esc(f.uid)+' <button class="small" data-action="friend-accept" data-id="'+f.id+'">接受</button> <button class="small" data-action="friend-reject" data-id="'+f.id+'">拒绝</button></div>').join('')||D('没有收到的申请');
+ const outgoing=(x.outgoing||[]).map(f=>'<div class="row">'+esc(f.display_name)+' · '+esc(f.uid)+' <button class="small" data-action="friend-withdraw" data-id="'+f.id+'">撤回</button></div>').join('')||D('没有发出的申请');
  return '<h4>收到的申请</h4>'+incoming+'<h4 class="spaced">发出的申请</h4>'+outgoing;
 }
 function normalizeProfileSection(section){
@@ -1230,11 +1230,11 @@ function renderProfileContent(){
  const section=state.profileSection,key=profileSectionResources[section],job=state.profileLoads[key];
  const ready=profileResourceReady(key);
  if(key&&!(key==='social'&&ready)&&(!ready||job?.status==='error'||(job?.status==='loading'&&profileSectionRefreshes(section)))){
-  box.innerHTML='<section class="card" data-profile-load><h2>'+esc(profileNavigation().flatMap(g=>g.items).find(([id])=>id===section)?.[1])+'</h2>'+
+  box.innerHTML='<section class="section" data-profile-load><h2>'+esc(profileNavigation().flatMap(g=>g.items).find(([id])=>id===section)?.[1])+'</h2>'+
     (job?.status==='error'?'<p role="alert" class="form-error">'+esc(job.error)+'</p><button class="small spaced" data-action="retry-profile-section">重试</button>':'<p class="hint" role="status">正在加载…</p>')+'</section>';
   return;
  }
- const full=html=>'<section class="card">'+html+'</section>';
+ const full=html=>'<section class="section">'+html+'</section>';
  const d=state.profileDrafts;
  const views={
    basic:()=>full('<h2>账号设置</h2><section><h3>基本资料</h3><div class="uid-row"><div><div class="field">UID（不可修改）</div><div class="code">'+esc(u.uid)+'</div></div><button class="small" data-action="copy-uid" data-uid="'+esc(u.uid)+'">复制 UID</button></div><form data-form="profile-name" class="spaced"><label class="field" for="profileDisplayName">名字</label><input id="profileDisplayName" name="display_name" type="text" maxlength="40" required value="'+esc(d.display_name??u.display_name)+'"><div class="form-actions"><button class="primary" type="submit">保存名字</button></div><p class="hint" id="profileNameLocked" hidden>比赛进行中，暂不能修改名字</p></form></section>'+
@@ -1263,7 +1263,7 @@ function renderPersonalCenter(){
   app.innerHTML='<div class="pagehead"><div><div class="overline">ACCOUNT / PERSONAL CENTER</div><h1>个人中心</h1></div><div class="buttonrow"><button data-action="personal-back">← 返回'+(state.personalReturn?.roomId?'房间':'大厅')+'</button></div></div>'+
    '<div id="profileAccountRefresh" class="notice spaced" hidden><span></span> <button class="small" data-action="retry-profile-account">重试刷新账号</button></div>'+
    '<div class="personal-layout"><nav class="card flat profile-nav" aria-label="个人中心菜单"><button type="button" class="profile-nav-toggle" data-action="profile-menu" aria-controls="profile-nav-groups" aria-expanded="false"><strong>个人中心菜单</strong><span id="profileCurrent">'+esc(current)+'</span><span data-profile-badge="social" class="pill" hidden></span></button><div class="profile-nav-groups" id="profile-nav-groups">'+
-   profileNavigation().map(g=>'<details class="profile-nav-group" open><summary>'+g.label+(g.badge?'<span data-profile-badge="'+g.badge+'" class="pill" hidden></span>':'')+'</summary>'+
+   profileNavigation().map(g=>'<details class="profile-nav-group interactive" open><summary>'+g.label+(g.badge?'<span data-profile-badge="'+g.badge+'" class="pill" hidden></span>':'')+'</summary>'+
     g.items.map(([id,label])=>'<button type="button" class="room-view-link '+(state.profileSection===id?'active':'')+'" data-action="profile-section" data-profile-section="'+id+'" '+(state.profileSection===id?'aria-current="page"':'')+'><span>'+label+'</span>'+(['friends','messages'].includes(id)?'<span data-profile-badge="'+id+'" class="pill" hidden></span>':'')+'</button>').join('')+'</details>').join('')+
    '</div></nav><div id="profileContent" class="stack"></div></div>';
  renderProfileContent();
@@ -1289,7 +1289,7 @@ function renderFriendSearchResult(){
    ?'<button class="small primary" data-action="friend-add" data-uid="'+esc(result.uid)+'">发送好友申请</button>'
    :result.status==='incoming'?'对方已向你发送申请，请处理收到的申请'
    :result.status==='outgoing'?'申请已发送':'已经是好友';
- updateSocialRegion('#friendSearchResult',result?'<div class="feed-item spaced"><strong>'+esc(result.display_name)+'</strong> · '+esc(result.uid)+'<div class="hint">积分 '+esc(result.total_points)+' · 连胜 '+esc(result.current_streak)+'</div><div class="buttonrow">'+friendAction+blockAction+'</div></div>':'');
+ updateSocialRegion('#friendSearchResult',result?'<div class="row spaced"><strong>'+esc(result.display_name)+'</strong> · '+esc(result.uid)+'<div class="hint">积分 '+esc(result.total_points)+' · 连胜 '+esc(result.current_streak)+'</div><div class="buttonrow">'+friendAction+blockAction+'</div></div>':'');
 }
 function modelProfileOptions(r){
  const profiles=(state.personalModels||[]).filter(p=>p.credential_status==='ok');
@@ -1314,8 +1314,8 @@ function bindingLabel(item){
 function renderHumanJudgeAdminPanel(r){
  const judges=(r.judges||[]).filter(j=>j.kind==='human');
  const reason=r.status!=='open'?'比赛已结束，不能移除裁判。':roomVerdictLocked(r)?'裁判已锁定最终判断，不能移除裁判。':'';
- return '<section class="card compact"><div class="label-line"><h2>真人裁判</h2><span class="pill">'+judges.length+' 位真人裁判</span></div>'+
- (judges.length?'<div class="feed">'+judges.map(j=>'<div class="feed-item"><div class="label-line"><strong>'+esc(j.label)+'</strong><span class="pill '+(j.locked?'ok':'')+'">'+(j.locked?'✓ 已锁定':'未锁定')+'</span></div><div class="tiny muted">UID：'+esc(j.uid||'不可用')+'</div><div class="buttonrow"><button class="small" data-action="copy-uid" data-uid="'+esc(j.uid||'')+'">复制 UID</button><button class="small danger" data-action="remove-human-judge" data-id="'+j.id+'" '+(reason?'disabled':'')+'>移除裁判</button></div></div>').join('')+'</div>':D('尚无真人裁判席。'))+
+ return '<section class="section compact"><div class="label-line"><h2>真人裁判</h2><span class="pill">'+judges.length+' 位真人裁判</span></div>'+
+ (judges.length?'<div class="feed">'+judges.map(j=>'<div class="row"><div class="label-line"><strong>'+esc(j.label)+'</strong><span class="pill '+(j.locked?'ok':'')+'">'+(j.locked?'✓ 已锁定':'未锁定')+'</span></div><div class="tiny muted">UID：'+esc(j.uid||'不可用')+'</div><div class="buttonrow"><button class="small" data-action="copy-uid" data-uid="'+esc(j.uid||'')+'">复制 UID</button><button class="small danger" data-action="remove-human-judge" data-id="'+j.id+'" '+(reason?'disabled':'')+'>移除裁判</button></div></div>').join('')+'</div>':D('尚无真人裁判席。'))+
  (reason?'<p class="hint">'+esc(reason)+'</p>':'<p class="hint">移除后该裁判不能继续参与本场；已提交的问题和记录保留。</p>')+'</section>';
 }
 function personaDraftKey(type,key,roomId=state.roomId,matchNumber=state.room?.match_number){
@@ -1359,7 +1359,7 @@ function personaEditor(type,key,p,disabled){
   '<div class="hint">输出长度：'+esc(draftLength)+' · '+(type==='participant'?'回答':'出题')+'历史轮数：'+esc(unappliedDraft.history_rounds??5)+'</div>'+
   (unappliedDraft.custom_system_prompt?'<div class="hint">自定义 System Prompt（未生效）</div><div class="question spaced">'+esc(unappliedDraft.custom_system_prompt)+'</div>':'')+
   '</div>':'';
- return '<details class="persona-editor" data-persona-editor data-key="'+esc(editorKey)+'" '+(expanded?'open':'')+'><summary>人设与回答策略 · '+esc(presetLabel)+' · '+(disabled?'已冻结 / 锁定':'可编辑')+'</summary><form data-form="seat-persona" data-seat-type="'+type+'" data-seat-key="'+esc(key)+'" class="stack spaced">'+
+ return '<details class="persona-editor interactive" data-persona-editor data-key="'+esc(editorKey)+'" '+(expanded?'open':'')+'><summary>人设与回答策略 · '+esc(presetLabel)+' · '+(disabled?'已冻结 / 锁定':'可编辑')+'</summary><form data-form="seat-persona" data-seat-type="'+type+'" data-seat-key="'+esc(key)+'" class="stack spaced">'+
  '<label class="field">人设预设</label><select name="preset_id" '+(disabled?'disabled':'')+'>'+opts+'</select>'+
  '<p class="hint" data-preset-description>'+esc(selectedPreset[2])+'</p>'+
  '<div class="persona-custom-prompt" data-custom-prompt-field '+(customSelected?'':'hidden')+'><label class="field">自定义 System Prompt（最多 8000 字；选择自定义时必填）</label><textarea name="custom_system_prompt" maxlength="8000" '+(customSelected?'required ':'')+(disabled?'disabled':'')+'>'+esc(p.custom_system_prompt||'')+'</textarea></div>'+
@@ -1399,7 +1399,7 @@ function judgeAdminPanel(r){
  '<p class="hint">AI 裁判可绑定你自己的个人模型配置自动出题和判断，也可手动转录。绑定后，本房间房主和全站管理员可通过比赛操作触发该配置的模型调用，服务商可能按实际调用量计费。绑定他人配置时，只能看到当前席位的必要摘要，不能读取或编辑对方的个人配置。</p>';
  if(r.personas_frozen&&!r.match_started)html+='<p class="hint">本场 AI 席位人设已冻结；如需移除席位，请先取消准备并重置配置。</p>';
  if(judges.length){
-  html+=judges.map(j=>'<div class="feed-item"><div class="label-line"><strong>'+esc(j.label)+'</strong><span class="pill '+(j.locked?'ok':'')+'">'+(j.locked?'✓ 已锁定':'未锁定')+'</span>'+(canRemove?'<button class="small danger" data-action="remove-ai-judge" data-id="'+j.id+'">移除裁判席</button>':'')+'</div>'+
+  html+=judges.map(j=>'<div class="row"><div class="label-line"><strong>'+esc(j.label)+'</strong><span class="pill '+(j.locked?'ok':'')+'">'+(j.locked?'✓ 已锁定':'未锁定')+'</span>'+(canRemove?'<button class="small danger" data-action="remove-ai-judge" data-id="'+j.id+'">移除裁判席</button>':'')+'</div>'+
    '<div class="tiny muted">当前绑定：'+esc(bindingLabel(j))+'</div><form data-form="bind-ai-judge-model" data-id="'+j.id+'" class="binding-row"><select name="model_profile_id" '+(canEdit?'':'disabled')+'>'+modelBindingOptions(j)+'</select><button class="small" type="submit" '+(canEdit?'':'disabled')+'>更新绑定</button></form>'+personaEditor('judge',j.id,j.persona,!canEdit)+'</div>').join('');
  }else html+=D('尚无 AI 裁判席。');
  if(r.model_request_limit!==null&&r.model_request_limit!==undefined&&
@@ -1436,7 +1436,7 @@ function workflowStateText(value){
 }
 function renderPersonaPreparationControl(r){
  if(!r.can_manage||!r.personas_frozen||r.match_started||r.current_round!==1)return '';
- return '<section class="card compact"><div class="label-line"><h2>人设配置已冻结</h2><span class="pill">首轮尚未开始</span></div><p class="hint">如需修改 AI 席位或人设，或因账号删除需要补位，先取消准备。旧 AI 裁判题目和在途任务会作废，真人裁判问题保留。</p><button class="small danger" data-action="reset-persona-preparation">取消准备并编辑人设</button></section>';
+ return '<section class="section compact"><div class="label-line"><h2>人设配置已冻结</h2><span class="pill">首轮尚未开始</span></div><p class="hint">如需修改 AI 席位或人设，或因账号删除需要补位，先取消准备。旧 AI 裁判题目和在途任务会作废，真人裁判问题保留。</p><button class="small danger" data-action="reset-persona-preparation">取消准备并编辑人设</button></section>';
 }
 function renderRoundRecovery(r){
  const wf=r.round_workflow;if(!wf)return '';
@@ -1450,7 +1450,7 @@ function renderRoundRecovery(r){
 function renderRoundTimerSettings(r){
  if(!r.can_manage||r.status!=='open')return '';
  const value=r.round_duration_seconds===null||r.round_duration_seconds===undefined?'':esc(r.round_duration_seconds);
- return '<section class="card compact"><div class="label-line"><h2>单轮答题限时</h2><span class="pill">'+(value?'已启用':'已关闭')+'</span></div>'+
+ return '<section class="section compact"><div class="label-line"><h2>单轮答题限时</h2><span class="pill">'+(value?'已启用':'已关闭')+'</span></div>'+
   '<p class="hint">留空表示关闭；启用范围为 30～3600 秒。当前轮次开始后，修改只影响后续轮次。</p>'+
   '<form data-form="round-timer" class="operation-limit-form"><label class="field" for="roundDurationSeconds">作答时间（秒）</label><input id="roundDurationSeconds" name="seconds" type="number" min="30" max="3600" step="1" value="'+value+'" placeholder="关闭">'+
   '<button class="small" type="submit">保存限时</button></form></section>';
@@ -1489,7 +1489,7 @@ function updateRoundCountdown(){
 function renderReadinessPanel(r){
  const recovery=renderRoundRecovery(r);
  const x=r.readiness;
- if(!x||x.phase!=='draft')return '<section class="card compact"><h2>开局准备</h2>'+D(x?.phase==='collecting'?'本轮已开始，参赛者正在作答。':'本轮回答已公开，可处理裁判判断或开启下一轮。')+recovery+'</section>';
+ if(!x||x.phase!=='draft')return '<section class="section compact"><h2>开局准备</h2>'+D(x?.phase==='collecting'?'本轮已开始，参赛者正在作答。':'本轮回答已公开，可处理裁判判断或开启下一轮。')+recovery+'</section>';
  const limit=x.model_request_limit===null?'不限':x.model_request_limit;
  const blockers=(x.blockers||[]).map(message=>'<li>'+esc(message)+'</li>').join('');
  const notices=(x.notices||[]).map(message=>'<li>'+esc(message)+'</li>').join('');
@@ -1507,7 +1507,7 @@ function renderReadinessPanel(r){
   if(x.manual_question_required)actions+='<button class="small" data-action="focus-manual-question">前往外部裁判问题录入</button>';
   else if(x.participant_count>=2&&suggested&&suggested.id!=='prepare')actions+=roomPageButton(suggested.id,'前往'+suggested.label);
  }
- return '<section class="card compact readiness-card"><div class="label-line"><h2>开局准备</h2><span class="pill">'+(x.can_start?'可以开始':'尚未就绪')+'</span></div>'+
+ return '<section class="section compact readiness-card"><div class="label-line"><h2>开局准备</h2><span class="pill">'+(x.can_start?'可以开始':'尚未就绪')+'</span></div>'+
   '<div class="readiness-grid"><div><span class="tiny muted">参赛者</span><strong>'+x.participant_count+' 人已加入</strong></div>'+
   '<div><span class="tiny muted">裁判问题</span><strong>已提交 '+x.submitted_judges+' / '+x.total_judges+' 位裁判 · '+x.question_count+' 份</strong></div>'+
   '<div><span class="tiny muted">自动席位</span><strong>'+x.auto_pending+' 位可用模型 AI 裁判待出题'+(x.unavailable_ai_pending?' · '+x.unavailable_ai_pending+' 位配置不可用':'')+'</strong></div>'+
@@ -1520,10 +1520,10 @@ function renderRoomSettings(r){
  const manager=r.can_manage;
  if(!manager)return '';
  const limit=r.readiness?.model_request_limit??r.model_request_limit??null;
- return '<section class="card compact" id="roomSettings"><h2>房间设置</h2>'+
+ return '<section class="section compact" id="roomSettings"><h2>房间设置</h2>'+
   (r.invite_code?`<div class="notice"><div class="muted tiny">房间邀请码（房主 / 管理员可见）</div><div class="label-line"><strong class="code">${esc(r.invite_code)}</strong><button class="small" data-action="copy-code">复制</button></div></div>`:'')+
   '<div id="communityRoomSettings"></div></section>'+renderRoundTimerSettings(r)+
-  (r.status==='open'?'<section class="card compact"><h2>本场模型请求上限</h2><p class="hint">每个实际进入模型请求阶段的席位尝试计 1 次；失败和超时也计入。留空表示不限。</p>'+
+  (r.status==='open'?'<section class="section compact"><h2>本场模型请求上限</h2><p class="hint">每个实际进入模型请求阶段的席位尝试计 1 次；失败和超时也计入。留空表示不限。</p>'+
   '<form data-form="model-request-limit" class="operation-limit-form"><label class="field" for="modelRequestLimit">请求上限（次）</label><input id="modelRequestLimit" name="limit" type="number" min="1" max="1000000" step="1" value="'+(limit===null?'':esc(limit))+'" placeholder="不限"><button class="small" type="submit">保存上限</button></form></section>':'');
 }
 function renderModelOperationPanel(r,{allowRetry=false}={}){
@@ -1534,7 +1534,7 @@ function renderModelOperationPanel(r,{allowRetry=false}={}){
   const request=t.request_succeeded===true?'请求成功':t.request_succeeded===false?'请求失败':t.request_started_at?'请求结果待确认':'尚未开始请求';
   const applied=t.result_applied?'已写入比赛':t.request_succeeded===true?'结果未应用':'未写入比赛';
   const usage=t.usage_known?'Token：'+operationTokens(t.total_tokens):'Token：未返回';
-  return '<article class="operation-record"><div class="label-line"><strong>'+esc(t.target_label)+' · '+operationPurposeLabel(t.purpose)+'</strong><span class="operation-status '+esc(t.state)+'">'+operationStateLabel(t.state)+'</span></div>'+
+  return '<article class="operation-record row"><div class="label-line"><strong>'+esc(t.target_label)+' · '+operationPurposeLabel(t.purpose)+'</strong><span class="operation-status '+esc(t.state)+'">'+operationStateLabel(t.state)+'</span></div>'+
    '<div class="tiny muted">'+esc(t.profile_name)+' · '+esc(t.model_name)+'</div>'+
    '<div class="operation-meta"><span>'+request+'</span><span>'+applied+'</span></div>'+
    (t.credential_version_changed?'<div class="tiny muted">本次调用使用了轮换后的 API Key；模型与请求参数仍采用本场冻结版本。</div>':'')+
@@ -1544,8 +1544,8 @@ function renderModelOperationPanel(r,{allowRetry=false}={}){
    (retryable?'<div class="buttonrow spaced"><button class="small" data-action="retry-model-operation" data-id="'+t.id+'">重试此席位</button></div>':'')+
    '</article>';
  };
- const currentHtml=tasks.length?'<section class="card compact"><div class="label-line"><h2>模型调用状态</h2><span class="pill">'+tasks.length+' 个任务</span></div><p class="hint">显示本场当前阶段的模型任务。</p><div class="operation-list">'+tasks.map(t=>renderTask(t,allowRetry)).join('')+'</div></section>':'';
- const historyHtml=history.length?'<section class="card compact"><details class="operation-history" data-model-operation-history data-key="'+esc(historyKey)+'" '+(state.modelOperationHistoryPanels[historyKey]?'open':'')+'><summary class="label-line"><strong>历史模型调用</strong><span class="pill">'+history.length+' 条</span></summary><div class="operation-history-body"><p class="hint">本场此前阶段的调用记录；旧阶段任务不能在这里重试。</p><div class="operation-list">'+history.map(t=>renderTask(t,false)).join('')+'</div></div></details></section>':'';
+ const currentHtml=tasks.length?'<section class="section compact"><div class="label-line"><h2>模型调用状态</h2><span class="pill">'+tasks.length+' 个任务</span></div><p class="hint">显示本场当前阶段的模型任务。</p><div class="operation-list">'+tasks.map(t=>renderTask(t,allowRetry)).join('')+'</div></section>':'';
+ const historyHtml=history.length?'<section class="section compact"><details class="operation-history interactive" data-model-operation-history data-key="'+esc(historyKey)+'" '+(state.modelOperationHistoryPanels[historyKey]?'open':'')+'><summary class="label-line"><strong>历史模型调用</strong><span class="pill">'+history.length+' 条</span></summary><div class="operation-history-body"><p class="hint">本场此前阶段的调用记录；旧阶段任务不能在这里重试。</p><div class="operation-list">'+history.map(t=>renderTask(t,false)).join('')+'</div></div></details></section>':'';
  return currentHtml+historyHtml;
 }
 function renderMatchCloseout(r){
@@ -1574,9 +1574,9 @@ function renderJudgeRound(r){
  const form=canLock?`<form data-form="judge-verdict"><p class="hint">只根据匿名回答判断。所有预测只保存在你的独立记录中，其他裁判始终无法通过网站读取。</p>${aliases.map(a=>`<div class="label-line" style="margin:8px 0"><label>参与者 ${esc(a)}</label><select name="pred-${esc(a)}" required><option value="">选择</option><option value="Human">人类</option><option value="AI">AI</option></select></div>`).join('')}<label class="field">判断依据</label><textarea name="evidence" data-draft="judge-evidence" required maxlength="5000">${myDraft('judge-evidence')}</textarea><label class="field">置信度 (0-100)</label><input name="confidence" type="number" min="0" max="100" value="50" required><label class="field">最弱环节（可选）</label><textarea name="weakness" maxlength="5000"></textarea><label class="field">可能误判原因（可选）</label><textarea name="possible_error" maxlength="5000"></textarea><div class="form-actions"><button class="primary" type="submit">锁定我自己的判断</button></div></form>`:
  r.my_verdict?`<div class="locked">🔒 你的判决已锁定，不能修改。其他裁判的判断对你保密。</div><div class="answer-card"><strong>我的判断</strong><div class="answer-content">${aliases.map(a=>a+'：'+predictionLabel(r.my_verdict.predictions?.[a])).join('\n')}</div><div class="hint">置信度 ${esc(r.my_verdict.confidence)}%</div><div class="question spaced">${esc(r.my_verdict.evidence)}</div>${renderVerdictNotes(r.my_verdict)}</div>`:
  '';
- return `<section class="card"><div class="label-line"><h2>第 ${n} 轮问题</h2><span class="pill">${round.status==='draft'?'收集问题中':round.status==='collecting'?'等待答复':'回答已公开'}</span></div><div class="feed">${questions}</div>${round.question?`<div class="question spaced">${esc(round.question)}</div>${renderRoundTimer(r,round,active)}`:''}<div class="buttonrow spaced"><button data-action="download-log" class="small">↓ 下载匿名 Log</button>${finished?'<button data-action="download-full-log" class="small">↓ 下载整场匿名 Log</button>':''}</div></section>
- <section class="card"><h2>匿名回答</h2>${answers}</section>
- <section class="card"><h2>我的裁判操作</h2>${active&&pending&&!questionSubmitted?`<form data-form="judge-question" data-round="${round.number}"><p class="hint">每位裁判每轮最多提交一个问题，房主统一开启本轮作答。</p><textarea name="text" data-draft="judge-question" maxlength="3000" required placeholder="输入你要向所有参赛者提出的问题…">
+ return `<section class="section"><div class="label-line"><h2>第 ${n} 轮问题</h2><span class="pill">${round.status==='draft'?'收集问题中':round.status==='collecting'?'等待答复':'回答已公开'}</span></div><div class="feed">${questions}</div>${round.question?`<div class="question spaced">${esc(round.question)}</div>${renderRoundTimer(r,round,active)}`:''}<div class="buttonrow spaced"><button data-action="download-log" class="small">↓ 下载匿名 Log</button>${finished?'<button data-action="download-full-log" class="small">↓ 下载整场匿名 Log</button>':''}</div></section>
+ <section class="section"><h2>匿名回答</h2>${answers}</section>
+ <section class="section"><h2>我的裁判操作</h2>${active&&pending&&!questionSubmitted?`<form data-form="judge-question" data-round="${round.number}"><p class="hint">每位裁判每轮最多提交一个问题，房主统一开启本轮作答。</p><textarea name="text" data-draft="judge-question" maxlength="3000" required placeholder="输入你要向所有参赛者提出的问题…">
 ${myDraft('judge-question')}</textarea><div class="form-actions"><button class="primary" type="submit">提交并实时同步问题</button></div></form>`:pending?D('你已提交本轮问题，等待房主开启作答。'):D('本轮已经开始作答，不能再添加新问题。')}
  ${form?'<div class="divider"></div><h3>独立身份判决</h3>'+form:''}</section>`;
 }
@@ -1642,13 +1642,13 @@ function renderHumanRemoval(r,locked){
   r.match_started&&r.humans.length+r.ais.length<=2?'开赛后须保留至少两名参赛者。':'';
  return '<h3>人类参赛者</h3>'+(r.humans.length?r.humans.map(h=>{
   const self=h.alias===r.mine;
-  return `<div class="feed-item member-management-row"><div><strong>${esc(h.alias)} · ${esc(h.name)}${self?' · 我':''}</strong><div class="tiny muted">${esc(h.uid)}</div></div>${self?'':`<button class="small danger" data-action="remove-human" data-id="${h.user_id}" ${reason?'disabled aria-describedby="roomRemovalReason"':''}>移出房间</button>`}</div>`;
+  return `<div class="row member-management-row"><div><strong>${esc(h.alias)} · ${esc(h.name)}${self?' · 我':''}</strong><div class="tiny muted">${esc(h.uid)}</div></div>${self?'':`<button class="small danger" data-action="remove-human" data-id="${h.user_id}" ${reason?'disabled aria-describedby="roomRemovalReason"':''}>移出房间</button>`}</div>`;
  }).join(''):D('当前没有人类参赛者。'))+
   (reason?'<p class="hint" id="roomRemovalReason">'+esc(reason)+'</p>':'<p class="hint">移除后该账号本场无法重新加入；已有回答保留。</p>');
 }
 function renderSavedPackets(r){
  if(!r.can_manage||!r.packets.length)return '';
- return '<section class="card compact">'+(r.packets.length?`<details class="packet-panel" data-packet-panel data-key="${r.id}:${r.match_number}" ${state.packetPanels[`${r.id}:${r.match_number}`]?'open':''}><summary><strong>单轮裁判包快照</strong><span class="pill">${r.packets.length} 份</span></summary><div class="packet-panel-body"><p class="hint">每份快照仅包含该轮裁判问题和参赛者答复，生成后内容固定；修订回复后请重新生成快照。</p>${r.packets.slice(0,6).map(p=>`<div class="feed-item" style="margin-top:7px"><div class="label-line"><strong>仅第 ${p.through_round} 轮 · v${p.version}</strong><span class="pill ${p.sent_at?'ok':''}">${p.sent_at?'已确认发送':'待发送'}</span></div><div class="tiny muted">SHA256: ${esc(p.sha256.slice(0,16))}…</div><div class="buttonrow spaced"><button class="small" data-action="view-packet" data-id="${p.id}">查看 / 复制</button>${p.sent_at?'':`<button class="small" data-action="mark-sent" data-id="${p.id}">标记已发送</button>`}</div></div>`).join('')}</div></details>`:'')+'</section>';
+ return '<section class="section compact">'+(r.packets.length?`<details class="packet-panel interactive" data-packet-panel data-key="${r.id}:${r.match_number}" ${state.packetPanels[`${r.id}:${r.match_number}`]?'open':''}><summary><strong>单轮裁判包快照</strong><span class="pill">${r.packets.length} 份</span></summary><div class="packet-panel-body"><p class="hint">每份快照仅包含该轮裁判问题和参赛者答复，生成后内容固定；修订回复后请重新生成快照。</p>${r.packets.slice(0,6).map(p=>`<div class="row" style="margin-top:7px"><div class="label-line"><strong>仅第 ${p.through_round} 轮 · v${p.version}</strong><span class="pill ${p.sent_at?'ok':''}">${p.sent_at?'已确认发送':'待发送'}</span></div><div class="tiny muted">SHA256: ${esc(p.sha256.slice(0,16))}…</div><div class="buttonrow spaced"><button class="small" data-action="view-packet" data-id="${p.id}">查看 / 复制</button>${p.sent_at?'':`<button class="small" data-action="mark-sent" data-id="${p.id}">标记已发送</button>`}</div></div>`).join('')}</div></details>`:'')+'</section>';
 }
 function renderRoomAi(r){
  if(!r.can_manage||r.is_judge)return renderRevealedSeatPersonas(r);
@@ -1669,9 +1669,9 @@ function renderRoomParticipants(r){
  const aiRemovalReason=r.status!=='open'?'比赛已结束，不能移除 AI 参赛者。':locked?'裁判已锁定最终判断，不能移除 AI 参赛者。':
   (r.can_manage&&r.personas_frozen&&!r.match_started?'本场准备已冻结，请先取消准备并编辑。':
    (r.match_started&&r.humans.length+r.ais.length<=2?'移除后必须保留至少两名参赛者。':''));
- const aiRows=r.ais.length?'<ul>'+r.ais.map(a=>'<li class="member-management-row"><span>'+esc(a.alias)+' · '+esc(a.name)+'</span>'+
+ const aiRows=r.ais.length?'<ul>'+r.ais.map(a=>'<li class="row member-management-row"><span>'+esc(a.alias)+' · '+esc(a.name)+'</span>'+
   (r.can_manage?'<button class="small danger" data-action="remove-ai-player" data-alias="'+esc(a.alias)+'" '+(aiRemovalReason?'disabled aria-describedby="aiRemovalReason"':'')+'>移除 AI</button>':'')+'</li>').join('')+'</ul>':D('尚无 AI 参赛席。');
- return `<section class="card compact"><div class="label-line"><h2>参赛者</h2><span class="pill">${r.is_owner?'房主':'管理员'}</span></div>
+ return `<section class="section compact"><div class="label-line"><h2>参赛者</h2><span class="pill">${r.is_owner?'房主':'管理员'}</span></div>
  ${renderHumanRemoval(r,locked)}
  <div class="divider"></div><h3>AI 参赛者 · ${r.ais.length} 席</h3>
  ${aiRows}
@@ -1690,12 +1690,12 @@ ${myDraft('question','',n)}</textarea><div class="form-actions"><button class="p
  ${round.status==='revealed'&&!locked?`<div class="buttonrow"><button class="primary" data-action="next-round">＋ 开启下一轮</button><button data-action="packet">生成匿名裁判包</button></div>`:''}
  ${!(r.judges||[]).length&&(locked||r.rounds.every(x=>x.status==='revealed'))?`<div class="divider"></div><h3>裁判最终判断</h3>${locked?`<p class="locked">🔒 结论已锁定，揭晓后所有玩家都能查看。</p>`: (r.rounds.every(x=>x.status==='revealed')?`<form data-form="verdict"><p class="hint">手动录入裁判的最终判断。锁定前不能修改身份判决；请勿提前公布真实身份。</p>${roster.map(p=>`<div class="label-line" style="margin:8px 0"><label for="pred-${p.alias}">参与者 ${p.alias}</label><select required style="max-width:120px" name="pred-${p.alias}" id="pred-${p.alias}"><option value="">选择</option><option value="Human">人类</option><option value="AI">AI</option></select></div>`).join('')}<label class="field">裁判主要依据（必填）</label><textarea name="evidence" data-draft="evidence" required maxlength="5000" placeholder="裁判的判断依据…">${myDraft('evidence','',n)}</textarea><label class="field">置信度（0–100）</label><input type="text" name="confidence" inputmode="numeric" pattern="[0-9]{1,3}" value="50" required><label class="field">最弱环节（可选）</label><textarea name="weakness" data-draft="weakness" maxlength="5000">${myDraft('weakness','',n)}</textarea><label class="field">如果判断错误可能错在哪（可选）</label><textarea name="possible_error" data-draft="possible_error" maxlength="5000">${myDraft('possible_error','',n)}</textarea><div class="form-actions"><button class="primary" type="submit">锁定裁判结论</button></div></form>`:``)}`:''}
  `.trim();
- const preparation=preparationControls?'<section class="card compact"><h2>问题与裁判流程</h2>'+preparationControls+'</section>':'';
+ const preparation=preparationControls?'<section class="section compact"><h2>问题与裁判流程</h2>'+preparationControls+'</section>':'';
  return renderReadinessPanel(r)+preparation+renderSavedPackets(r);
 }
 function renderRoomResults(r){
  return renderMultiResults(r,roomRoster(r))+renderMyPointsResult(r)+
-  '<section class="card compact"><h2>赛后资料</h2><div class="buttonrow">'+
+  '<section class="section compact"><h2>赛后资料</h2><div class="buttonrow">'+
   '<button class="small" data-action="download-full-log">↓ 下载整场 Log (.md)</button>'+
   (hasRevealedPersonas(r)?roomPageButton('ai','查看本场 AI 席位人设'):'')+'</div></section>'+renderSavedPackets(r);
 }
@@ -1707,8 +1707,8 @@ function renderRoomRound(r){
  const answerView=round.status==='revealed'?roster.map(p=>`<div class="answer-card"><strong>${esc(p.alias)} · ${esc(p.label)}</strong><span class="pill" style="margin-left:7px">${p.role}</span>${round.timed_out?.includes(p.alias)?'<span class="pill">超时未提交</span>':''}<div class="tiny muted">${esc(shortDate(round.answers[p.alias]?.submitted_at))}</div>${round.answers[p.alias]?.edited_at?'<span class="pill">主持人已修订</span>':''}<div class="answer-content">${esc(round.answers[p.alias]?.text||(round.timed_out?.includes(p.alias)?'（超时未提交）':'（无回答）'))}</div></div>`).join('')+removedAnswers:
    `<div class="notice">🔒 回答暂时隐藏。已提交 ${round.submitted.length} / ${roster.length}；全部参赛者（含 AI）提交后，服务器会自动向所有在线玩家公布。</div>${round.answers[r.mine]?.text?`<div class="answer-card"><strong>我已提交的回答</strong><div class="answer-content">${esc(round.answers[r.mine].text)}</div></div>`:''}`;
  const canAnswer=active&&!finished&&round.status==='collecting'&&r.mine&&!submitted.has(r.mine);
- return `<section class="card"><div class="label-line"><div><div class="overline">JUDGE / ROUND ${n}</div><h2 style="margin:5px 0 0">裁判问题</h2></div><span class="pill ${round.status==='revealed'?'ok':'warn'}">${round.status==='draft'?'等待发布':round.status==='collecting'?'正在收集回答':'本轮已揭晓'}</span></div><div class="question spaced">${esc(round.question||'管理员尚未开启本轮作答。')}</div>${renderRoundTimer(r,round,active)}${(round.status==='draft'||finished)&&round.questions?.length?`<div class="feed spaced">${round.questions.map(q=>`<div class="feed-item"><strong>${esc(q.judge)}</strong><div class="feed-text">${esc(q.text)}</div></div>`).join('')}</div>`:''}<div class="buttonrow spaced"><button class="small" data-action="download-log">↓ 下载本轮 Log (.md)</button>${finished?'<button class="small" data-action="download-full-log">↓ 下载整场 Log (.md)</button>':''}</div></section>
- <section class="card"><div class="label-line"><h2>参赛者回答</h2><span class="pill">${round.submitted.length}/${roster.length} 已提交</span></div>${answerView}
+ return `<section class="section"><div class="label-line"><div><div class="overline">JUDGE / ROUND ${n}</div><h2 style="margin:5px 0 0">裁判问题</h2></div><span class="pill ${round.status==='revealed'?'ok':'warn'}">${round.status==='draft'?'等待发布':round.status==='collecting'?'正在收集回答':'本轮已揭晓'}</span></div><div class="question spaced">${esc(round.question||'管理员尚未开启本轮作答。')}</div>${renderRoundTimer(r,round,active)}${(round.status==='draft'||finished)&&round.questions?.length?`<div class="feed spaced">${round.questions.map(q=>`<div class="feed-item"><strong>${esc(q.judge)}</strong><div class="feed-text">${esc(q.text)}</div></div>`).join('')}</div>`:''}<div class="buttonrow spaced"><button class="small" data-action="download-log">↓ 下载本轮 Log (.md)</button>${finished?'<button class="small" data-action="download-full-log">↓ 下载整场 Log (.md)</button>':''}</div></section>
+ <section class="section"><div class="label-line"><h2>参赛者回答</h2><span class="pill">${round.submitted.length}/${roster.length} 已提交</span></div>${answerView}
  ${canAnswer?`<form data-form="answer" class="spaced"><label class="field">我的本轮回答 · ${esc(r.mine)}</label><textarea name="answer" data-draft="answer" maxlength="12000" required placeholder="在这里回答裁判的问题。提交后不可修改，直到全员提交才统一公开。">
 ${myDraft('answer')}</textarea><div class="form-actions"><button class="primary" type="submit">提交本轮回答</button></div></form>`:''}
  ${!r.mine&&!finished&&r.can_manage?D('在「参赛者」选择以人类身份加入。'):''}</section>
@@ -1719,11 +1719,11 @@ function renderRoomAuxiliary(r){
  const rounds=r.rounds.map(x=>`<button class="small" data-action="round" data-id="${x.number}">第 ${x.number} 轮${x.status==='revealed'?' ✓':''}</button>`).join('');
  const anonymous=(r.aliases||[]).map(alias=>'<div class="roster-person"><span class="alias">'+esc(alias)+'</span><span>匿名参赛者</span></div>').join('');
  const open=!matchMedia('(max-width: 1150px)').matches||!!state.roomAuxiliaryOpen;
- return '<aside class="aside"><details class="room-auxiliary" data-room-auxiliary '+(open?'open':'')+'><summary>名单与轮次</summary><div class="room-auxiliary-content">'+
-  '<section class="card flat"><h2>'+(r.is_judge?'匿名参赛者':'参赛者身份')+'</h2>'+
+ return '<aside class="aside"><details class="room-auxiliary interactive" data-room-auxiliary '+(open?'open':'')+'><summary>名单与轮次</summary><div class="room-auxiliary-content">'+
+  '<section class="section flat"><h2>'+(r.is_judge?'匿名参赛者':'参赛者身份')+'</h2>'+
   (r.is_judge?'<p class="hint">仅显示固定代号，隐藏所有账号、昵称和真实身份。即使比赛结束，此视图也不显示真实身份。</p>':'')+
   '<div class="roster">'+(r.is_judge?anonymous:makeRoster(r))+'</div></section>'+
-  '<section class="card flat"><h2>比赛轮次</h2><div class="round-tags">'+rounds+'</div></section></div></details></aside>';
+  '<section class="section flat"><h2>比赛轮次</h2><div class="round-tags">'+rounds+'</div></section></div></details></aside>';
 }
 function renderRoomHeader(r){
  const finished=r.status==='finished';
